@@ -944,3 +944,43 @@ export interface InitReport {
   /** The nodes that were not created, with the reason. */
   skipped: SkippedItem[];
 }
+
+// ---- agent credentials ------------------------------------------------
+//
+// Wire types for the agent namespace. They mirror the Rust DTOs in
+// `src-tauri/src/http/agent/credential.rs` field for field.
+
+/**
+ * One LLM service's name, endpoint, API key and model, shared by the
+ * whole application. `apiKey` is `null` on the list response only — the
+ * server does not disclose the key there.
+ */
+export interface CredentialView {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string | null;
+  modelId: string;
+  contextWindow: number | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCredentialInput {
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  modelId: string;
+  contextWindow: number | null;
+}
+
+// Three-state semantics for `contextWindow`: absent = no change,
+// null = clear, value = replace.
+export interface UpdateCredentialBody {
+  name?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  modelId?: string;
+  contextWindow?: number | null;
+}

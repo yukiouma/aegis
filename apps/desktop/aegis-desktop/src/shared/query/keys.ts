@@ -6,6 +6,10 @@ import type { StructureLevel } from "../api/types";
 // never inline arrays — so a typo breaks one site at a time.
 
 export const queryKeys = {
+  agent: {
+    credentials: () => ["agent", "credentials"] as const,
+    credential: (id: string) => ["agent", "credential", id] as const,
+  },
   auth: {
     loginStatus: () => ["auth", "loginStatus"] as const,
   },
