@@ -37,6 +37,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
  "windows-utils",
  "wiremock",
 ]

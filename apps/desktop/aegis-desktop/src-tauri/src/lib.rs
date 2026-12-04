@@ -26,6 +26,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            // agent
+            commands::agent::credential::list_agent_credentials,
+            commands::agent::credential::get_agent_credential,
+            commands::agent::credential::create_agent_credential,
+            commands::agent::credential::update_agent_credential,
+            commands::agent::credential::delete_agent_credential,
+            commands::agent::credential::activate_agent_credential,
+            commands::agent::credential::deactivate_agent_credential,
             // auth
             commands::auth::login,
             commands::auth::login_domain,

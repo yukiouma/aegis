@@ -7,6 +7,7 @@ import {
   AdminPanelSettings as AdminPanelSettingsIcon,
   Description as DescriptionIcon,
   Home as HomeIcon,
+  Key as KeyIcon,
   LibraryBooks as LibraryBooksIcon,
   People as PeopleIcon,
   Settings as SettingsIcon,
@@ -22,6 +23,7 @@ const ProjectsMenuIcon = () => <WorkspacesIcon />;
 const SettingsMenuIcon = () => <SettingsIcon />;
 const ManagementMenuIcon = () => <AdminPanelSettingsIcon />;
 const UsersMenuIcon = () => <PeopleIcon />;
+const AgentCredentialsMenuIcon = () => <KeyIcon />;
 const KnowledgeBaseMenuIcon = () => <LibraryBooksIcon />;
 const MetadataMenuIcon = () => <DescriptionIcon />;
 const TemplatesMenuIcon = () => <AccountTreeIcon />;
@@ -50,6 +52,11 @@ export function AppLayout() {
         link: "/management/users",
         title: t("nav.management.users"),
         icon: UsersMenuIcon,
+      },
+      {
+        link: "/management/agent/credentials",
+        title: t("nav.management.agentCredentials"),
+        icon: AgentCredentialsMenuIcon,
       },
     ],
   };

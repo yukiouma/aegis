@@ -1,0 +1,104 @@
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { AegisI18nProvider } from "@aegis/ui/i18n";
+import { AegisThemeProvider } from "@aegis/ui/theme";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+import { renderWithFullRouter } from "../../helpers/file-route-utils";
+import { mockCommands, mockInvoke } from "../../helpers/tauri-mock";
+import { TestQueryProvider } from "../../helpers/test-query-provider";
+
+function createMemoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear() {
+      data.clear();
+    },
+    getItem(key: string) {
+      return data.has(key) ? data.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(data.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      data.delete(key);
+    },
+    setItem(key: string, value: string) {
+      data.set(key, value);
+    },
+  } as unknown as Storage;
+}
+
+const adminUser = {
+  id: 1,
+  code: "alice",
+  name: "Alice",
+  role: "admin",
+  active: true,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+const generalUser = { ...adminUser, id: 2, code: "bob", name: "Bob", role: "general" as const };
+
+beforeEach(() => {
+  mockInvoke.mockReset();
+  vi.unstubAllGlobals();
+  vi.stubGlobal("localStorage", createMemoryStorage());
+});
+afterEach(() => cleanup());
+
+function renderRoot(initialEntries: string[]) {
+  return renderWithFullRouter({
+    initialEntries,
+    wrapper: ({ children }) => (
+      <AegisThemeProvider>
+        <TestQueryProvider>
+          <AegisI18nProvider>{children}</AegisI18nProvider>
+        </TestQueryProvider>
+      </AegisThemeProvider>
+    ),
+  });
+}
+
+describe("/management/agent/credentials", () => {
+  it("renders the credentials page for an admin user", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => adminUser,
+      list_agent_credentials: () => [],
+    });
+    const { router } = await renderRoot(["/management/agent/credentials"]);
+
+    expect(
+      await screen.findByRole("heading", { name: /agent credentials/i }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/management/agent/credentials");
+  });
+
+  it("redirects to / when a general user navigates directly", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => generalUser,
+    });
+    const { router } = await renderRoot(["/management/agent/credentials"]);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("lists Agent credentials in the Management submenu for an admin", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => adminUser,
+    });
+    await renderRoot(["/"]);
+
+    await userEvent.click(await screen.findByText("Management"));
+    expect(await screen.findByText("Agent credentials")).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,5 @@
 //! Tauri command shims that delegate 1:1 to the `http` layer.
+pub mod agent;
 pub mod auth;
 pub mod crf;
 pub mod domain_model;

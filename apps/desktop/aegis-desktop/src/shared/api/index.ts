@@ -15,6 +15,7 @@ import type {
   CreateAnnotationInput,
   CreateCodeItemInput,
   CreateCodeListInput,
+  CreateCredentialInput,
   CreateIssueInput,
   CreateCrfFormInput,
   CreateDomainAnnotationInput,
@@ -27,6 +28,7 @@ import type {
   CreateStructureInput,
   CreateTerminologyVersionInput,
   CreateUserInput,
+  CredentialView,
   CrfEdcType,
   CrfForm,
   CrfFormDetail,
@@ -72,6 +74,7 @@ import type {
   TerminologyVersionView,
   UpdateAnnotationInput,
   UpdateCodeItemInput,
+  UpdateCredentialBody,
   UpdateCodeListInput,
   UpdateCrfFormInput,
   UpdateCrfItemInput,
@@ -110,6 +113,39 @@ export const api = {
   isLoggedIn: (): Promise<boolean> => call<boolean>("is_logged_in"),
   refresh: (): Promise<void> => call<void>("refresh"),
   logout: (): Promise<void> => call<void>("logout"),
+
+  // agent
+  //
+  // Agent credentials: one LLM service's name, endpoint, API key and
+  // model, shared by the whole application. The Rust commands take
+  // their payload as a struct parameter named `body`, so the wrappers
+  // nest it under that key.
+  listAgentCredentials: (): Promise<CredentialView[]> =>
+    call<CredentialView[]>("list_agent_credentials"),
+  getAgentCredential: (credentialId: string): Promise<CredentialView> =>
+    call<CredentialView>("get_agent_credential", { credentialId }),
+  createAgentCredential: (
+    body: CreateCredentialInput,
+  ): Promise<CredentialView> =>
+    call<CredentialView>("create_agent_credential", { body: { ...body } }),
+  updateAgentCredential: (
+    credentialId: string,
+    body: UpdateCredentialBody,
+  ): Promise<CredentialView> =>
+    call<CredentialView>("update_agent_credential", {
+      credentialId,
+      body: { ...body },
+    }),
+  deleteAgentCredential: (credentialId: string): Promise<void> =>
+    call<void>("delete_agent_credential", { credentialId }),
+  activateAgentCredential: (
+    credentialId: string,
+  ): Promise<CredentialView> =>
+    call<CredentialView>("activate_agent_credential", { credentialId }),
+  deactivateAgentCredential: (
+    credentialId: string,
+  ): Promise<CredentialView> =>
+    call<CredentialView>("deactivate_agent_credential", { credentialId }),
 
   // identity
   getDomainUserInfo: (): Promise<Identity> =>
@@ -676,6 +712,7 @@ export type {
   CreateAnnotationInput,
   CreateCodeItemInput,
   CreateCodeListInput,
+  CreateCredentialInput,
   CreateIssueInput,
   CreateCrfFormInput,
   CreateDomainAnnotationInput,
@@ -688,6 +725,7 @@ export type {
   CreateStructureInput,
   CreateTerminologyVersionInput,
   CreateUserInput,
+  CredentialView,
   CrfEdcType,
   CrfForm,
   CrfFormDetail,
@@ -761,6 +799,7 @@ export type {
   TerminologyVersionView,
   UpdateAnnotationInput,
   UpdateCodeItemInput,
+  UpdateCredentialBody,
   UpdateCodeListInput,
   UpdateCrfFormInput,
   UpdateCrfItemInput,

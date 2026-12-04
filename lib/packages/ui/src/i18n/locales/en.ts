@@ -198,6 +198,7 @@ export const en = {
 
   'nav.management': 'Management',
   'nav.management.users': 'Users',
+  'nav.management.agentCredentials': 'Agent credentials',
   'common.retry': 'Retry',
   'user.empty': 'No users yet',
   'user.noMatches': 'No matching users',
@@ -214,6 +215,43 @@ export const en = {
   'user.role.admin': 'Admin',
   'user.role.general': 'General',
   'user.search.placeholder': 'Search by name or code',
+
+  'agent.credential.title': 'Agent credentials',
+  'agent.credential.empty': 'No credentials yet',
+  'agent.credential.loadFailed': 'Failed to load credentials: {message}',
+  'agent.credential.active': 'Active',
+  'agent.credential.col.name': 'Name',
+  'agent.credential.col.endpoint': 'Endpoint',
+  'agent.credential.col.model': 'Model',
+  'agent.credential.col.active': 'Active',
+  'agent.credential.col.contextWindow': 'Context window',
+  'agent.credential.action.create': 'Create credential',
+  'agent.credential.action.edit': 'Edit credential',
+  'agent.credential.action.delete': 'Delete',
+  'agent.credential.delete.title': 'Delete credential',
+  'agent.credential.delete.confirm': 'Delete "{name}"? This cannot be undone.',
+  'agent.credential.delete.failed':
+    'Failed to delete the credential: {message}',
+  'agent.credential.delete.activeWarning':
+    'This is the active credential. Deleting it leaves the agent with no credential until one is activated.',
+  'agent.credential.apiKey.show': 'Show API key',
+  'agent.credential.apiKey.hide': 'Hide API key',
+  'agent.credential.locked':
+    'The endpoint and API key cannot be changed after creation.',
+  'agent.credential.create.title': 'New credential',
+  'agent.credential.edit.title': 'Edit credential',
+  'agent.credential.field.name': 'Name',
+  'agent.credential.field.endpoint': 'Endpoint',
+  'agent.credential.field.apiKey': 'API key',
+  'agent.credential.field.model': 'Model',
+  'agent.credential.field.contextWindow': 'Context window',
+  'agent.credential.field.useNow': 'Use this credential now',
+  'agent.credential.validation.contextWindow':
+    'The context window must be a positive whole number',
+  'agent.credential.saveFailed': 'Failed to save the credential: {message}',
+  'agent.credential.activateFailed': 'Failed to activate the credential: {message}',
+  'agent.credential.deactivateFailed':
+    'Failed to deactivate the credential: {message}',
 
   'workspace.menu.dashboard': 'Dashboard',
   'workspace.menu.configuration': 'Configuration',

@@ -3,6 +3,7 @@
 //! Modules here know nothing about Tauri. The `commands/` layer adapts each
 //! function to a `#[tauri::command]` shim.
 
+pub mod agent;
 pub mod auth;
 pub mod client;
 pub mod config;
