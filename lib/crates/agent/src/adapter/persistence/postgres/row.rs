@@ -42,7 +42,6 @@ pub struct TurnRow {
     pub conversation_id: Uuid,
     pub parent_turn_id: Option<Uuid>,
     pub role: String,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -56,7 +55,6 @@ impl TryFrom<TurnRow> for Turn {
             row.conversation_id,
             row.parent_turn_id,
             role,
-            row.model_id,
             row.created_at,
             Vec::new(),
         ))

@@ -66,16 +66,19 @@ another crate's migrations: the sqlx CLI checks the whole `_sqlx_migrations`
 table against the resolved set, and the rows belonging to a sibling crate are
 not in this directory.
 
-The migration file was rewritten in place when the crate's tables took the
-`agent_` prefix. sqlx checksums every applied migration and refuses to run a
-file whose checksum has changed, so a database that applied the pre-rename
-file fails with a version mismatch. Recreate such a database, or drop the
-pre-rename tables and the migration row by hand:
+The migration file has been rewritten in place twice: once when the crate's
+tables took the `agent_` prefix, and once when the turns lost their
+per-turn model column. sqlx checksums every applied migration and refuses
+to run a file whose checksum has changed, so a database that applied an
+earlier version of this file fails with a version mismatch. Recreate such
+a database, or drop the agent's tables and the migration row by hand:
 
 ```bash
 psql "$AEGIS_DATABASE_URL" -c \
-  'DROP TABLE IF EXISTS credentials, conversations, turns, parts, summaries CASCADE;
-   DROP FUNCTION IF EXISTS credentials_set_updated_at(), conversations_set_updated_at();
+  'DROP TABLE IF EXISTS agent_summaries, agent_parts, agent_turns, agent_conversations, agent_credentials,
+                           summaries, parts, turns, conversations, credentials CASCADE;
+   DROP FUNCTION IF EXISTS agent_credentials_set_updated_at(), agent_conversations_set_updated_at(),
+                          credentials_set_updated_at(), conversations_set_updated_at();
    DELETE FROM _sqlx_migrations WHERE version = 20261201052142;'
 ```
 

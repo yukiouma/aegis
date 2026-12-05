@@ -82,7 +82,6 @@ impl FakeConversations {
             conversation_id,
             None,
             TurnRole::System,
-            None,
             now(),
             Vec::new(),
         );
@@ -130,7 +129,6 @@ impl ConversationRepository for FakeConversations {
             input.id,
             None,
             TurnRole::System,
-            input.model_id,
             input.created_at,
             Vec::new(),
         );
@@ -153,7 +151,6 @@ impl ConversationRepository for FakeConversations {
             input.conversation_id,
             Some(input.parent_turn_id),
             TurnRole::User,
-            input.model_id,
             input.created_at,
             Vec::new(),
         );
@@ -193,7 +190,6 @@ impl ConversationRepository for FakeConversations {
             input.conversation_id,
             Some(input.parent_turn_id),
             TurnRole::Agent,
-            input.model_id,
             input.created_at,
             parts,
         );
@@ -216,7 +212,6 @@ impl ConversationRepository for FakeConversations {
             input.conversation_id,
             Some(input.parent_turn_id),
             TurnRole::User,
-            input.model_id,
             input.created_at,
             Vec::new(),
         );

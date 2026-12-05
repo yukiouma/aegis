@@ -128,7 +128,6 @@ async fn a_conversation_round_trips_with_its_tree() {
             title: "New conversation".into(),
             system_turn_id,
             system_prompt: "Be brief.".into(),
-            model_id: Some("gpt-oss:20b".into()),
             created_at: now(),
         })
         .await
@@ -159,7 +158,6 @@ async fn a_conversation_round_trips_with_its_tree() {
             conversation_id,
             parent_turn_id: system_turn_id,
             text: "hello".into(),
-            model_id: Some("gpt-oss:20b".into()),
             title: Some("hello".into()),
             created_at: now(),
         })
@@ -199,7 +197,6 @@ async fn a_written_turn_hands_back_its_parts() {
             title: "New conversation".into(),
             system_turn_id,
             system_prompt: "Be brief.".into(),
-            model_id: None,
             created_at: now(),
         })
         .await
@@ -214,7 +211,6 @@ async fn a_written_turn_hands_back_its_parts() {
                 conversation_id,
                 parent_turn_id: system_turn_id,
                 text: "the question".into(),
-                model_id: None,
                 title: None,
                 created_at: now(),
             })
@@ -243,7 +239,6 @@ async fn the_branch_text_matches_the_pure_rule() {
             title: "New conversation".into(),
             system_turn_id,
             system_prompt: "the prompt".into(),
-            model_id: None,
             created_at: now(),
         })
         .await
@@ -254,7 +249,6 @@ async fn the_branch_text_matches_the_pure_rule() {
             conversation_id,
             parent_turn_id: system_turn_id,
             text: "the question".into(),
-            model_id: None,
             title: None,
             created_at: now(),
         })
@@ -288,7 +282,6 @@ async fn a_conversation_of_someone_else_is_not_found() {
             title: "New conversation".into(),
             system_turn_id: Uuid::new_v4(),
             system_prompt: "Be brief.".into(),
-            model_id: None,
             created_at: now(),
         })
         .await
@@ -318,7 +311,6 @@ async fn deleting_a_conversation_cascades_to_its_turns_and_summaries() {
             title: "New conversation".into(),
             system_turn_id,
             system_prompt: "Be brief.".into(),
-            model_id: None,
             created_at: now(),
         })
         .await

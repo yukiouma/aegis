@@ -22,15 +22,7 @@ fn id(n: u128) -> Uuid {
 
 /// A turn with no parts.
 fn bare_turn(turn_id: u128, parent: Option<u128>, role: TurnRole) -> Turn {
-    Turn::for_repository(
-        id(turn_id),
-        id(1),
-        parent.map(id),
-        role,
-        None,
-        now(),
-        Vec::new(),
-    )
+    Turn::for_repository(id(turn_id), id(1), parent.map(id), role, now(), Vec::new())
 }
 
 /// A turn carrying a single text part.
@@ -88,25 +80,13 @@ fn only_the_prose_kinds_carry_text() {
 
 #[test]
 fn the_system_turn_may_be_a_root_but_may_not_have_a_parent() {
-    assert!(
-        Turn::new(
-            id(1),
-            id(1),
-            None,
-            TurnRole::System,
-            None,
-            now(),
-            Vec::new()
-        )
-        .is_ok()
-    );
+    assert!(Turn::new(id(1), id(1), None, TurnRole::System, now(), Vec::new()).is_ok());
 
     let err = Turn::new(
         id(1),
         id(1),
         Some(id(2)),
         TurnRole::System,
-        None,
         now(),
         Vec::new(),
     )
@@ -116,7 +96,7 @@ fn the_system_turn_may_be_a_root_but_may_not_have_a_parent() {
 
 #[test]
 fn only_the_system_turn_may_be_a_root() {
-    let err = Turn::new(id(1), id(1), None, TurnRole::User, None, now(), Vec::new()).unwrap_err();
+    let err = Turn::new(id(1), id(1), None, TurnRole::User, now(), Vec::new()).unwrap_err();
     assert!(matches!(err, DomainError::Repository(_)));
 }
 

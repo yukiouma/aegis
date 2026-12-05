@@ -191,7 +191,6 @@ fn a_turn_row_becomes_a_turn() {
         conversation_id,
         parent_turn_id: None,
         role: "system".into(),
-        model_id: Some("gpt-oss:20b".into()),
         created_at: now(),
     };
 
@@ -199,7 +198,6 @@ fn a_turn_row_becomes_a_turn() {
     assert_eq!(turn.id, id);
     assert_eq!(turn.conversation_id, conversation_id);
     assert_eq!(turn.role, TurnRole::System);
-    assert_eq!(turn.model_id.as_deref(), Some("gpt-oss:20b"));
 }
 
 #[test]
@@ -209,7 +207,6 @@ fn a_turn_row_with_an_unknown_role_is_rejected() {
         conversation_id: Uuid::new_v4(),
         parent_turn_id: None,
         role: "moderator".into(),
-        model_id: None,
         created_at: now(),
     };
 

@@ -55,12 +55,11 @@ impl ConversationRepository for ConversationRepo {
 
         // The system turn is the tree's root: no parent.
         sqlx::query(
-            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, model_id, created_at) \
-             VALUES ($1, $2, NULL, 'system', $3, $4)",
+            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, created_at) \
+             VALUES ($1, $2, NULL, 'system', $3)",
         )
         .bind(input.system_turn_id)
         .bind(input.id)
-        .bind(&input.model_id)
         .bind(input.created_at)
         .execute(&mut *tx)
         .await
@@ -92,13 +91,12 @@ impl ConversationRepository for ConversationRepo {
         let mut tx = self.pool.begin().await.map_err(map_db_error)?;
 
         sqlx::query(
-            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, model_id, created_at) \
-             VALUES ($1, $2, $3, 'user', $4, $5)",
+            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, created_at) \
+             VALUES ($1, $2, $3, 'user', $4)",
         )
         .bind(input.id)
         .bind(input.conversation_id)
         .bind(input.parent_turn_id)
-        .bind(&input.model_id)
         .bind(input.created_at)
         .execute(&mut *tx)
         .await
@@ -136,13 +134,12 @@ impl ConversationRepository for ConversationRepo {
         let mut tx = self.pool.begin().await.map_err(map_db_error)?;
 
         sqlx::query(
-            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, model_id, created_at) \
-             VALUES ($1, $2, $3, 'agent', $4, $5)",
+            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, created_at) \
+             VALUES ($1, $2, $3, 'agent', $4)",
         )
         .bind(input.id)
         .bind(input.conversation_id)
         .bind(input.parent_turn_id)
-        .bind(&input.model_id)
         .bind(input.created_at)
         .execute(&mut *tx)
         .await
@@ -166,13 +163,12 @@ impl ConversationRepository for ConversationRepo {
         let mut tx = self.pool.begin().await.map_err(map_db_error)?;
 
         sqlx::query(
-            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, model_id, created_at) \
-             VALUES ($1, $2, $3, 'user', $4, $5)",
+            "INSERT INTO agent_turns (id, conversation_id, parent_turn_id, role, created_at) \
+             VALUES ($1, $2, $3, 'user', $4)",
         )
         .bind(input.id)
         .bind(input.conversation_id)
         .bind(input.parent_turn_id)
-        .bind(&input.model_id)
         .bind(input.created_at)
         .execute(&mut *tx)
         .await
@@ -386,7 +382,7 @@ impl ConversationRepository for ConversationRepo {
 
     async fn list_turns(&self, conversation_id: Uuid) -> Result<Vec<Turn>, DomainError> {
         let rows: Vec<TurnRow> = sqlx::query_as(
-            "SELECT id, conversation_id, parent_turn_id, role, model_id, created_at \
+            "SELECT id, conversation_id, parent_turn_id, role, created_at \
              FROM agent_turns WHERE conversation_id = $1 ORDER BY created_at, id",
         )
         .bind(conversation_id)
@@ -407,7 +403,7 @@ impl ConversationRepository for ConversationRepo {
 
     async fn find_turn(&self, turn_id: Uuid) -> Result<Turn, DomainError> {
         let row: TurnRow = sqlx::query_as(
-            "SELECT id, conversation_id, parent_turn_id, role, model_id, created_at \
+            "SELECT id, conversation_id, parent_turn_id, role, created_at \
              FROM agent_turns WHERE id = $1",
         )
         .bind(turn_id)

@@ -170,16 +170,13 @@ impl Part {
 /// One node in the conversation tree.
 ///
 /// `parent_turn_id` is `None` only for the system turn, which is the
-/// root of the tree. A turn's model id is a *snapshot* of the model
-/// that produced it, taken when the turn was made — it is `None`
-/// when no credential was active at that moment.
+/// root of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Turn {
     pub id: Uuid,
     pub conversation_id: Uuid,
     pub parent_turn_id: Option<Uuid>,
     pub role: TurnRole,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub parts: Vec<Part>,
 }
@@ -194,7 +191,6 @@ impl Turn {
         conversation_id: Uuid,
         parent_turn_id: Option<Uuid>,
         role: TurnRole,
-        model_id: Option<String>,
         created_at: DateTime<Utc>,
         parts: Vec<Part>,
     ) -> Result<Self, DomainError> {
@@ -213,7 +209,6 @@ impl Turn {
             conversation_id,
             parent_turn_id,
             role,
-            model_id,
             created_at,
             parts,
         })
@@ -225,7 +220,6 @@ impl Turn {
         conversation_id: Uuid,
         parent_turn_id: Option<Uuid>,
         role: TurnRole,
-        model_id: Option<String>,
         created_at: DateTime<Utc>,
         parts: Vec<Part>,
     ) -> Self {
@@ -234,7 +228,6 @@ impl Turn {
             conversation_id,
             parent_turn_id,
             role,
-            model_id,
             created_at,
             parts,
         }
