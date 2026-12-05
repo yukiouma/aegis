@@ -132,7 +132,6 @@ fn turn_view_from(view: crate::usecase::TurnView) -> TurnView {
         id: view.id,
         parent_turn_id: view.parent_turn_id,
         role: to_api_turn_role(view.role),
-        model_id: view.model_id,
         created_at: view.created_at,
         parts: view.parts.into_iter().map(part_view_from).collect(),
     }

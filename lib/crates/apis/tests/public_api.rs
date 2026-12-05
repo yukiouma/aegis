@@ -671,7 +671,6 @@ fn agent_public_types_are_nameable() {
         id: uuid::Uuid::nil(),
         parent_turn_id: None,
         role: TurnRole::System,
-        model_id: None,
         created_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
             .unwrap()
             .with_timezone(&chrono::Utc),

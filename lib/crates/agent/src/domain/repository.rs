@@ -24,7 +24,6 @@ pub struct NewConversation {
     /// The id of the system turn, which is the tree's root.
     pub system_turn_id: Uuid,
     pub system_prompt: String,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -35,7 +34,6 @@ pub struct NewUserTurn {
     pub conversation_id: Uuid,
     pub parent_turn_id: Uuid,
     pub text: String,
-    pub model_id: Option<String>,
     /// The conversation's new title, when this message names it.
     pub title: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -48,7 +46,6 @@ pub struct NewAgentTurn {
     pub conversation_id: Uuid,
     pub parent_turn_id: Uuid,
     pub parts: Vec<NewPart>,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -61,7 +58,6 @@ pub struct NewForkedTurn {
     /// the branch.
     pub parent_turn_id: Uuid,
     pub text: String,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 

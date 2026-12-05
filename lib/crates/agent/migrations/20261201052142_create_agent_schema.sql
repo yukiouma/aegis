@@ -77,10 +77,6 @@ CREATE TABLE agent_turns (
     -- children is refused rather than silently orphaning the branch.
     parent_turn_id  UUID REFERENCES agent_turns(id),
     role            TEXT NOT NULL CHECK (role IN ('user', 'agent', 'system')),
-    -- A snapshot of the model that produced this turn, taken when the
-    -- turn was made. NULL when no credential was active at that
-    -- moment.
-    model_id        TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

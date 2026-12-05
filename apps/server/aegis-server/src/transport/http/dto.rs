@@ -3447,7 +3447,6 @@ pub struct TurnViewResponse {
     pub id: Uuid,
     pub parent_turn_id: Option<Uuid>,
     pub role: TurnRole,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub parts: Vec<PartViewResponse>,
 }
@@ -3678,7 +3677,6 @@ impl From<apis::agent::TurnView> for TurnViewResponse {
             id: view.id,
             parent_turn_id: view.parent_turn_id,
             role: view.role.into(),
-            model_id: view.model_id,
             created_at: view.created_at,
             parts: view.parts.into_iter().map(Into::into).collect(),
         }

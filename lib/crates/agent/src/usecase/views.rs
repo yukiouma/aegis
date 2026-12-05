@@ -34,7 +34,6 @@ pub struct TurnView {
     pub id: Uuid,
     pub parent_turn_id: Option<Uuid>,
     pub role: TurnRole,
-    pub model_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub parts: Vec<PartView>,
 }
@@ -45,7 +44,6 @@ impl From<Turn> for TurnView {
             id: turn.id,
             parent_turn_id: turn.parent_turn_id,
             role: turn.role,
-            model_id: turn.model_id,
             created_at: turn.created_at,
             parts: turn.parts.into_iter().map(PartView::from).collect(),
         }

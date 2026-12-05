@@ -37,6 +37,10 @@ pub const DEFAULT_CONVERSATION_TITLE: &str = "New conversation";
 /// Generic over both ports so tests can inject in-memory fakes.
 pub struct ConversationUsecase<C, R> {
     conversations: C,
+    // The conversation tree does not consult the credential store: the
+    // model in use is a property of the application, not of a turn.
+    // Kept for a future caller of `active_model_id`.
+    #[allow(dead_code)]
     credentials: R,
 }
 
@@ -89,7 +93,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
             Some(ref prompt) if !prompt.trim().is_empty() => prompt.clone(),
             _ => DEFAULT_SYSTEM_PROMPT.to_string(),
         };
-        let model_id = self.credentials.active_model_id().await?;
 
         let conversation = self
             .conversations
@@ -99,7 +102,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
                 title: DEFAULT_CONVERSATION_TITLE.to_string(),
                 system_turn_id: Uuid::new_v4(),
                 system_prompt: prompt,
-                model_id,
                 created_at: Utc::now(),
             })
             .await?;
@@ -174,8 +176,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
             None
         };
 
-        let model_id = self.credentials.active_model_id().await?;
-
         let turn = self
             .conversations
             .append_user_turn(NewUserTurn {
@@ -183,7 +183,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
                 conversation_id,
                 parent_turn_id,
                 text: cmd.text,
-                model_id,
                 title,
                 created_at: Utc::now(),
             })
@@ -219,8 +218,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
             return Err(UsecaseError::Validation(DomainError::TurnNotInConversation));
         }
 
-        let model_id = self.credentials.active_model_id().await?;
-
         let parts = cmd
             .parts
             .into_iter()
@@ -241,7 +238,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
                 conversation_id,
                 parent_turn_id: cmd.parent_turn_id,
                 parts,
-                model_id,
                 created_at: Utc::now(),
             })
             .await?;
@@ -292,8 +288,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
             ));
         }
 
-        let model_id = self.credentials.active_model_id().await?;
-
         let turn = self
             .conversations
             .append_forked_turn(NewForkedTurn {
@@ -301,7 +295,6 @@ impl<C: ConversationRepository, R: CredentialRepository> ConversationUsecase<C, 
                 conversation_id,
                 parent_turn_id,
                 text: cmd.text,
-                model_id,
                 created_at: Utc::now(),
             })
             .await?;

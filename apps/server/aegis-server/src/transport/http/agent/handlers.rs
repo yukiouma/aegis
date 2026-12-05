@@ -711,7 +711,6 @@ mod tests {
             id: uuid::Uuid::new_v4(),
             parent_turn_id: None,
             role: apis::agent::TurnRole::User,
-            model_id: None,
             created_at: chrono::Utc::now(),
             parts: Vec::new(),
         }
