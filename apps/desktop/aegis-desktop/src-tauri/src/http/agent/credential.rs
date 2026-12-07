@@ -50,6 +50,20 @@ pub async fn get_by_id(c: &HttpClient, id: Uuid) -> Result<CredentialViewRespons
     .await
 }
 
+/// The credential the application calls a model with.
+///
+/// Unlike [`list`], the server discloses the api key here: the
+/// desktop needs it to call the model. **It is a Rust-side call
+/// only** — no Tauri command may return the api key to the webview.
+pub async fn get_active(c: &HttpClient) -> Result<CredentialViewResponse, ApiError> {
+    c.request(
+        reqwest::Method::GET,
+        "/api/agent/credentials/active",
+        None::<&()>,
+    )
+    .await
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateCredentialRequest {
@@ -222,6 +236,35 @@ mod tests {
         assert_eq!(credential.api_key.as_deref(), Some("sk-secret"));
         assert_eq!(credential.context_window, None);
         assert!(!credential.is_active);
+    }
+
+    #[tokio::test]
+    async fn get_active_returns_the_credential_in_use_with_its_key() {
+        // The active credential is the one the desktop calls the model
+        // with, so it carries the api key and the context window.
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/agent/credentials/active"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": ID,
+                "name": "local",
+                "baseUrl": "http://localhost:11434",
+                "apiKey": "sk-secret",
+                "modelId": "gpt-oss:20b",
+                "contextWindow": 4096,
+                "isActive": true,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+
+        let credential = get_active(&client(&server).await).await.unwrap();
+
+        assert_eq!(credential.id, Uuid::parse_str(ID).unwrap());
+        assert_eq!(credential.api_key.as_deref(), Some("sk-secret"));
+        assert_eq!(credential.context_window, Some(4096));
+        assert!(credential.is_active);
     }
 
     #[tokio::test]
