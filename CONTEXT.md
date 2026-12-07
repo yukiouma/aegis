@@ -451,19 +451,21 @@ _Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
 
 **Agent's view**:
 The history actually sent to the model. It may be shorter than the
-conversation — a summary stands in for the turns it covers. The transcript
-and the agent's view can disagree.
+conversation — a **Summary** stands in for the turns it covers, and
+which summary stands in for which prefix of the branch is the desktop's
+decision. The transcript and the agent's view can disagree.
 _Avoid_: Context — the conversation is not the context; the context is the
 agent's view
-_Defined in_: `lib/crates/agent/src/domain/tree.rs`
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
 
 **Model history**:
 The agent's view expressed as the provider's message list: the preamble
-outside the messages, a summary standing in for the turns it covers, then
-one message per user turn, then the parts of each agent turn folded into
-assistant and tool-result messages.
+first, then one message per user turn, then the parts of each agent turn
+folded into assistant and tool-result messages. The **Preamble** carries
+the **Summary** when one stands in for a prefix of the branch. The
+desktop assembles it from the conversation the server holds.
 _Avoid_: Payload, Request
-_Defined in_: `lib/crates/agent/src/domain/tree.rs`
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
 
 **Credential**:
 One LLM service's name, endpoint, API key and model — the unit the

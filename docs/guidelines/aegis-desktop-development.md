@@ -88,6 +88,11 @@ src-tauri/src/
     healthz.rs
     project.rs
     …
+  agent/              ← the desktop's one orchestrating module
+    view.rs           ← the agent's view: the cut, and the turns after it
+    history.rs        ← the model history, assembled from the wire mirror
+    tools.rs          ← the general tool wrapper, and the two tools
+    turn.rs           ← the turn: persist, fetch, assemble, run, persist
   system.rs           ← `pub mod identity; pub mod jwt_claims;`
   system/
     identity.rs       ← Identity struct + `current()` (Windows-gated)
@@ -98,6 +103,19 @@ Rules:
 - `commands/<x>.rs` is *always* a one-line wrapper:
   `pub async fn <name>(client: State<'_, HttpClient>, …) -> Result<…, ApiError> { http::x::<name>(&client, …).await }`.
   No business logic. The Tauri surface is a shim, nothing else.
+- `agent/` is the one place the desktop orchestrates rather than proxies.
+  It sits beside `commands/` and `http/`, not inside them. `http/` still
+  knows nothing about Tauri, and the command layer is still a one-line
+  shim — the chat command's one line reaches the agent module rather
+  than `http/`. The model call happens here, which is why the credential's
+  api key travels to the client; see
+  [ADR 0010](../adr/0010-the-desktop-calls-the-model.md).
+- The desktop's Rust side still owns no domain logic. The tree, the
+  branch, the credential and the permission policy stay in the server's
+  crates; what the agent module decides is what to send the model —
+  which summary stands in for which prefix of the branch — and in what
+  order to run a turn. See
+  [ADR 0005](../adr/0005-the-desktop-rust-layer-is-a-transport-only-proxy.md).
 - `http/<x>.rs` declares request/response DTOs next to the function
   that uses them. Every DTO derives `Serialize, Deserialize` and uses
   `#[serde(rename_all = "camelCase")]` to match the JS interfaces in
