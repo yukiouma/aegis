@@ -24,7 +24,17 @@ Desktop Rust commands  ──HTTP/JSON──▶  axum server  ──sqlx──�
   │                                              ▲
   │  POST /api/log-ingest/submit                │  AEGIS_DATABASE_URL
   └──────────────────────────────────────────────┘
+
+Desktop Rust agent module  ──HTTPS──▶  model provider
+        │                            (the Anthropic Messages wire)
+        └── the reply streams back to the webview over a Tauri channel
 ```
+
+The second chain is the agent's: the desktop's agent module asks the server
+which credential is active, then calls the model provider itself and streams
+the reply back over a Tauri channel. The server holds the conversation tree
+and the credentials; it never sees the provider's message list. See
+[ADR 0010](../adr/0010-the-desktop-calls-the-model.md).
 
 Evidence checked: Tauri v2 resolves each command argument by the
 lower-camel-case of the Rust parameter name and looks that key up in the
