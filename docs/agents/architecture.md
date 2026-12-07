@@ -91,12 +91,26 @@ ingestor, and its own copy of the trace-id generator.
 **`windows-utils`** — infrastructure, Windows-only, and a hard compile
 error on other targets.
 
+**`agent-runner`** — a utility crate, and the only crate in the workspace
+that depends on `rig`, the LLM framework the model call runs on. Its seam
+is rig's type system: it builds a provider model from a credential, turns
+a tool specification into a rig tool, runs the agent and streams its
+output as the events the Tauri channel carries, so that no caller outside
+it ever names a provider type. It holds **no Aegis vocabulary** — the
+conversation, the branch and the summary stay in the server's `agent`
+crate — and it is not a business crate: the domain/usecase/adapter
+layering, the schema and the migrations do not apply to it. The
+desktop's agent module is its only consumer.
+
 **`aegis-server`** — the module that wires every `apis` port to a business
 crate's usecase, and owns the HTTP transport. Its seam is the `apis` traits
 themselves.
 
-**`aegis-desktop/src-tauri`** — a transport-only proxy for the server. See
-[ADR 0005](../adr/0005-the-desktop-rust-layer-is-a-transport-only-proxy.md).
+**`aegis-desktop/src-tauri`** — a transport-only proxy for the server, with
+one exception: its `agent/` module orchestrates a turn rather than proxying
+it, and the model call happens there. See
+[ADR 0005](../adr/0005-the-desktop-rust-layer-is-a-transport-only-proxy.md)
+and [ADR 0010](../adr/0010-the-desktop-calls-the-model.md).
 
 ## TypeScript modules
 

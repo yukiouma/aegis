@@ -88,6 +88,7 @@ src-tauri/src/
     healthz.rs
     project.rs
     …
+  agent.rs            ← `pub mod history; pub mod tools; pub mod turn; pub mod view;` barrel
   agent/              ← the desktop's one orchestrating module
     view.rs           ← the agent's view: the cut, and the turns after it
     history.rs        ← the model history, assembled from the wire mirror
