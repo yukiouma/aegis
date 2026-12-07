@@ -429,11 +429,25 @@ _Avoid_: System message, Preamble — the preamble is the prompt *as sent to
 the provider*, which is not the same thing as the turn
 _Defined in_: `lib/crates/agent/src/domain/repository.rs`
 
+**Preamble**:
+The prompt as sent to the provider: the conversation's instructions, and —
+when a **Summary** stands in for a prefix of the branch — the summary riding
+with them. It is one system message, or two when a summary rides with it.
+_Avoid_: System message, System prompt
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
+
 **Summary**:
 The agent's account of the turns below a point on a branch, given to it in
 place of those turns. Derived from those turns; not one of them.
 _Avoid_: Compaction, Condensation, Digest
 _Defined in_: `lib/crates/agent/src/domain/summary.rs`
+
+**Tool**:
+A named capability the agent may invoke during a turn — a read of the
+workspace, or a change to it. The model's call and the tool's result are
+**Part**s of the turn.
+_Avoid_: Command, Function, Action
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
 
 **Agent's view**:
 The history actually sent to the model. It may be shorter than the
