@@ -3,6 +3,7 @@ members = [
     "apps/desktop/aegis-desktop/src-tauri",
     "apps/server/aegis-server",
     "lib/crates/agent",
+    "lib/crates/agent-runner",
     "lib/crates/apis",
     "lib/crates/auth", "lib/crates/crf", "lib/crates/domain-model",
     "lib/crates/logging-utils",
@@ -90,3 +91,18 @@ nanoid = "0.5"
 # writes the device-prefix file). Used only as a dev-dep; production
 # builds don't link it.
 tempfile = "3"
+# `rig` is the model framework the `agent-runner` crate wraps, and the
+# only crate in the workspace that depends on it. `default-features`
+# is off because rig's default set includes `cli`, which builds a
+# binary; `rustls` matches the workspace's TLS posture and
+# `native-tls` stays off.
+rig = { version = "0.47.2", default-features = false, features = [
+    "reqwest",
+    "rustls",
+    "agent",
+    "derive",
+    "memory",
+] }
+# `futures` carries rig's turn stream — `agent.prompt(..).stream()`
+# is a `futures::Stream`.
+futures = "0.3"

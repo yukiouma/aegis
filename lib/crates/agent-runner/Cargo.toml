@@ -1,0 +1,22 @@
+[package]
+name = "agent-runner"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# `rig` is the model framework this crate wraps. It is the only
+# crate in the workspace that depends on it: `default-features` is
+# off because rig's default set includes `cli`, which builds a binary.
+rig = { workspace = true }
+# `futures` carries rig's turn stream — `agent.prompt(..).stream()`
+# is a `futures::Stream`, and the runner consumes it.
+futures = { workspace = true }
+# `serde` derives the `Serialize` that the Tauri channel requires of
+# the event type crossing it.
+serde = { workspace = true }
+# `serde_json` carries the tool's JSON schema, the model's JSON
+# arguments and the tool's JSON result.
+serde_json = { workspace = true }
+# `thiserror` derives the model-facing tool failure, which is an
+# `Error` so rig can turn it into feedback the model can act on.
+thiserror = { workspace = true }
