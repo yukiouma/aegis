@@ -1,0 +1,798 @@
+//! The turn: the user's message, the model's answer, and the transcript.
+//!
+//! A turn is the whole round trip, in this order:
+//!
+//! 1. the conversation is created when there is none;
+//! 2. the user's turn is persisted, with the turn id the caller minted;
+//! 3. the conversation and the active credential are fetched;
+//! 4. the agent's view and the model history are assembled from them;
+//! 5. the request is measured against the context window, and the older
+//!    part of the branch is summarized when it does not fit;
+//! 6. the **`started`** event goes out, carrying the conversation's id
+//!    and the reply's turn id;
+//! 7. the model runs, and every event it produces is streamed out;
+//! 8. the reply's turn is persisted, one part per thing the model
+//!    produced;
+//! 9. the turn resolves with the conversation's id and the reply's
+//!    turn id.
+//!
+//! **The `started` event is the turn's own.** The runner never emits
+//! it: it carries the two ids the frontend cannot know before the turn
+//! runs, and the desktop is what owns them. The reply's turn id is
+//! minted here and handed to the runner, so the runner's `completed`
+//! event carries the same id.
+//!
+//! **A failure before the first event rejects the command; a failure
+//! during the turn is an event.** The turn has already sent `started`
+//! by the time the model runs, so a failure from that point on is
+//! reported as a `failed` event and recorded in the transcript. A
+//! failure *before* `started` — no active credential, the server
+//! unreachable, the summary could not be written — has nothing to
+//! report through, so it rejects the command and the frontend's
+//! existing error handling applies unchanged.
+//!
+//! The reply's parts are written with the same types the history reads
+//! them back with, so the write and the read cannot drift apart.
+
+use std::sync::Arc;
+
+use agent_runner::{
+    AgentEvent, ModelConfig, ModelHistory, RunOutcome, RunPart, RunResult, Summarization,
+};
+use serde::Serialize;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::http::agent::conversation::{
+    self, CreateConversationRequest, CreateSummaryRequest, PartDataRequest, PartKind,
+    RecordReplyRequest, SendMessageRequest,
+};
+use crate::http::agent::credential::{self, CredentialViewResponse};
+use crate::http::dto::ApiError;
+use crate::state::SharedAppState;
+
+use super::history::{model_history, ToolCallData, ToolResultData};
+use super::tools;
+use super::view::{AgentView, BranchSummary};
+
+/// What a turn is asked to do.
+#[derive(Debug, Clone)]
+pub struct TurnRequest {
+    /// The conversation to answer in. `None` means "create one".
+    pub conversation_id: Option<Uuid>,
+    /// The caller's own id for the user's turn — the id the frontend
+    /// rendered the message under.
+    pub turn_id: Uuid,
+    /// The user's text.
+    pub text: String,
+}
+
+/// What a turn produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnOutcome {
+    /// The conversation the reply belongs to.
+    pub conversation_id: Uuid,
+    /// The reply's own turn id.
+    pub turn_id: Uuid,
+}
+
+/// Run one turn.
+///
+/// The events go into `sink` as they happen. The **`started`** event is
+/// the turn's own: it goes out before the model is asked, carrying the
+/// conversation's id and the reply's turn id, and the runner never
+/// emits it.
+///
+/// A failure **before** that event rejects the command — there is
+/// nothing to report through — and a failure **after** it is a
+/// `failed` event, recorded in the transcript as well.
+pub async fn run<S>(
+    app_state: &SharedAppState,
+    request: &TurnRequest,
+    mut sink: S,
+) -> Result<TurnOutcome, ApiError>
+where
+    S: FnMut(AgentEvent) -> Result<(), String> + Send,
+{
+    let conversation_id = match request.conversation_id {
+        Some(id) => id,
+        None => create_conversation(app_state).await?,
+    };
+
+    // The user's turn comes first: the branch is what the model is
+    // shown, and the turn has to be in it before the history is built.
+    conversation::send_message(
+        app_state.http_client(),
+        conversation_id,
+        SendMessageRequest {
+            turn_id: Some(request.turn_id),
+            text: request.text.clone(),
+        },
+    )
+    .await?;
+
+    let conversation = conversation::get_by_id(app_state.http_client(), conversation_id).await?;
+    let credential = credential::get_active(app_state.http_client()).await?;
+    let config = model_config(&credential)?;
+
+    let mut view = AgentView::of(&conversation);
+    let mut history = model_history(&conversation, &view)?;
+
+    // The window: the request is measured against it, and the older
+    // part of the branch is summarized when it does not fit. The
+    // summary is written by the conversation's own model, and it stands
+    // in for the turns it covers from then on — so it is recorded
+    // before the request is made, and the request is made against the
+    // shortened branch.
+    if let Some(summarization) = summarize(&config, &history).await? {
+        let upto_turn_id =
+            summary_turn(&view, summarization.group_index).ok_or_else(|| ApiError::Http {
+                status: 0,
+                code: "agent_summary_failed".into(),
+                message: "the summary covers a turn the branch does not hold".into(),
+            })?;
+        conversation::create_summary(
+            app_state.http_client(),
+            conversation_id,
+            CreateSummaryRequest {
+                upto_turn_id,
+                text: summarization.text.clone(),
+            },
+        )
+        .await?;
+        view = view.with_summary(BranchSummary {
+            upto_turn_id,
+            text: summarization.text,
+        });
+        history = model_history(&conversation, &view)?;
+    }
+
+    // The reply's own turn id: the desktop mints it and hands it to the
+    // runner, so the completion event carries the same id.
+    let turn_id = Uuid::new_v4();
+    let turn_id_text = turn_id.to_string();
+    sink(AgentEvent::Started {
+        conversation_id: conversation_id.to_string(),
+        turn_id: turn_id_text.clone(),
+    })
+    .map_err(|message| ApiError::Http {
+        status: 0,
+        code: "agent_channel_failed".into(),
+        message,
+    })?;
+
+    // The tools own a share of the state: their handlers live for the
+    // length of the turn, so they cannot borrow it.
+    let shared = Arc::new(app_state.clone());
+    let tools = vec![
+        tools::list_projects(Arc::clone(&shared)),
+        tools::list_missions_by_project(shared),
+    ];
+
+    let outcome =
+        match agent_runner::run(&config, &history, tools, Some(&turn_id_text), &mut sink).await {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                // The turn has already started: the failure is an event, and
+                // the transcript records it too.
+                let message = error.to_string();
+                let _ = sink(AgentEvent::Failed {
+                    message: message.clone(),
+                });
+                RunOutcome::Failed {
+                    message,
+                    partial: RunResult::default(),
+                }
+            }
+        };
+
+    let parts = match outcome {
+        RunOutcome::Completed(result) => reply_parts(&result.parts)?,
+        RunOutcome::Failed { message, partial } => {
+            // What the turn had produced survives the failure, and the
+            // failure is recorded beside it.
+            let mut parts = reply_parts(&partial.parts)?;
+            parts.push(error_part(&message));
+            parts
+        }
+    };
+
+    conversation::record_reply(
+        app_state.http_client(),
+        conversation_id,
+        RecordReplyRequest {
+            turn_id: Some(turn_id),
+            parent_turn_id: request.turn_id,
+            parts,
+        },
+    )
+    .await?;
+
+    Ok(TurnOutcome {
+        conversation_id,
+        turn_id,
+    })
+}
+
+/// The turn the summary covers through.
+///
+/// The runner's cut lands at the first exchange that **survives** it,
+/// so the exchange the summary covers through is the one before it.
+/// The desktop owns the turn ids, so it turns the runner's group index
+/// into the id of the turn it holds.
+pub fn summary_turn(view: &AgentView, group_index: usize) -> Option<Uuid> {
+    view.exchange_end(group_index.checked_sub(1)?)
+}
+
+/// Create the conversation the turn answers in.
+///
+/// A session that never sends a message creates nothing: the
+/// conversation is made when the first turn arrives.
+async fn create_conversation(app_state: &SharedAppState) -> Result<Uuid, ApiError> {
+    let conversation = conversation::create(
+        app_state.http_client(),
+        CreateConversationRequest {
+            system_prompt: None,
+        },
+    )
+    .await?;
+    Ok(conversation.id)
+}
+
+/// The model configuration the active credential describes.
+///
+/// The api key never leaves the Rust process: it goes into the
+/// configuration, and the configuration's `Debug` keeps it out of the
+/// log.
+fn model_config(credential: &CredentialViewResponse) -> Result<ModelConfig, ApiError> {
+    let api_key = credential.api_key.clone().ok_or_else(|| ApiError::Http {
+        status: 0,
+        code: "agent_credential_failed".into(),
+        message: "the active credential carries no api key".into(),
+    })?;
+    Ok(ModelConfig {
+        base_url: credential.base_url.clone(),
+        api_key,
+        model_id: credential.model_id.clone(),
+        // A credential with no measured window is assumed to have the
+        // runner's own default; a negative one is not a window at all.
+        context_window: credential
+            .context_window
+            .and_then(|window| u32::try_from(window).ok()),
+    })
+}
+
+/// The summary the request needs, when it does not fit the window.
+///
+/// `None` when the request already fits: the runner measures it
+/// against the window, keeping the reply's own reserve free.
+async fn summarize(
+    config: &ModelConfig,
+    history: &ModelHistory,
+) -> Result<Option<Summarization>, ApiError> {
+    agent_runner::summarize(config, history)
+        .await
+        .map_err(|error| ApiError::Http {
+            status: 0,
+            code: "agent_summary_failed".into(),
+            message: error.to_string(),
+        })
+}
+
+/// The reply's parts, as the server stores them.
+///
+/// One part per thing the model produced: its text, its reasoning, the
+/// tools it called and the results that answered them. The order is
+/// the order the model produced them in.
+///
+/// The tool call's and the tool result's payloads are the desktop's
+/// own types — the same ones the history reads back — so a reply the
+/// desktop wrote is a reply the desktop can replay to the model.
+pub fn reply_parts(parts: &[RunPart]) -> Result<Vec<PartDataRequest>, ApiError> {
+    let mut written = Vec::with_capacity(parts.len());
+    for part in parts {
+        if let Some(part) = write_part(part)? {
+            written.push(part);
+        }
+    }
+    Ok(written)
+}
+
+/// The part that records a failure.
+///
+/// An error part is a structured part: it carries the message in its
+/// payload and no text. It is **not** replayed to the model — it stays
+/// in the transcript, where the user can read it — so a failed turn
+/// leaves a record the next turn does not carry.
+pub fn error_part(message: &str) -> PartDataRequest {
+    PartDataRequest {
+        kind: PartKind::Error,
+        text: None,
+        data: Some(serde_json::json!({ "message": message })),
+    }
+}
+
+/// One of the model's parts, as the server stores it.
+///
+/// `None` for a part the server would refuse: a prose part with no
+/// text is refused, and a reply the server refuses is a reply the
+/// transcript loses.
+fn write_part(part: &RunPart) -> Result<Option<PartDataRequest>, ApiError> {
+    let written = match part {
+        RunPart::Text { text } => {
+            if text.trim().is_empty() {
+                return Ok(None);
+            }
+            PartDataRequest {
+                kind: PartKind::Text,
+                text: Some(text.clone()),
+                data: None,
+            }
+        }
+        RunPart::Reasoning { text } => {
+            if text.trim().is_empty() {
+                return Ok(None);
+            }
+            PartDataRequest {
+                kind: PartKind::Reasoning,
+                text: Some(text.clone()),
+                data: None,
+            }
+        }
+        RunPart::ToolCall {
+            call_id,
+            name,
+            arguments,
+        } => PartDataRequest {
+            kind: PartKind::ToolCall,
+            text: None,
+            data: Some(payload(ToolCallData {
+                call_id: call_id.clone(),
+                name: name.clone(),
+                arguments: Some(arguments.clone()),
+            })?),
+        },
+        RunPart::ToolResult {
+            call_id,
+            name,
+            output,
+        } => PartDataRequest {
+            kind: PartKind::ToolResult,
+            text: None,
+            data: Some(payload(ToolResultData {
+                call_id: call_id.clone(),
+                name: name.clone(),
+                output: output.clone(),
+            })?),
+        },
+    };
+    Ok(Some(written))
+}
+
+/// A payload the server stores, as JSON.
+///
+/// The payload is one of the desktop's own types, so the write and the
+/// read the history makes of it are the same shape by construction.
+fn payload<T: Serialize>(value: T) -> Result<Value, ApiError> {
+    serde_json::to_value(value).map_err(|error| ApiError::Http {
+        status: 0,
+        code: "agent_reply_failed".into(),
+        message: format!("the reply's payload could not be written: {error}"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use agent_runner::RunPart;
+    use chrono::{TimeZone, Utc};
+    use logging_utils::{LogSubmitter, LogSubmitterConfig, LoggingConfig, TraceIdGenerator};
+    use serde_json::json;
+    use wiremock::matchers::{body_json, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+    use crate::agent::history::{ToolCallData, ToolResultData};
+    use crate::http::agent::conversation::{
+        PartKind, PartViewResponse, TurnRole, TurnViewResponse,
+    };
+    use crate::http::client::{HttpClient, MemoryStore};
+
+    /// The ids the server would hand out.
+    const CONVERSATION: &str = "6f0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
+    const SYSTEM: &str = "11111111-1111-4111-8111-111111111111";
+    const USER_1: &str = "22222222-2222-4222-8222-222222222222";
+    const AGENT_1: &str = "33333333-3333-4333-8333-333333333333";
+    const USER_2: &str = "44444444-4444-4444-8444-444444444444";
+    const CREDENTIAL: &str = "55555555-5555-4555-8555-555555555555";
+    const PART: &str = "66666666-6666-4666-8666-666666666666";
+
+    /// An id the server would hand out.
+    fn uuid(value: &str) -> Uuid {
+        Uuid::parse_str(value).expect("the id parses")
+    }
+
+    /// A turn holding one text part.
+    fn turn(id: &str, role: TurnRole, text: &str) -> TurnViewResponse {
+        TurnViewResponse {
+            id: uuid(id),
+            parent_turn_id: None,
+            role,
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            parts: vec![PartViewResponse {
+                id: uuid(PART),
+                ordinal: 0,
+                kind: PartKind::Text,
+                text: Some(text.to_owned()),
+                data: None,
+            }],
+        }
+    }
+
+    /// A conversation with two exchanges: a question, the reply that
+    /// answered it, and the question being asked now.
+    fn conversation() -> crate::http::agent::conversation::ConversationViewResponse {
+        crate::http::agent::conversation::ConversationViewResponse {
+            id: uuid(CONVERSATION),
+            owner_code: "u1".to_owned(),
+            title: "New conversation".to_owned(),
+            current_leaf_turn_id: Some(uuid(USER_2)),
+            created_at: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            updated_at: Utc.with_ymd_and_hms(2026, 1, 2, 0, 0, 0).unwrap(),
+            turns: vec![
+                turn(SYSTEM, TurnRole::System, "Be brief."),
+                turn(USER_1, TurnRole::User, "what studies exist?"),
+                turn(AGENT_1, TurnRole::Agent, "two studies."),
+                turn(USER_2, TurnRole::User, "and their missions?"),
+            ],
+            active_path: vec![uuid(SYSTEM), uuid(USER_1), uuid(AGENT_1), uuid(USER_2)],
+            summaries: Vec::new(),
+        }
+    }
+
+    /// The agent's view of that conversation.
+    fn view() -> AgentView {
+        AgentView::of(&conversation())
+    }
+
+    #[test]
+    fn the_reply_carries_one_part_for_each_thing_the_model_produced() {
+        let parts = reply_parts(&[
+            RunPart::Text {
+                text: "looking".to_owned(),
+            },
+            RunPart::Reasoning {
+                text: "thinking".to_owned(),
+            },
+            RunPart::ToolCall {
+                call_id: "call-1".to_owned(),
+                name: "list_projects".to_owned(),
+                arguments: json!({}),
+            },
+            RunPart::ToolResult {
+                call_id: "call-1".to_owned(),
+                name: "list_projects".to_owned(),
+                output: "[]".to_owned(),
+            },
+        ])
+        .expect("the parts are written");
+
+        assert_eq!(parts.len(), 4);
+        assert_eq!(parts[0].kind, PartKind::Text);
+        assert_eq!(parts[0].text.as_deref(), Some("looking"));
+        assert_eq!(parts[0].data, None);
+        assert_eq!(parts[1].kind, PartKind::Reasoning);
+        assert_eq!(parts[1].text.as_deref(), Some("thinking"));
+        assert_eq!(parts[2].kind, PartKind::ToolCall);
+        assert_eq!(parts[3].kind, PartKind::ToolResult);
+    }
+
+    #[test]
+    fn the_tool_calls_payload_is_the_one_the_history_reads_back() {
+        let parts = reply_parts(&[
+            RunPart::ToolCall {
+                call_id: "call-1".to_owned(),
+                name: "list_projects".to_owned(),
+                arguments: json!({ "projectCode": "AEGIS-1" }),
+            },
+            RunPart::ToolResult {
+                call_id: "call-1".to_owned(),
+                name: "list_projects".to_owned(),
+                output: "[]".to_owned(),
+            },
+        ])
+        .expect("the parts are written");
+
+        let call: ToolCallData =
+            serde_json::from_value(parts[0].data.clone().expect("the call carries a payload"))
+                .expect("the history reads the call back");
+        assert_eq!(call.call_id, "call-1");
+        assert_eq!(call.name, "list_projects");
+        assert_eq!(call.arguments, Some(json!({ "projectCode": "AEGIS-1" })));
+
+        let result: ToolResultData =
+            serde_json::from_value(parts[1].data.clone().expect("the result carries a payload"))
+                .expect("the history reads the result back");
+        assert_eq!(result.call_id, "call-1");
+        assert_eq!(result.name, "list_projects");
+        assert_eq!(result.output, "[]");
+    }
+
+    #[test]
+    fn a_failure_is_recorded_as_a_part_of_its_own() {
+        let part = error_part("the provider gave up");
+
+        assert_eq!(part.kind, PartKind::Error);
+        assert_eq!(part.text, None);
+        assert_eq!(
+            part.data,
+            Some(json!({ "message": "the provider gave up" }))
+        );
+    }
+
+    #[test]
+    fn a_prose_part_with_no_text_is_not_written() {
+        // The server refuses a prose part with no text, and a reply it
+        // refuses is a reply the transcript loses.
+        let parts = reply_parts(&[
+            RunPart::Text {
+                text: "  ".to_owned(),
+            },
+            RunPart::Text {
+                text: "the answer".to_owned(),
+            },
+        ])
+        .expect("the parts are written");
+
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].text.as_deref(), Some("the answer"));
+    }
+
+    #[test]
+    fn the_summary_covers_the_exchange_before_the_cut() {
+        let view = view();
+
+        // The runner's cut lands at the first exchange that survives it,
+        // so the exchange the summary covers through is the one before
+        // it — and the summary is keyed by that exchange's last turn.
+        assert_eq!(summary_turn(&view, 1), Some(uuid(AGENT_1)));
+        assert_eq!(summary_turn(&view, 2), Some(uuid(USER_2)));
+    }
+
+    #[test]
+    fn a_cut_that_drops_nothing_covers_no_turn() {
+        let view = view();
+
+        assert_eq!(summary_turn(&view, 0), None);
+    }
+
+    // -- the turn, end to end over the mock servers ---------------------
+
+    /// The application state, wired to a base url.
+    fn app_state(base_url: &str, temp: &tempfile::TempDir) -> SharedAppState {
+        let submitter = LogSubmitter::new(LogSubmitterConfig::new(
+            "test".to_owned(),
+            Arc::new(NullSender),
+            temp.path().join("pending"),
+        ))
+        .expect("the submitter starts");
+        let guard = logging_utils::init_tracing(
+            &LoggingConfig {
+                log_dir: temp.path().join("logs"),
+                file_name_prefix: "aegis-desktop-test.log".to_owned(),
+            },
+            Vec::new(),
+        )
+        .expect("the tracing installs");
+        SharedAppState::new(
+            HttpClient::new(base_url.to_owned(), Arc::new(MemoryStore::default())),
+            TraceIdGenerator::new(None),
+            submitter,
+            guard,
+        )
+    }
+
+    /// A sender that throws the batches away.
+    #[derive(Debug)]
+    struct NullSender;
+
+    #[async_trait::async_trait]
+    impl logging_utils::LogSender for NullSender {
+        async fn send(
+            &self,
+            _batch_id: &str,
+            _log_entries: Vec<String>,
+        ) -> Result<(), logging_utils::SubmitterError> {
+            Ok(())
+        }
+    }
+
+    /// The conversation the server sends back: the system turn that
+    /// roots the tree and the user's turn that is being answered.
+    fn conversation_body() -> Value {
+        json!({
+            "id": CONVERSATION,
+            "ownerCode": "u1",
+            "title": "New conversation",
+            "currentLeafTurnId": USER_1,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:01:00Z",
+            "turns": [
+                {
+                    "id": SYSTEM,
+                    "parentTurnId": null,
+                    "role": "system",
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "parts": [{
+                        "id": PART, "ordinal": 0, "kind": "text",
+                        "text": "Be brief.", "data": null
+                    }]
+                },
+                {
+                    "id": USER_1,
+                    "parentTurnId": SYSTEM,
+                    "role": "user",
+                    "createdAt": "2026-01-01T00:01:00Z",
+                    "parts": [{
+                        "id": PART, "ordinal": 0, "kind": "text",
+                        "text": "hello", "data": null
+                    }]
+                }
+            ],
+            "activePath": [SYSTEM, USER_1],
+            "summaries": []
+        })
+    }
+
+    /// The user's turn, as the server sends it back.
+    fn user_turn_body() -> Value {
+        json!({
+            "id": USER_1,
+            "parentTurnId": SYSTEM,
+            "role": "user",
+            "createdAt": "2026-01-01T00:01:00Z",
+            "parts": [{
+                "id": PART, "ordinal": 0, "kind": "text",
+                "text": "hello", "data": null
+            }]
+        })
+    }
+
+    /// The agent's turn, as the server sends it back.
+    fn agent_turn_body() -> Value {
+        json!({
+            "id": "77777777-7777-4777-8777-777777777777",
+            "parentTurnId": USER_1,
+            "role": "agent",
+            "createdAt": "2026-01-01T00:02:00Z",
+            "parts": []
+        })
+    }
+
+    /// The active credential, pointing at the provider.
+    fn credential_body(base_url: &str) -> Value {
+        json!({
+            "id": CREDENTIAL,
+            "name": "local",
+            "baseUrl": base_url,
+            "apiKey": "sk-secret",
+            "modelId": "test-model",
+            "contextWindow": 32000,
+            "isActive": true,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        })
+    }
+
+    #[tokio::test]
+    async fn a_turn_starts_the_reply_persists_the_users_turn_and_records_the_failure() {
+        // The provider: it refuses every request.
+        let provider = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .respond_with(ResponseTemplate::new(500).set_body_string("boom"))
+            .mount(&provider)
+            .await;
+
+        // The server: the conversation endpoints and the credential.
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/agent/conversations"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(conversation_body()))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/api/agent/conversations/{CONVERSATION}/messages"
+            )))
+            .and(body_json(json!({ "turnId": USER_1, "text": "hello" })))
+            .respond_with(ResponseTemplate::new(201).set_body_json(user_turn_body()))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!("/api/agent/conversations/{CONVERSATION}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(conversation_body()))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/agent/credentials/active"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(credential_body(&provider.uri())),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/api/agent/conversations/{CONVERSATION}/replies"
+            )))
+            .respond_with(ResponseTemplate::new(201).set_body_json(agent_turn_body()))
+            .mount(&server)
+            .await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = app_state(&server.uri(), &temp);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let collected = Arc::clone(&events);
+
+        let outcome = super::run(
+            &state,
+            &TurnRequest {
+                conversation_id: None,
+                turn_id: uuid(USER_1),
+                text: "hello".to_owned(),
+            },
+            move |event| {
+                collected.lock().unwrap().push(event);
+                Ok(())
+            },
+        )
+        .await
+        .expect("the turn runs");
+
+        assert_eq!(outcome.conversation_id, uuid(CONVERSATION));
+
+        // The started event is the first one, and it carries the two
+        // ids the frontend cannot know before the turn runs.
+        let events = events.lock().unwrap().clone();
+        let AgentEvent::Started {
+            conversation_id,
+            turn_id,
+        } = &events[0]
+        else {
+            panic!("the turn starts with the started event: {:?}", events[0]);
+        };
+        assert_eq!(conversation_id, &CONVERSATION.to_owned());
+        assert_eq!(turn_id, &outcome.turn_id.to_string());
+        // The provider refused, so the turn ends with a failure.
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, AgentEvent::Failed { .. })),
+            "the failure was not reported: {events:?}"
+        );
+
+        // The user's turn reached the server with the id the caller
+        // minted, and the reply reached it with the failure beside it.
+        let requests = server
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        let message = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/messages"))
+            .expect("the user's turn was persisted");
+        let body: Value = serde_json::from_slice(&message.body).expect("the body is json");
+        assert_eq!(body["turnId"], USER_1);
+        assert_eq!(body["text"], "hello");
+
+        let reply = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/replies"))
+            .expect("the reply was persisted");
+        let body: Value = serde_json::from_slice(&reply.body).expect("the body is json");
+        assert_eq!(body["parentTurnId"], USER_1);
+        assert_eq!(body["turnId"], outcome.turn_id.to_string());
+        assert_eq!(body["parts"][0]["kind"], "error");
+    }
+}

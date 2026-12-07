@@ -15,17 +15,10 @@
 //!   provider's message list.
 //! - [`tools`] — the general tool wrapper, and the two read-only tools
 //!   the agent ships with.
-//!
-//! The turn itself — persisting the user's turn, running the model and
-//! persisting the reply — is `turn`, which the turn ticket adds.
+//! - [`turn`] — the turn itself: persisting the user's turn, running
+//!   the model, and persisting the reply.
 
-// The turn — the desktop's only caller of this module — lands in the
-// next ticket, so nothing calls into the module yet and the dead-code
-// lint would report every part of it. The allowance is dropped when
-// the turn lands.
-#[allow(dead_code)]
 pub mod history;
-#[allow(dead_code)]
 pub mod tools;
-#[allow(dead_code)]
+pub mod turn;
 pub mod view;

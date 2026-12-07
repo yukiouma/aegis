@@ -35,6 +35,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::agent::credential::delete_agent_credential,
             commands::agent::credential::activate_agent_credential,
             commands::agent::credential::deactivate_agent_credential,
+            commands::agent::chat::agent_send_message,
             // auth
             commands::auth::login,
             commands::auth::login_domain,
