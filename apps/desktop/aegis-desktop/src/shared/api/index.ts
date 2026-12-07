@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import type {
+  AgentChatInput,
+  AgentChatResult,
   Annotation,
   AnnotationListResponse,
   AppendCommentInput,
@@ -146,6 +148,26 @@ export const api = {
     credentialId: string,
   ): Promise<CredentialView> =>
     call<CredentialView>("deactivate_agent_credential", { credentialId }),
+
+  // agent chat
+  //
+  // One turn of the agent's conversation. The channel is created by the
+  // frontend and handed over in the invoke arguments: the `Channel`
+  // instance serialises itself to the `__CHANNEL__:<id>` string the
+  // Rust side expects, so nothing special is needed here.
+  //
+  // `conversationId` is left out entirely when the conversation does not
+  // exist yet — the desktop creates it, and its id comes back in the
+  // turn's first event.
+  sendAgentMessage: (input: AgentChatInput): Promise<AgentChatResult> =>
+    call<AgentChatResult>("agent_send_message", {
+      ...(input.conversationId === undefined
+        ? {}
+        : { conversationId: input.conversationId }),
+      turnId: input.turnId,
+      text: input.text,
+      channel: input.channel,
+    }),
 
   // identity
   getDomainUserInfo: (): Promise<Identity> =>
@@ -698,6 +720,9 @@ export const api = {
 
 export type { ApiError } from "./types";
 export type {
+  AgentChatEvent,
+  AgentChatInput,
+  AgentChatResult,
   Annotation,
   AppendCommentInput,
   AssigneeDataArg,
@@ -709,6 +734,7 @@ export type {
   CodeListListQuery,
   CodeListListResponse,
   CodeListView,
+  ConversationView,
   CreateAnnotationInput,
   CreateCodeItemInput,
   CreateCodeListInput,
@@ -755,6 +781,8 @@ export type {
   MissionViewResponse,
   PagedCodeItemListResponse,
   PagedCodeListListResponse,
+  PartKind,
+  PartView,
   ProjectBranchView,
   ProjectMembers,
   ProjectMembersView,
@@ -793,6 +821,7 @@ export type {
   StructureNodeView,
   StructureSummaryView,
   StructureView,
+  SummaryView,
   Tag,
   TerminologyKind,
   TerminologyVersionListResponse,
@@ -816,6 +845,8 @@ export type {
   UpdateTerminologyVersionInput,
   UpdateUserBody,
   UpdateUserCredentialInput,
+  TurnRole,
+  TurnView,
   UserCredentialView,
   UserSummary,
   UserView,
