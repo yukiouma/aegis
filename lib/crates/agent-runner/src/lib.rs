@@ -30,11 +30,22 @@
 //! - [`tools`] — the tool specification, and its conversion into a
 //!   provider tool.
 //!
-//! The re-export block at the crate root is added when the types
-//! exist; until then the modules are the crate's surface.
+//! The crate's public surface is the re-export block below: a consumer
+//! writes `agent_runner::AgentEvent` rather than
+//! `agent_runner::events::AgentEvent`, and never names a provider
+//! type.
 
 pub mod events;
 pub mod history;
 pub mod model;
 pub mod runner;
 pub mod tools;
+
+pub use events::AgentEvent;
+pub use history::{Cut, HistoryBuilder, HistoryError, ModelHistory};
+pub use model::ModelConfig;
+pub use runner::{
+    DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, REPLY_RESERVE_TOKENS, RunError, RunOutcome, RunPart,
+    RunResult, Summarization, context_window, cut_for, fits, run, summarize,
+};
+pub use tools::{ToolError, ToolFailure, ToolHandler, ToolSpec};

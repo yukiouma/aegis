@@ -126,7 +126,6 @@ impl ToolSpec {
     // Crate-internal on purpose: this is the crate's edge onto the
     // framework, and a caller outside the crate never names a provider
     // type. The runner inside this crate is its caller.
-    #[allow(dead_code)]
     pub(crate) fn into_dynamic_tool(self) -> Result<DynamicTool, ToolError> {
         let Self {
             name,
@@ -179,7 +178,6 @@ impl std::fmt::Debug for ToolSpec {
 /// One specification the framework would not accept fails the whole
 /// batch: a tool is either registered or it is not.
 // Crate-internal on purpose, like [`ToolSpec::into_dynamic_tool`].
-#[allow(dead_code)]
 pub(crate) fn into_dynamic_tools(specs: Vec<ToolSpec>) -> Result<Vec<DynamicTool>, ToolError> {
     specs.into_iter().map(ToolSpec::into_dynamic_tool).collect()
 }
