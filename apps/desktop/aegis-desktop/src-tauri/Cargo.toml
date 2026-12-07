@@ -71,6 +71,11 @@ logging-utils = { path = "../../../../lib/crates/logging-utils" }
 # command — context derivation, template resolution, and the tree ->
 # scaffold transformation. The desktop keeps only the filesystem half.
 scaffolding = { path = "../../../../lib/crates/scaffolding" }
+# `agent-runner` runs the model turn: it owns the provider's message
+# list, the conversion of a tool specification into a provider tool, the
+# streaming and the summarization. The desktop never names a provider
+# type because of it. Local path dep.
+agent-runner = { path = "../../../../lib/crates/agent-runner" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-utils = { path = "../../../../lib/crates/windows-utils" }

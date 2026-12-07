@@ -5,6 +5,7 @@ use std::sync::Arc;
 use tauri::Manager;
 use tauri_plugin_store::StoreExt;
 
+mod agent;
 mod commands;
 mod http;
 mod scaffold;
