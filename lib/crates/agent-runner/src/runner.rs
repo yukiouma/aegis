@@ -30,9 +30,9 @@
 //! the transcript instead — the transcript is the record.
 //!
 //! The module holds the window arithmetic ([`context_window`],
-//! [`fits`], [`cut_for`]), the summarization ([`summarize`]), the run
-//! itself ([`run`]), and what a run produced ([`RunOutcome`],
-//! [`RunResult`], [`RunPart`]).
+//! [`reply_reserve`], [`fits`], [`cut_for`]), the summarization
+//! ([`summarize`]), the run itself ([`run`]), and what a run produced
+//! ([`RunOutcome`], [`RunResult`], [`RunPart`]).
 
 use futures::{Stream, StreamExt};
 use rig::agent::{AgentBuilder, MultiTurnStreamItem, PromptResponse};
@@ -57,9 +57,18 @@ pub const DEFAULT_CONTEXT_WINDOW: u32 = 32_000;
 
 /// The tokens kept free for the model's own reply.
 ///
-/// The request may not use more than the window less this reserve: the
-/// estimate is an estimate, and the reply is what the window is for.
+/// The request may not use more than the window less the room kept for
+/// the reply: the estimate is an estimate, and the reply is what the
+/// window is for.
+///
+/// This is the **flat** amount: a window below it would leave the
+/// request nothing at all to say, so the room kept for the reply is
+/// bounded by the window — see [`reply_reserve`].
 pub const REPLY_RESERVE_TOKENS: u64 = 4_096;
+
+/// The divisor that bounds the reply's share of the window: a quarter
+/// of it at most.
+const REPLY_RESERVE_DIVISOR: u64 = 4;
 
 /// How many times the agent may call the model in one turn.
 ///
@@ -91,12 +100,28 @@ pub fn context_window(config: &ModelConfig) -> u64 {
     u64::from(config.context_window.unwrap_or(DEFAULT_CONTEXT_WINDOW))
 }
 
+/// The room kept for the model's own reply.
+///
+/// The smaller of the flat [`REPLY_RESERVE_TOKENS`] and a quarter of the
+/// window, and never below one token: the reply never claims more than a
+/// quarter of what the model holds, and a window below the flat reserve
+/// still leaves the request room to be made.
+///
+/// The reply is capped at this, and the history is measured against the
+/// window less this, so the two always fit the window together.
+pub fn reply_reserve(window: u64) -> u64 {
+    REPLY_RESERVE_TOKENS
+        .min(window / REPLY_RESERVE_DIVISOR)
+        .max(1)
+}
+
 /// Whether a request of `estimated_tokens` fits `window`.
 ///
 /// The model's own reply is kept free: the request may use the window,
-/// but the reply needs what is left of it.
+/// but the reply needs what is left of it — and the room the reply gets
+/// is bounded by the window, so a small window still has room for both.
 pub fn fits(window: u64, estimated_tokens: u64) -> bool {
-    estimated_tokens.saturating_add(REPLY_RESERVE_TOKENS) <= window
+    estimated_tokens.saturating_add(reply_reserve(window)) <= window
 }
 
 /// The prefix of the history that has to go for the request to fit the
@@ -109,7 +134,7 @@ pub fn cut_for(window: u64, history: &ModelHistory) -> Option<Cut> {
     if fits(window, history.estimate_tokens()) {
         return None;
     }
-    history.cut(window.saturating_sub(REPLY_RESERVE_TOKENS))
+    history.cut(window.saturating_sub(reply_reserve(window)))
 }
 
 /// The summarization a history needed before the request could be made.
@@ -269,9 +294,14 @@ where
 {
     let (prompt, prior) = split_prompt(history)?;
     let dynamic_tools = crate::tools::into_dynamic_tools(tools)?;
+    // The request always carries an output cap: the provider's wire
+    // refuses a request without one, and the room the window keeps free
+    // for the reply is the cap — the reply never claims more than the
+    // window has left for it.
     let agent = AgentBuilder::new(config.model())
         .dynamic_tools(dynamic_tools)
         .default_max_turns(DEFAULT_MAX_TURNS)
+        .max_tokens(reply_reserve(context_window(config)))
         .build();
 
     // The history carries the conversation's instructions as its first
@@ -579,16 +609,26 @@ fn result_text(result: &ToolResult) -> String {
         .join("\n")
 }
 
-/// The summary the model wrote for the messages that are about to be
-/// dropped.
-async fn write_summary(config: &ModelConfig, messages: &[Message]) -> Result<String, RunError> {
+/// The request the summary is asked for.
+///
+/// The request always carries an output cap: the provider's wire refuses
+/// a request without one. The summary is the model's own reply, so the
+/// cap is the room the window keeps free for a reply.
+fn summary_request(config: &ModelConfig, messages: &[Message]) -> CompletionRequest {
     let prompt = format!(
         "<conversation>\n{}\n</conversation>\n\n{}",
         serialize_conversation(messages),
         SUMMARY_INSTRUCTIONS,
     );
-    let request =
-        CompletionRequest::new(Message::user(prompt)).preamble(SUMMARIZATION_SYSTEM_PROMPT);
+    CompletionRequest::new(Message::user(prompt))
+        .preamble(SUMMARIZATION_SYSTEM_PROMPT)
+        .max_tokens(reply_reserve(context_window(config)))
+}
+
+/// The summary the model wrote for the messages that are about to be
+/// dropped.
+async fn write_summary(config: &ModelConfig, messages: &[Message]) -> Result<String, RunError> {
+    let request = summary_request(config, messages);
     let model = config.model();
     let response = model
         .call(request)
@@ -618,7 +658,7 @@ mod tests {
 
     use super::{
         DEFAULT_CONTEXT_WINDOW, REPLY_RESERVE_TOKENS, RunOutcome, RunPart, context_window, cut_for,
-        event_for, fits,
+        event_for, fits, reply_reserve,
     };
     use crate::events::AgentEvent;
     use crate::history::HistoryBuilder;
@@ -763,11 +803,44 @@ mod tests {
     }
 
     #[test]
-    fn a_history_that_fits_needs_no_cut() {
-        let history = branch();
-        let window = history.estimate_tokens() + REPLY_RESERVE_TOKENS;
+    fn the_reply_is_kept_free_within_the_window() {
+        // A window that holds the flat reserve keeps it: a quarter of
+        // 32,000 is 8,000, and the flat 4,096 is the smaller of the two.
+        assert_eq!(reply_reserve(32_000), 4_096);
+        // A window below it keeps a quarter of itself: the reply never
+        // claims more than a quarter of what the model holds.
+        assert_eq!(reply_reserve(2_048), 512);
+        assert_eq!(reply_reserve(4_096), 1_024);
+        // The room is never nothing at all.
+        assert_eq!(reply_reserve(0), 1);
+        assert_eq!(reply_reserve(1), 1);
+    }
 
-        assert!(cut_for(window, &history).is_none());
+    #[test]
+    fn an_unmeasured_credential_keeps_the_flat_reserve() {
+        // The window a credential with no measured one is assumed to
+        // have: the reply's room is the flat reserve, as it has always
+        // been.
+        assert_eq!(reply_reserve(context_window(&config(None))), 4_096);
+    }
+
+    #[test]
+    fn a_window_below_the_flat_reserve_still_leaves_room_for_a_request() {
+        // A 2,048-token window keeps a quarter of itself — 512 tokens —
+        // for the reply, so a request of 1,536 tokens still fits. The
+        // flat reserve would have left the request nothing to say.
+        assert!(fits(2_048, 1_536));
+        // One token more does not.
+        assert!(!fits(2_048, 1_537));
+    }
+
+    #[test]
+    fn a_history_that_fits_needs_no_cut() {
+        // A 44-token window keeps 11 tokens for the reply and 33 for
+        // the history, and the branch costs 29.
+        let history = branch();
+
+        assert!(cut_for(44, &history).is_none());
     }
 
     #[test]
@@ -791,15 +864,36 @@ mod tests {
 
     #[test]
     fn the_cut_lands_at_the_first_exchange_that_survives() {
+        // A 36-token window keeps 9 tokens for the reply and 27 for the
+        // history, and the branch costs 29: the oldest exchange — 11
+        // tokens — goes, and the 18 that are left still fit.
         let history = branch();
-        let window = history.estimate_tokens() + REPLY_RESERVE_TOKENS - 1;
 
-        let cut = cut_for(window, &history).expect("the history does not fit");
+        let cut = cut_for(36, &history).expect("the history does not fit");
 
         // The oldest exchange goes first, and the cut lands on the
         // exchange that survives it.
         assert_eq!(cut.group_index, 1);
         assert_eq!(cut.messages.len(), 2);
+    }
+
+    #[test]
+    fn the_summary_request_carries_the_output_cap() {
+        // The provider's wire refuses a request that carries no output
+        // cap, and the summary is the model's own reply: it is capped at
+        // the room the window keeps free for a reply.
+        let request = super::summary_request(&config(None), &[]);
+
+        assert_eq!(request.max_tokens, Some(REPLY_RESERVE_TOKENS));
+    }
+
+    #[test]
+    fn the_summary_request_is_capped_by_the_window_too() {
+        // A small window caps the summary at a quarter of itself, like
+        // every other reply.
+        let request = super::summary_request(&config(Some(2_048)), &[]);
+
+        assert_eq!(request.max_tokens, Some(512));
     }
 
     #[test]

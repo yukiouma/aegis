@@ -835,10 +835,10 @@ mod tests {
     const QUESTION: &str = "and their missions?";
     /// The model the credential names.
     ///
-    /// The Anthropic wire refuses a request whose `max_tokens` it cannot
-    /// work out, and it only knows a default for the models it lists — so
-    /// the credential names one of those.
-    const MODEL: &str = "claude-sonnet-4-6";
+    /// The Anthropic wire knows a default `max_tokens` only for the models
+    /// its own catalogue lists, so the credential names one the catalogue
+    /// does not know: the request has to carry the cap itself.
+    const MODEL: &str = "qwen3-coder";
     /// The tool the model calls.
     const TOOL: &str = "list_projects";
     /// The call's id, as the provider issues it.
@@ -853,13 +853,13 @@ mod tests {
     /// The context window a credential carries when the branch does not
     /// fit into it.
     ///
-    /// The request is measured against the window less the reserve the
-    /// model's own reply needs — 4096 tokens — so a window below that
-    /// leaves no room for the reply at all. 4130 leaves room for the
-    /// branch's last exchange (the instructions and the newest question
-    /// cost about 16 tokens) and not for the first one (about 46 more),
-    /// so the cut lands between them.
-    const TIGHT_WINDOW: i32 = 4130;
+    /// The reply's room is bounded by the window — a quarter of it, and
+    /// never more than the flat 4096 tokens — so 64 leaves 16 for the
+    /// reply and 48 for the history. The branch costs about 60: it
+    /// leaves room for the branch's last exchange (the instructions and
+    /// the newest question cost about 16 tokens) and not for the first
+    /// one (about 44 more), so the cut lands between them.
+    const TIGHT_WINDOW: i32 = 64;
 
     /// The conversation the server sends back: the system turn that roots
     /// the tree, a question and the reply that answered it, and the
@@ -1183,6 +1183,12 @@ mod tests {
         assert_eq!(tools[0]["name"], "list_projects");
         assert_eq!(tools[1]["name"], "list_missions_by_project");
         assert_eq!(tools[1]["input_schema"]["required"], json!(["projectCode"]));
+        // ...and the cap on the model's own reply: the room the window
+        // arithmetic keeps free for it.
+        assert_eq!(
+            body["max_tokens"], 4_096,
+            "the request carries no output cap: {body}"
+        );
 
         // The server was told about the user's turn, with the id the
         // caller minted...
