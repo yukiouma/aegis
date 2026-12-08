@@ -46,6 +46,6 @@ pub use history::{Cut, HistoryBuilder, HistoryError, ModelHistory};
 pub use model::ModelConfig;
 pub use runner::{
     DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, REPLY_RESERVE_TOKENS, RunError, RunOutcome, RunPart,
-    RunResult, Summarization, context_window, cut_for, fits, run, summarize,
+    RunResult, Summarization, context_window, cut_for, fits, reply_reserve, run, summarize,
 };
 pub use tools::{ToolError, ToolFailure, ToolHandler, ToolSpec};
