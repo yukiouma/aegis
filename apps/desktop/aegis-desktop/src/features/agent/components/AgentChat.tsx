@@ -69,6 +69,12 @@ export function AgentChat() {
       sx={{
         display: "flex",
         flexDirection: "column",
+        // The chat takes the room the page leaves it, and no more: the
+        // transcript scrolls inside it and the composer stays put.
+        // A percentage height against an auto-height parent is `auto`,
+        // so a chat that is not given a height grows with its
+        // transcript instead of scrolling inside it.
+        flex: 1,
         height: "100%",
         minHeight: 0,
         border: 1,

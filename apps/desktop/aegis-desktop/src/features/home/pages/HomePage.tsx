@@ -27,11 +27,7 @@ export function HomePage() {
         <Typography variant="body1">{t("home.welcome")}</Typography>
       </Box>
       <Typography variant="h6">{t("agent.chat.title")}</Typography>
-      {/* The chat's pane takes the room the rest of the page leaves,
-          and stretches the chat to fill it. */}
-      <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
-        <AgentChat />
-      </Box>
+      <AgentChat />
     </Box>
   );
 }
