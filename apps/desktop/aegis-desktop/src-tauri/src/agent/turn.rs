@@ -169,22 +169,22 @@ where
         tools::list_missions_by_project(shared),
     ];
 
-    let outcome =
-        match agent_runner::run(&config, &history, tools, Some(&turn_id_text), &mut sink).await {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                // The turn has already started: the failure is an event, and
-                // the transcript records it too.
-                let message = error.to_string();
-                let _ = sink(AgentEvent::Failed {
-                    message: message.clone(),
-                });
-                RunOutcome::Failed {
-                    message,
-                    partial: RunResult::default(),
-                }
+    let outcome = match agent_runner::run(&config, &history, tools, &turn_id_text, &mut sink).await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            // The turn has already started: the failure is an event, and
+            // the transcript records it too.
+            let message = error.to_string();
+            let _ = sink(AgentEvent::Failed {
+                message: message.clone(),
+            });
+            RunOutcome::Failed {
+                message,
+                partial: RunResult::default(),
             }
-        };
+        }
+    };
 
     let parts = match outcome {
         RunOutcome::Completed(result) => reply_parts(&result.parts)?,

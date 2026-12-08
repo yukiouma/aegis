@@ -98,22 +98,92 @@ pub fn instructions(conversation: &ConversationViewResponse) -> String {
         .unwrap_or_default()
 }
 
-/// The runner's history for a conversation's agent's view.
+/// One item of the history, in the order the provider reads it.
+///
+/// The item is the **desktop's own**: it names no provider type, so
+/// what the model is shown can be read back — and tested — without
+/// one. The provider's message list is the runner's business.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HistoryItem {
+    /// The conversation's instructions.
+    Instructions(String),
+    /// The summary that stands in for a prefix of the branch.
+    Summary(String),
+    /// A user turn's text.
+    User(String),
+    /// Text the model wrote.
+    Text(String),
+    /// Reasoning the model showed.
+    Reasoning(String),
+    /// A tool the model called.
+    ToolCall(ToolCallData),
+    /// The result of a called tool.
+    ToolResult(ToolResultData),
+}
+
+/// The history's items, in the order the provider reads them.
 ///
 /// The instructions come from the conversation's root system turn, the
 /// summary from the view, and the turns from the view's cut.
+pub fn history_items(
+    conversation: &ConversationViewResponse,
+    view: &AgentView,
+) -> Result<Vec<HistoryItem>, HistoryError> {
+    let mut items = vec![HistoryItem::Instructions(instructions(conversation))];
+    if let Some(summary) = &view.summary {
+        items.push(HistoryItem::Summary(summary.text.clone()));
+    }
+    for turn in turns_to_replay(view) {
+        match turn.role {
+            TurnRole::User => items.push(HistoryItem::User(prose(&turn.parts))),
+            TurnRole::Agent => {
+                for replay in paired(replays(&turn.parts)?) {
+                    items.push(match replay {
+                        Replay::Text(text) => HistoryItem::Text(text),
+                        Replay::Reasoning(text) => HistoryItem::Reasoning(text),
+                        Replay::ToolCall(call) => HistoryItem::ToolCall(call),
+                        Replay::ToolResult(result) => HistoryItem::ToolResult(result),
+                    });
+                }
+            }
+            TurnRole::System => {}
+        }
+    }
+    Ok(items)
+}
+
+/// The runner's history for a conversation's agent's view.
+///
+/// The history is the items, handed to the runner's builder in the
+/// order they come.
 pub fn model_history(
     conversation: &ConversationViewResponse,
     view: &AgentView,
 ) -> Result<ModelHistory, HistoryError> {
-    let mut builder = HistoryBuilder::new().preamble(instructions(conversation));
-    if let Some(summary) = &view.summary {
-        builder = builder.summary(summary.text.clone());
-    }
-    for turn in turns_to_replay(view) {
-        builder = fold_turn(builder, turn)?;
+    let mut builder = HistoryBuilder::new();
+    for item in history_items(conversation, view)? {
+        builder = apply(builder, item)?;
     }
     Ok(builder.build())
+}
+
+/// One item, handed to the runner's builder.
+fn apply(builder: HistoryBuilder, item: HistoryItem) -> Result<HistoryBuilder, HistoryError> {
+    match item {
+        HistoryItem::Instructions(text) => Ok(builder.preamble(text)),
+        HistoryItem::Summary(text) => Ok(builder.summary(text)),
+        HistoryItem::User(text) => Ok(builder.user(text)),
+        HistoryItem::Text(text) => Ok(builder.assistant_text(text)),
+        HistoryItem::Reasoning(text) => Ok(builder.assistant_reasoning(text)),
+        HistoryItem::ToolCall(call) => Ok(builder.assistant_tool_call(
+            call.call_id,
+            call.name,
+            call.arguments.unwrap_or(Value::Null),
+        )?),
+        HistoryItem::ToolResult(result) => {
+            Ok(builder.tool_result(result.call_id, result.name, result.output)?)
+        }
+    }
 }
 
 /// The turns the model is shown, up to and including the newest user
@@ -131,37 +201,6 @@ fn turns_to_replay(view: &AgentView) -> &[TurnViewResponse] {
         Some(index) => &turns[..=index],
         None => turns,
     }
-}
-
-/// One turn, folded into the history.
-fn fold_turn(
-    builder: HistoryBuilder,
-    turn: &TurnViewResponse,
-) -> Result<HistoryBuilder, HistoryError> {
-    let mut builder = builder;
-    match turn.role {
-        TurnRole::User => {
-            builder = builder.user(prose(&turn.parts));
-        }
-        TurnRole::Agent => {
-            for replay in paired(replays(&turn.parts)?) {
-                builder = match replay {
-                    Replay::Text(text) => builder.assistant_text(text),
-                    Replay::Reasoning(text) => builder.assistant_reasoning(text),
-                    Replay::ToolCall(call) => builder.assistant_tool_call(
-                        call.call_id,
-                        call.name,
-                        call.arguments.unwrap_or(Value::Null),
-                    )?,
-                    Replay::ToolResult(result) => {
-                        builder.tool_result(result.call_id, result.name, result.output)?
-                    }
-                };
-            }
-        }
-        TurnRole::System => {}
-    }
-    Ok(builder)
 }
 
 /// One part of an agent turn, as the history replays it.
@@ -382,9 +421,12 @@ mod tests {
         }
     }
 
-    /// The history's messages, as the provider reads them.
-    fn messages(history: &ModelHistory) -> Value {
-        serde_json::to_value(history.messages()).expect("the messages serialise")
+    /// The history's items, as the desktop assembles them.
+    ///
+    /// The items are the desktop's own, so what the model is shown can
+    /// be read back without naming a provider type.
+    fn items(conversation: &ConversationViewResponse, view: &AgentView) -> Vec<HistoryItem> {
+        history_items(conversation, view).expect("the history assembles")
     }
 
     #[test]
@@ -392,11 +434,13 @@ mod tests {
         let conversation = conversation();
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
-        assert_eq!(messages[0]["role"], "system");
-        assert_eq!(messages[0]["content"], "Be brief.");
+        assert_eq!(
+            items[0],
+            HistoryItem::Instructions("Be brief.".to_owned()),
+            "the instructions do not lead the history: {items:?}"
+        );
     }
 
     #[test]
@@ -405,16 +449,17 @@ mod tests {
         conversation.summaries = vec![summary(AGENT_1, "what was asked and answered")];
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         // The instructions are the first leading system message and
         // the summary the second: both land in the provider's `system`
         // array.
-        assert_eq!(messages[0]["role"], "system");
-        assert_eq!(messages[0]["content"], "Be brief.");
-        assert_eq!(messages[1]["role"], "system");
-        assert_eq!(messages[1]["content"], "what was asked and answered");
+        assert_eq!(items[0], HistoryItem::Instructions("Be brief.".to_owned()));
+        assert_eq!(
+            items[1],
+            HistoryItem::Summary("what was asked and answered".to_owned()),
+            "the summary does not ride with the instructions: {items:?}"
+        );
     }
 
     #[test]
@@ -422,18 +467,15 @@ mod tests {
         let conversation = conversation();
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         // The runner asks the model with the history's last message,
         // so it has to be the user's newest one.
-        let last = messages
-            .as_array()
-            .expect("the messages are a list")
-            .last()
-            .expect("the history is not empty");
-        assert_eq!(last["role"], "user");
-        assert_eq!(last["content"][0]["text"], "and their missions?");
+        assert_eq!(
+            items.last(),
+            Some(&HistoryItem::User("and their missions?".to_owned())),
+            "the user's newest message is not last: {items:?}"
+        );
     }
 
     #[test]
@@ -441,14 +483,15 @@ mod tests {
         let conversation = conversation();
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         // The error stays in the transcript, but the model never sees
         // it: it has no provider representation.
         assert!(
-            !messages.to_string().contains("it broke"),
-            "the error part reached the model: {messages}"
+            !items
+                .iter()
+                .any(|item| format!("{item:?}").contains("it broke")),
+            "the error part reached the model: {items:?}"
         );
     }
 
@@ -458,12 +501,13 @@ mod tests {
         conversation.summaries = vec![summary(AGENT_1, "what was asked and answered")];
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         assert!(
-            !messages.to_string().contains("what studies exist?"),
-            "the question the summary covers reached the model: {messages}"
+            !items
+                .iter()
+                .any(|item| format!("{item:?}").contains("what studies exist?")),
+            "the question the summary covers reached the model: {items:?}"
         );
     }
 
@@ -481,30 +525,27 @@ mod tests {
         );
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         // The call rides in the assistant's message and the result in
         // the message that answers it: a provider replaying the turn
         // needs the pair to be present and matched.
-        let assistant = messages
-            .as_array()
-            .expect("the messages are a list")
-            .iter()
-            .find(|message| message["role"] == "assistant")
-            .expect("the agent's turn is replayed");
-        assert_eq!(assistant["content"][1]["type"], "toolcall");
-        assert_eq!(assistant["content"][1]["function"]["name"], "list_projects");
-        assert_eq!(assistant["content"][1]["function"]["arguments"], json!({}));
-
-        let answered = messages
-            .as_array()
-            .expect("the messages are a list")
-            .iter()
-            .find(|message| message["content"][0]["type"] == "toolresult")
-            .expect("the tool's result is replayed");
-        assert_eq!(answered["content"][0]["call"]["provider"], "call-1");
-        assert_eq!(answered["content"][0]["name"], "list_projects");
+        assert!(
+            items.contains(&HistoryItem::ToolCall(ToolCallData {
+                call_id: "call-1".to_owned(),
+                name: "list_projects".to_owned(),
+                arguments: Some(json!({})),
+            })),
+            "the tool call was not replayed: {items:?}"
+        );
+        assert!(
+            items.contains(&HistoryItem::ToolResult(ToolResultData {
+                call_id: "call-1".to_owned(),
+                name: "list_projects".to_owned(),
+                output: "[]".to_owned(),
+            })),
+            "the tool's result was not replayed: {items:?}"
+        );
     }
 
     #[test]
@@ -517,13 +558,14 @@ mod tests {
         );
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         // Half a pair would make the provider reject the request.
         assert!(
-            !messages.to_string().contains("toolcall"),
-            "an unanswered tool call reached the model: {messages}"
+            !items
+                .iter()
+                .any(|item| matches!(item, HistoryItem::ToolCall(_) | HistoryItem::ToolResult(_))),
+            "an unanswered tool call reached the model: {items:?}"
         );
     }
 
@@ -543,12 +585,13 @@ mod tests {
         conversation.turns[0] = turn(USER_1, TurnRole::User, vec![text_part("hello")]);
         let view = AgentView::of(&conversation);
 
-        let history = model_history(&conversation, &view).expect("the history assembles");
-        let messages = messages(&history);
+        let items = items(&conversation, &view);
 
         assert!(
-            !messages.to_string().contains("Be brief."),
-            "the instructions reached the model without a system turn: {messages}"
+            !items
+                .iter()
+                .any(|item| format!("{item:?}").contains("Be brief.")),
+            "the instructions reached the model without a system turn: {items:?}"
         );
     }
 }

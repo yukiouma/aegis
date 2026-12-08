@@ -38,7 +38,7 @@ use futures::{Stream, StreamExt};
 use rig::agent::{AgentBuilder, MultiTurnStreamItem, PromptResponse};
 use rig::completion::{CompletionRequest, PromptError};
 use rig::memory::{SUMMARIZATION_SYSTEM_PROMPT, serialize_conversation};
-use rig::message::{AssistantContent, Message, ToolResult, UserContent};
+use rig::message::{AssistantContent, Message, ToolCall, ToolResult, UserContent};
 use rig::streaming::{Item, Part, StreamEvent};
 
 use crate::events::AgentEvent;
@@ -294,9 +294,7 @@ pub async fn summarize(
 /// The events go into `sink` as they happen. The `started` event is
 /// **not** one of them: the caller sends it, because it carries the
 /// conversation's id and the reply's turn id, which the caller owns.
-/// `turn_id` is that same turn id, when the caller has one: the
-/// completion event carries it, and carries the empty string when the
-/// caller has none.
+/// `turn_id` is that same turn id: the completion event carries it.
 ///
 /// The outcome says how the run ended. An error is a failure **before
 /// the turn could start** — a refused tool, a history with nothing to
@@ -312,7 +310,7 @@ pub async fn run<S>(
     config: &ModelConfig,
     history: &ModelHistory,
     tools: Vec<ToolSpec>,
-    turn_id: Option<&str>,
+    turn_id: &str,
     sink: S,
 ) -> Result<RunOutcome, RunError>
 where
@@ -351,7 +349,7 @@ where
 /// said.
 async fn drive<S>(
     stream: impl Stream<Item = Result<MultiTurnStreamItem, PromptError>>,
-    turn_id: Option<&str>,
+    turn_id: &str,
     mut sink: S,
 ) -> Result<RunOutcome, RunError>
 where
@@ -437,19 +435,11 @@ impl Parts {
                 text,
             })) => self.push_reasoning(*part, text),
             MultiTurnStreamItem::ToolCall { tool_call } => {
-                self.parts.push(RunPart::ToolCall {
-                    call_id: tool_call.id.to_string(),
-                    name: tool_call.function.name.as_str().to_owned(),
-                    arguments: tool_call.function.arguments_value(),
-                });
+                self.parts.push(tool_call_part(tool_call));
                 self.open = None;
             }
             MultiTurnStreamItem::ToolResult { tool_result } => {
-                self.parts.push(RunPart::ToolResult {
-                    call_id: tool_result.call.to_string(),
-                    name: tool_result.name.as_str().to_owned(),
-                    output: result_text(tool_result),
-                });
+                self.parts.push(tool_result_part(tool_result));
                 self.open = None;
             }
             _ => {}
@@ -540,7 +530,7 @@ fn is_user_turn(message: &Message) -> bool {
 /// `None` for the items that carry no event of their own: the usage
 /// reports, the live tool output, the committed calls and the retried
 /// turns.
-fn event_for(item: &MultiTurnStreamItem, turn_id: Option<&str>) -> Option<AgentEvent> {
+fn event_for(item: &MultiTurnStreamItem, turn_id: &str) -> Option<AgentEvent> {
     match item {
         MultiTurnStreamItem::StreamAssistantItem(Item::Event(event)) => match event {
             StreamEvent::Text { text, .. } => Some(AgentEvent::TextDelta { text: text.clone() }),
@@ -559,7 +549,7 @@ fn event_for(item: &MultiTurnStreamItem, turn_id: Option<&str>) -> Option<AgentE
             output: result_text(tool_result),
         }),
         MultiTurnStreamItem::FinalResponse(_) => Some(AgentEvent::Completed {
-            turn_id: turn_id.unwrap_or_default().to_owned(),
+            turn_id: turn_id.to_owned(),
         }),
         _ => None,
     }
@@ -589,11 +579,7 @@ fn run_result(response: &PromptResponse) -> RunResult {
                             });
                         }
                         AssistantContent::ToolCall(call) => {
-                            parts.push(RunPart::ToolCall {
-                                call_id: call.id.to_string(),
-                                name: call.function.name.as_str().to_owned(),
-                                arguments: call.function.arguments_value(),
-                            });
+                            parts.push(tool_call_part(call));
                         }
                         _ => {}
                     }
@@ -604,11 +590,7 @@ fn run_result(response: &PromptResponse) -> RunResult {
                     let UserContent::ToolResult(result) = item else {
                         continue;
                     };
-                    parts.push(RunPart::ToolResult {
-                        call_id: result.call.to_string(),
-                        name: result.name.as_str().to_owned(),
-                        output: result_text(result),
-                    });
+                    parts.push(tool_result_part(result));
                 }
             }
             Message::System { .. } => {}
@@ -617,6 +599,28 @@ fn run_result(response: &PromptResponse) -> RunResult {
     RunResult {
         text: response.output(),
         parts,
+    }
+}
+
+/// The part a tool call is.
+///
+/// The call and its result are read from two places — the stream, as
+/// the model makes them, and the transcript, as the record — and both
+/// read them the same way.
+fn tool_call_part(call: &ToolCall) -> RunPart {
+    RunPart::ToolCall {
+        call_id: call.id.to_string(),
+        name: call.function.name.as_str().to_owned(),
+        arguments: call.function.arguments_value(),
+    }
+}
+
+/// The part a tool result is.
+fn tool_result_part(result: &ToolResult) -> RunPart {
+    RunPart::ToolResult {
+        call_id: result.call.to_string(),
+        name: result.name.as_str().to_owned(),
+        output: result_text(result),
     }
 }
 
@@ -904,7 +908,7 @@ mod tests {
             &config,
             &history,
             Vec::new(),
-            Some("turn-1"),
+            "turn-1",
             |_event: AgentEvent| Ok::<(), String>(()),
         );
 
@@ -1014,7 +1018,7 @@ mod tests {
         }));
 
         assert_eq!(
-            event_for(&item, None),
+            event_for(&item, ""),
             Some(AgentEvent::TextDelta {
                 text: "Hello".to_owned()
             })
@@ -1029,7 +1033,7 @@ mod tests {
         }));
 
         assert_eq!(
-            event_for(&item, None),
+            event_for(&item, ""),
             Some(AgentEvent::ReasoningDelta {
                 text: "thinking".to_owned()
             })
@@ -1055,14 +1059,14 @@ mod tests {
         };
 
         assert_eq!(
-            event_for(&started, None),
+            event_for(&started, ""),
             Some(AgentEvent::ToolCallStarted {
                 call_id: "call-1".to_owned(),
                 name: "list_projects".to_owned(),
             })
         );
         assert_eq!(
-            event_for(&finished, None),
+            event_for(&finished, ""),
             Some(AgentEvent::ToolCallFinished {
                 call_id: "call-1".to_owned(),
                 name: "list_projects".to_owned(),
@@ -1088,7 +1092,7 @@ mod tests {
         };
 
         assert_eq!(
-            event_for(&item, None),
+            event_for(&item, ""),
             Some(AgentEvent::ToolCallFinished {
                 call_id: "call-1".to_owned(),
                 name: "find_project".to_owned(),
@@ -1105,7 +1109,7 @@ mod tests {
         ));
 
         assert_eq!(
-            event_for(&item, Some("turn-1")),
+            event_for(&item, "turn-1"),
             Some(AgentEvent::Completed {
                 turn_id: "turn-1".to_owned()
             })
@@ -1122,7 +1126,7 @@ mod tests {
         assert_eq!(
             event_for(
                 &MultiTurnStreamItem::ToolExecutionStarted { tool_call: call },
-                None
+                ""
             ),
             None
         );
@@ -1194,7 +1198,7 @@ mod tests {
 
         let outcome = block_on(super::drive(
             stream::iter(items),
-            Some("turn-1"),
+            "turn-1",
             |_event: AgentEvent| Ok::<(), String>(()),
         ))
         .expect("the run did not fail");
@@ -1238,7 +1242,7 @@ mod tests {
 
         let outcome = block_on(super::drive(
             stream::iter(items),
-            Some("turn-1"),
+            "turn-1",
             |_event: AgentEvent| Ok::<(), String>(()),
         ))
         .expect("the run did not fail");

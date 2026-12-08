@@ -35,8 +35,9 @@ impl ModelConfig {
     /// The provider model this configuration describes.
     ///
     /// The model is erased to its operation, so a consumer holds one
-    /// model without naming the wire it speaks.
-    pub fn model(&self) -> DynModel<Completion> {
+    /// model without naming the wire it speaks. It stays inside the
+    /// crate — a caller outside it never names a provider type.
+    pub(crate) fn model(&self) -> DynModel<Completion> {
         self.provider_config()
             .client()
             .completion(self.model_id.as_str())

@@ -272,7 +272,7 @@ impl ModelHistory {
     /// This is the provider's own list: the runner hands it to the
     /// provider as it is. It stays inside the crate — a caller outside
     /// it never names a provider type.
-    pub fn messages(&self) -> &[Message] {
+    pub(crate) fn messages(&self) -> &[Message] {
         &self.messages
     }
 
@@ -386,7 +386,7 @@ pub struct Cut {
     ///
     /// The provider's own messages, so they stay inside the crate — a
     /// caller outside it never names a provider type.
-    pub messages: Vec<Message>,
+    pub(crate) messages: Vec<Message>,
 }
 
 #[cfg(test)]

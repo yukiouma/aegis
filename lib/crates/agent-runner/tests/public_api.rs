@@ -149,7 +149,7 @@ async fn _the_run_is_called_this_way(
     config: &ModelConfig,
     history: &ModelHistory,
     tools: Vec<ToolSpec>,
-    turn_id: Option<&str>,
+    turn_id: &str,
 ) -> Result<RunOutcome, RunError> {
     run(config, history, tools, turn_id, |_event: AgentEvent| {
         Ok::<(), String>(())
@@ -210,7 +210,7 @@ fn the_run_can_be_driven_from_a_spawned_task() {
         &config,
         &history,
         Vec::new(),
-        Some("turn-1"),
+        "turn-1",
         |_event: AgentEvent| Ok::<(), String>(()),
     );
     assert_send(future);
