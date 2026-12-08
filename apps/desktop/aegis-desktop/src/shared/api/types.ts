@@ -7,6 +7,8 @@
 // consumers that destructure these shapes need to know they must use the
 // snake_case keys at runtime, OR a transform layer must be added.
 
+import type { Channel } from "@tauri-apps/api/core";
+
 export type Role = "root" | "admin" | "general";
 
 export interface ErrorBody {
@@ -983,4 +985,126 @@ export interface UpdateCredentialBody {
   apiKey?: string;
   modelId?: string;
   contextWindow?: number | null;
+}
+
+// ---- agent conversation ------------------------------------------------
+//
+// Wire types for the agent's conversation namespace. They mirror the
+// Rust DTOs in `src-tauri/src/http/agent/conversation.rs` field for
+// field.
+
+/** Mirrors `http::agent::conversation::TurnRole`. */
+export type TurnRole = "user" | "agent" | "system";
+
+/** Mirrors `http::agent::conversation::PartKind`. */
+export type PartKind =
+  | "text"
+  | "reasoning"
+  | "tool_call"
+  | "tool_result"
+  | "error";
+
+/** Mirrors `http::agent::conversation::PartViewResponse`. */
+export interface PartView {
+  id: string;
+  ordinal: number;
+  kind: PartKind;
+  text: string | null;
+  data: unknown;
+}
+
+/** Mirrors `http::agent::conversation::TurnViewResponse`. */
+export interface TurnView {
+  id: string;
+  parentTurnId: string | null;
+  role: TurnRole;
+  createdAt: string;
+  parts: PartView[];
+}
+
+/** Mirrors `http::agent::conversation::SummaryViewResponse`. */
+export interface SummaryView {
+  id: string;
+  uptoTurnId: string;
+  text: string;
+  createdAt: string;
+}
+
+/** Mirrors `http::agent::conversation::ConversationViewResponse`. */
+export interface ConversationView {
+  id: string;
+  ownerCode: string;
+  title: string;
+  currentLeafTurnId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Every turn in the conversation, not only the active branch. */
+  turns: TurnView[];
+  /** The turns of the active branch, ordered root to leaf. */
+  activePath: string[];
+  /** Only the summaries valid for the active branch. */
+  summaries: SummaryView[];
+}
+
+// ---- the agent's turn --------------------------------------------------
+
+/**
+ * The events the desktop's Rust side streams over the Tauri channel
+ * while a turn runs.
+ *
+ * The Rust type is a tagged enum (`#[serde(tag = "type", rename_all =
+ * "camelCase", rename_all_fields = "camelCase")]`), so the wire carries
+ * the member's name alongside its payload, and the payload's fields are
+ * camelCase too. Every turn begins with `started`, and it is always the
+ * first event: it carries the two ids the frontend cannot know before
+ * the turn runs — the conversation's, which the desktop may have created
+ * for this turn, and the reply's turn id.
+ */
+export type AgentChatEvent =
+  | { type: "started"; conversationId: string; turnId: string }
+  | { type: "textDelta"; text: string }
+  | { type: "reasoningDelta"; text: string }
+  | {
+      type: "toolCallStarted";
+      callId: string;
+      name: string;
+      /**
+       * The arguments the model passed, as it passed them.
+       *
+       * The user reads these: a call whose arguments are hidden is a
+       * call they cannot trust.
+       */
+      arguments: unknown;
+    }
+  | { type: "toolCallFinished"; callId: string; name: string; output: string }
+  | { type: "completed"; turnId: string }
+  | { type: "failed"; message: string };
+
+/** What the `agent_send_message` command resolves with. */
+export interface AgentChatResult {
+  conversationId: string;
+  turnId: string;
+}
+
+/** The arguments of the `agent_send_message` command. */
+export interface AgentChatInput {
+  /**
+   * The conversation to append to. Absent means "create one" — the
+   * desktop creates the conversation before it runs the turn, and its id
+   * comes back in the turn's first event.
+   */
+  conversationId?: string;
+  /**
+   * The turn id: the client's own id for the message it renders, so the
+   * rendered message and the persisted turn are one row.
+   */
+  turnId: string;
+  /** The user's text. */
+  text: string;
+  /**
+   * The channel the turn's events arrive on. The channel is created by
+   * the frontend and passed in the invoke arguments — the instance
+   * serialises itself, so nothing special is needed.
+   */
+  channel: Channel<AgentChatEvent>;
 }

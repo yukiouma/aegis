@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::http::client::HttpClient;
@@ -31,11 +33,19 @@ pub struct RequestContext {
     pub caller: Caller,
 }
 
+/// The application's shared state.
+///
+/// It is `Clone` because the agent's tools have to **own** it: a tool's
+/// handler is `Send + Sync + 'static`, so it cannot borrow the state
+/// the command holds — it holds a share of it instead. The submitter
+/// and the guard are not `Clone` themselves, so they live behind an
+/// `Arc`; the client and the trace id generator are cheap to copy.
+#[derive(Clone)]
 pub struct SharedAppState {
-    http_client: HttpClient,
+    http_client: Arc<HttpClient>,
     trace_id_generator: TraceIdGenerator,
-    log_submitter: LogSubmitter,
-    log_guard: LogGuard,
+    log_submitter: Arc<LogSubmitter>,
+    log_guard: Arc<LogGuard>,
 }
 
 impl SharedAppState {
@@ -46,10 +56,10 @@ impl SharedAppState {
         log_guard: LogGuard,
     ) -> Self {
         Self {
-            http_client,
+            http_client: Arc::new(http_client),
             trace_id_generator,
-            log_submitter,
-            log_guard,
+            log_submitter: Arc::new(log_submitter),
+            log_guard: Arc::new(log_guard),
         }
     }
 
@@ -68,7 +78,12 @@ impl SharedAppState {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use logging_utils::TraceIdGenerator;
+
     use super::*;
+    use crate::http::client::{HttpClient, MemoryStore};
 
     #[test]
     fn display_is_lowercase() {
@@ -85,5 +100,65 @@ mod tests {
             serde_json::to_string(&Caller::System).unwrap(),
             "\"system\""
         );
+    }
+
+    /// The agent's tools own a share of the state, so the state has to
+    /// be cloneable. This is a compile-time assertion as much as a
+    /// runtime one: it fails to build if the state stops being `Clone`.
+    #[test]
+    fn the_state_can_be_shared_with_a_tool() {
+        fn assert_clone<T: Clone>(_: &T) {}
+        fn assert_send_sync<T: Send + Sync>(_: &T) {}
+
+        let temp = tempfile::tempdir().unwrap();
+        let submitter = logging_utils::LogSubmitter::new(logging_utils::LogSubmitterConfig::new(
+            "test".to_owned(),
+            Arc::new(NoopSender),
+            temp.path().join("pending"),
+        ))
+        .expect("the submitter starts");
+        let guard = logging_utils::init_tracing(
+            &logging_utils::LoggingConfig {
+                log_dir: temp.path().join("logs"),
+                file_name_prefix: "aegis-desktop-test.log".to_owned(),
+            },
+            Vec::new(),
+        )
+        .expect("the tracing installs");
+        let state = SharedAppState::new(
+            HttpClient::new(
+                "http://localhost:1".to_owned(),
+                Arc::new(MemoryStore::default()),
+            ),
+            TraceIdGenerator::new(None),
+            submitter,
+            guard,
+        );
+
+        assert_clone(&state);
+        assert_send_sync(&state);
+
+        // A share of the state is what a tool's handler holds, and the
+        // two shares reach the same client.
+        let shared = Arc::new(state.clone());
+        assert_eq!(
+            shared.http_client().base_url(),
+            state.http_client().base_url()
+        );
+    }
+
+    /// A sender that throws the batches away.
+    #[derive(Debug)]
+    struct NoopSender;
+
+    #[async_trait::async_trait]
+    impl logging_utils::LogSender for NoopSender {
+        async fn send(
+            &self,
+            _batch_id: &str,
+            _log_entries: Vec<String>,
+        ) -> Result<(), logging_utils::SubmitterError> {
+            Ok(())
+        }
     }
 }

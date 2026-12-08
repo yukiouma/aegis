@@ -404,6 +404,20 @@ result, or an error. A turn is read as a whole set of parts.
 _Avoid_: Message, Chunk
 _Defined in_: `lib/crates/agent/src/domain/turn.rs`
 
+**Transcript**:
+The record of what a turn said: its **Part**s, in the order they were
+produced. The provider holds it as messages, the server holds it as
+parts, and the chat surface renders it. A user-facing surface may call
+a turn a *message* and a conversation a *thread*; neither word is ours.
+_Avoid_: Message, Thread
+_Defined in_: `lib/crates/agent/src/domain/turn.rs`
+
+**Composer**:
+The chat surface's input area: where the user writes the message they
+send, and sends it from.
+_Avoid_: Input box, Text field, Prompt box
+_Defined in_: `apps/desktop/aegis-desktop/src/features/agent/`
+
 **Branch**:
 A root-to-leaf path through a conversation's turn tree.
 _Avoid_: Path
@@ -429,27 +443,43 @@ _Avoid_: System message, Preamble — the preamble is the prompt *as sent to
 the provider*, which is not the same thing as the turn
 _Defined in_: `lib/crates/agent/src/domain/repository.rs`
 
+**Preamble**:
+The prompt as sent to the provider: the conversation's instructions, and —
+when a **Summary** stands in for a prefix of the branch — the summary riding
+with them. It is one system message, or two when a summary rides with it.
+_Avoid_: System message, System prompt
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
+
 **Summary**:
 The agent's account of the turns below a point on a branch, given to it in
 place of those turns. Derived from those turns; not one of them.
 _Avoid_: Compaction, Condensation, Digest
 _Defined in_: `lib/crates/agent/src/domain/summary.rs`
 
+**Tool**:
+A named capability the agent may invoke during a turn — a read of the
+workspace, or a change to it. The model's call and the tool's result are
+**Part**s of the turn.
+_Avoid_: Command, Function, Action
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
+
 **Agent's view**:
 The history actually sent to the model. It may be shorter than the
-conversation — a summary stands in for the turns it covers. The transcript
-and the agent's view can disagree.
+conversation — a **Summary** stands in for the turns it covers, and
+which summary stands in for which prefix of the branch is the desktop's
+decision. The transcript and the agent's view can disagree.
 _Avoid_: Context — the conversation is not the context; the context is the
 agent's view
-_Defined in_: `lib/crates/agent/src/domain/tree.rs`
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
 
 **Model history**:
 The agent's view expressed as the provider's message list: the preamble
-outside the messages, a summary standing in for the turns it covers, then
-one message per user turn, then the parts of each agent turn folded into
-assistant and tool-result messages.
+first, then one message per user turn, then the parts of each agent turn
+folded into assistant and tool-result messages. The **Preamble** carries
+the **Summary** when one stands in for a prefix of the branch. The
+desktop assembles it from the conversation the server holds.
 _Avoid_: Payload, Request
-_Defined in_: `lib/crates/agent/src/domain/tree.rs`
+_Defined in_: `apps/desktop/aegis-desktop/src-tauri/src/agent/`
 
 **Credential**:
 One LLM service's name, endpoint, API key and model — the unit the

@@ -20,3 +20,11 @@ that guideline does not say is why the rule exists, which is what this
 record is for. It also has a consequence worth naming: the desktop is a
 Rust program that looks like it owns the application, and a reader looking
 for a rule will find none there.
+
+This record is amended by [ADR 0010](0010-the-desktop-calls-the-model.md).
+The desktop's Rust layer is no longer purely a transport-only proxy: one
+module, `src-tauri/src/agent/`, orchestrates a turn and makes the model
+call itself, and the layer now depends on the `agent-runner` crate beside
+`logging-utils`, `scaffolding` and `windows-utils`. The rule's intent is
+unchanged — what lives there is arrangement, not domain logic — and the
+turn is still drivable without a Tauri runtime.

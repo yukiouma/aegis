@@ -24,7 +24,17 @@ Desktop Rust commands  ──HTTP/JSON──▶  axum server  ──sqlx──�
   │                                              ▲
   │  POST /api/log-ingest/submit                │  AEGIS_DATABASE_URL
   └──────────────────────────────────────────────┘
+
+Desktop Rust agent module  ──HTTPS──▶  model provider
+        │                            (the Anthropic Messages wire)
+        └── the reply streams back to the webview over a Tauri channel
 ```
+
+The second chain is the agent's: the desktop's agent module asks the server
+which credential is active, then calls the model provider itself and streams
+the reply back over a Tauri channel. The server holds the conversation tree
+and the credentials; it never sees the provider's message list. See
+[ADR 0010](../adr/0010-the-desktop-calls-the-model.md).
 
 Evidence checked: Tauri v2 resolves each command argument by the
 lower-camel-case of the Rust parameter name and looks that key up in the
@@ -91,16 +101,30 @@ ingestor, and its own copy of the trace-id generator.
 **`windows-utils`** — infrastructure, Windows-only, and a hard compile
 error on other targets.
 
+**`agent-runner`** — a utility crate, and the only crate in the workspace
+that depends on `rig`, the LLM framework the model call runs on. Its seam
+is rig's type system: it builds a provider model from a credential, turns
+a tool specification into a rig tool, runs the agent and streams its
+output as the events the Tauri channel carries, so that no caller outside
+it ever names a provider type. It holds **no Aegis vocabulary** — the
+conversation, the branch and the summary stay in the server's `agent`
+crate — and it is not a business crate: the domain/usecase/adapter
+layering, the schema and the migrations do not apply to it. The
+desktop's agent module is its only consumer.
+
 **`aegis-server`** — the module that wires every `apis` port to a business
 crate's usecase, and owns the HTTP transport. Its seam is the `apis` traits
 themselves.
 
-**`aegis-desktop/src-tauri`** — a transport-only proxy for the server. See
-[ADR 0005](../adr/0005-the-desktop-rust-layer-is-a-transport-only-proxy.md).
+**`aegis-desktop/src-tauri`** — a transport-only proxy for the server, with
+one exception: its `agent/` module orchestrates a turn rather than proxying
+it, and the model call happens there. See
+[ADR 0005](../adr/0005-the-desktop-rust-layer-is-a-transport-only-proxy.md)
+and [ADR 0010](../adr/0010-the-desktop-calls-the-model.md).
 
 ## TypeScript modules
 
-**`@aegis/ui`** — a MUI, theme and i18n shell. Its interface is eight
+**`@aegis/ui`** — a MUI, theme and i18n shell. Its interface is nine
 subpath exports. It carries no domain vocabulary: every type it exports is
 a UI-shell type, and it has no data layer.
 

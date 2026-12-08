@@ -1,0 +1,162 @@
+//! Tauri command shim for the agent's turn.
+//!
+//! This is the one command whose shim reaches the agent module rather
+//! than the `http` layer: the turn calls the model, and the model call
+//! happens in the desktop's own process (see ADR 0010). The shim is
+//! still a shim — it builds the request context, adapts the Tauri
+//! channel into the sink the agent module streams into, and delegates.
+//!
+//! The api key is fetched in Rust and never leaves the Rust process:
+//! no command here returns it to the webview.
+
+use agent_runner::AgentEvent;
+use tauri::ipc::Channel;
+use tracing::Instrument;
+use uuid::Uuid;
+
+use crate::agent::turn::{self, TurnRequest};
+use crate::http::client::TRACE_ID;
+use crate::http::dto::ApiError;
+use crate::state::{Caller, RequestContext, SharedAppState};
+
+/// What the turn's command resolves with.
+///
+/// The conversation's id and the reply's turn id: the two ids the
+/// frontend needs to open the reply against the right conversation.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentChatResult {
+    /// The conversation the reply belongs to.
+    pub conversation_id: Uuid,
+    /// The reply's own turn id.
+    pub turn_id: Uuid,
+}
+
+/// One turn of the agent's conversation.
+///
+/// The conversation's id is **optional**: absent means "create one",
+/// and the conversation is created before anything else happens. The
+/// turn id is the caller's own id for the message it rendered, so the
+/// rendered message and the persisted turn are one row.
+///
+/// The turn's events arrive on the channel. The first of them is always
+/// the `started` event, which carries the conversation's id and the
+/// reply's turn id.
+#[tauri::command]
+pub async fn agent_send_message(
+    app_state: tauri::State<'_, SharedAppState>,
+    conversation_id: Option<Uuid>,
+    turn_id: Uuid,
+    text: String,
+    channel: Channel<AgentEvent>,
+) -> Result<AgentChatResult, ApiError> {
+    let req_ctx = RequestContext {
+        trace_id: app_state.trace_id_generator().client_side(),
+        caller: Caller::User,
+    };
+    agent_send_message_impl(
+        app_state.inner(),
+        &req_ctx,
+        conversation_id,
+        turn_id,
+        text,
+        move |event| channel.send(event).map_err(|error| error.to_string()),
+    )
+    .await
+}
+
+/// The turn itself, without the Tauri runtime.
+///
+/// The sink is the channel's shape and not the channel itself, so the
+/// turn is drivable without a Tauri runtime: the command adapts the
+/// channel into the sink, and a test hands the sink its own.
+pub async fn agent_send_message_impl<S>(
+    app_state: &SharedAppState,
+    req_ctx: &RequestContext,
+    conversation_id: Option<Uuid>,
+    turn_id: Uuid,
+    text: String,
+    sink: S,
+) -> Result<AgentChatResult, ApiError>
+where
+    S: FnMut(AgentEvent) -> Result<(), String> + Send,
+{
+    let span = tracing::info_span!(
+        "command",
+        trace_id = %req_ctx.trace_id,
+        caller = %req_ctx.caller,
+        command = "agent_send_message"
+    );
+    async move {
+        tracing::info!("enter");
+        let result = TRACE_ID
+            .scope(req_ctx.trace_id.clone(), async {
+                turn::run(
+                    app_state,
+                    &TurnRequest {
+                        conversation_id,
+                        turn_id,
+                        text,
+                    },
+                    sink,
+                )
+                .await
+            })
+            .await;
+        match &result {
+            Ok(_) => tracing::info!("success"),
+            Err(e) => tracing::error!(error = %e, "failed"),
+        }
+        result.map(|outcome| AgentChatResult {
+            conversation_id: outcome.conversation_id,
+            turn_id: outcome.turn_id,
+        })
+    }
+    .instrument(span)
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::commands::test_support::assert_invoke_keys;
+
+    /// The invoke payload keys each command expects.
+    ///
+    /// Tauri v2 derives them from the command's Rust parameter names:
+    /// `tauri-macros` lower-camel-cases each parameter, and `tauri`'s
+    /// resolver looks that key up in the payload with no whole-payload
+    /// fallback. So a wrapper that sends the wrong key is rejected at
+    /// runtime with "missing required key turnId", not at compile time.
+    const EXPECTED_INVOKE_KEYS: &[(&str, &[&str])] = &[(
+        "agent_send_message",
+        &["conversationId", "turnId", "text", "channel"],
+    )];
+
+    /// This test extracts the parameter names from the command signatures
+    /// in this very file and checks them against
+    /// [`EXPECTED_INVOKE_KEYS`], so renaming a Rust parameter breaks here
+    /// instead of at runtime.
+    #[test]
+    fn invoke_keys_match_the_documented_shape() {
+        assert_invoke_keys(include_str!("chat.rs"), EXPECTED_INVOKE_KEYS);
+    }
+
+    #[test]
+    fn the_result_carries_the_two_ids_the_frontend_needs() {
+        let result = AgentChatResult {
+            conversation_id: Uuid::parse_str("6f0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11").unwrap(),
+            turn_id: Uuid::parse_str("7a0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11").unwrap(),
+        };
+
+        let json = serde_json::to_value(&result).expect("the result serialises");
+
+        assert_eq!(
+            json["conversationId"],
+            "6f0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11"
+        );
+        assert_eq!(json["turnId"], "7a0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11");
+    }
+}
