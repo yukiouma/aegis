@@ -18,8 +18,10 @@ outside this crate never names a provider type.
 
 This is a **utility crate**, not a business lib crate. None of
 `docs/guidelines/lib-crate-development.md` applies: there is no
-domain / usecase / adapter layering, no database schema, no
-migrations, and no `tests/public_api.rs` yet.
+domain / usecase / adapter layering, no database schema and no
+migrations. It does carry the compile-only `tests/public_api.rs` the
+business crates use, because a consumer's names are a contract here
+too.
 
 ## Modules
 
@@ -55,6 +57,6 @@ matches the workspace's TLS posture; `native-tls` stays off.
 ## The model is called from the desktop
 
 The desktop calls the model, not the server. The api key therefore
-travels from the server to the client process. It is never sent to the
-webview, and no Tauri command returns it. See `docs/adr/` for the
-decision and its reasons.
+travels from the server to the client process. The key the **active**
+credential carries is never sent to the webview, and no Tauri command
+returns it. See `docs/adr/` for the decision and its reasons.

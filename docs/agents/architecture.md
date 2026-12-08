@@ -124,7 +124,7 @@ and [ADR 0010](../adr/0010-the-desktop-calls-the-model.md).
 
 ## TypeScript modules
 
-**`@aegis/ui`** — a MUI, theme and i18n shell. Its interface is eight
+**`@aegis/ui`** — a MUI, theme and i18n shell. Its interface is nine
 subpath exports. It carries no domain vocabulary: every type it exports is
 a UI-shell type, and it has no data layer.
 

@@ -31,10 +31,13 @@ sees. The turn is drivable without a Tauri runtime, as ADR 0005
 intended.
 
 What is given up is the api key's journey: it now travels from the
-server to the client process and sits in the client's memory. It is
-never sent to the webview and no Tauri command returns it, and the
-server's disclosure rule is unchanged — the key was already disclosed to
-any authenticated caller on the active-credential response. What is new
-is that one of those callers is the machine the user sits at. This is
-the hard-to-reverse part: moving the call back would change where the
-credential is served, not where the code lives.
+server to the client process and sits in the client's memory. The key
+the **turn** uses is fetched by the desktop's Rust layer and never
+crosses into the webview — the credentials page's own single-credential
+command still hands the key to the webview, as it did before, under
+[ADR 0002](0002-llm-api-keys-stored-in-plain-text.md)'s disclosure
+rule. The server's disclosure rule is unchanged — the key was already
+disclosed to any authenticated caller on the active-credential response.
+What is new is that one of those callers is the machine the user sits
+at. This is the hard-to-reverse part: moving the call back would change
+where the credential is served, not where the code lives.
