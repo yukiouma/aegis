@@ -270,7 +270,8 @@ impl ModelHistory {
     /// The message list, in the order the provider reads it.
     ///
     /// This is the provider's own list: the runner hands it to the
-    /// provider as it is.
+    /// provider as it is. It stays inside the crate — a caller outside
+    /// it never names a provider type.
     pub fn messages(&self) -> &[Message] {
         &self.messages
     }
@@ -296,10 +297,16 @@ impl ModelHistory {
     /// The prefix that has to go for the rest to fit `budget`, and where
     /// the cut lands.
     ///
-    /// `None` when the history already fits. The oldest exchanges go
-    /// first, and the preamble and the summary never go: they are the
-    /// conversation's instructions and the account of what came
-    /// before, and the summary replaces what the cut removes.
+    /// `None` when the history already fits, and when it holds no
+    /// exchange to drop. The oldest exchanges go first, and the preamble
+    /// and the summary never go: they are the conversation's instructions
+    /// and the account of what came before, and the summary replaces
+    /// what the cut removes.
+    ///
+    /// The **newest exchange never goes either**: it is the user's own
+    /// question, and a branch that does not fit is lossy rather than
+    /// failed — a cut that took the question with it would leave the run
+    /// with nothing to answer.
     pub fn cut(&self, budget: u64) -> Option<Cut> {
         if self.group_lengths.is_empty() {
             return None;
@@ -323,20 +330,29 @@ impl ModelHistory {
             return None;
         }
 
+        // The newest exchange is the user's own question, so it is the
+        // one exchange the cut may not take.
+        let droppable = group_costs.len() - 1;
+        if droppable == 0 {
+            return None;
+        }
+
         // The oldest exchanges go first: drop them until the rest fits.
         let mut dropped_cost = 0u64;
         let mut dropped = 0usize;
-        for (index, group_cost) in group_costs.iter().enumerate() {
+        for (index, group_cost) in group_costs.iter().take(droppable).enumerate() {
             dropped_cost += group_cost;
             if fixed + (total - dropped_cost) <= budget {
                 dropped = index + 1;
                 break;
             }
         }
-        // Nothing fits even with every exchange gone: the cut takes them
-        // all, and the caller is left with the preamble and the summary.
+        // Nothing fits even with every older exchange gone: the cut
+        // takes them all but the newest, so the run still has a
+        // question to answer. The request may still overflow the window
+        // — a branch that does not fit is lossy, not failed.
         if dropped == 0 {
-            dropped = group_costs.len();
+            dropped = droppable;
         }
 
         let messages: Vec<Message> = group_messages[..dropped].concat();
@@ -367,6 +383,9 @@ pub struct Cut {
     /// exchange before it is the one the cut covers through.
     pub group_index: usize,
     /// The messages of the dropped prefix, in order.
+    ///
+    /// The provider's own messages, so they stay inside the crate — a
+    /// caller outside it never names a provider type.
     pub messages: Vec<Message>,
 }
 

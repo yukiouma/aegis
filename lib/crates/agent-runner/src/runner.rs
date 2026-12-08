@@ -115,6 +115,22 @@ pub fn reply_reserve(window: u64) -> u64 {
         .max(1)
 }
 
+/// The room kept for the summary the model writes.
+///
+/// The summary stands in for the prefix the cut removes, and it rides
+/// with the instructions in the request's `system` array — so it is
+/// charged against the window **before** the cut is made, and the room
+/// it takes is the room the reply gets: the summary is the model's own
+/// answer, written under the same cap.
+///
+/// Charging it up front is what keeps the request inside the window.
+/// A cut measured against the window alone leaves room for the reply
+/// but none for the summary that replaces what the cut removes — and a
+/// summary written afterwards is measured too late.
+pub fn summary_reserve(window: u64) -> u64 {
+    reply_reserve(window)
+}
+
 /// Whether a request of `estimated_tokens` fits `window`.
 ///
 /// The model's own reply is kept free: the request may use the window,
@@ -130,11 +146,21 @@ pub fn fits(window: u64, estimated_tokens: u64) -> bool {
 /// `None` when the history already fits, and when it holds no exchange
 /// to drop — the instructions and the summary alone, which no summary
 /// can replace.
+///
+/// The room the window keeps for the reply **and** for the summary are
+/// both taken off before the cut is made: the summary is measured
+/// against the window it will travel in, and it is written after the
+/// cut, so a cut that left room for only the reply would overflow the
+/// window the moment the summary rode along with the instructions.
 pub fn cut_for(window: u64, history: &ModelHistory) -> Option<Cut> {
     if fits(window, history.estimate_tokens()) {
         return None;
     }
-    history.cut(window.saturating_sub(reply_reserve(window)))
+    history.cut(
+        window
+            .saturating_sub(reply_reserve(window))
+            .saturating_sub(summary_reserve(window)),
+    )
 }
 
 /// The summarization a history needed before the request could be made.
@@ -622,7 +648,7 @@ fn summary_request(config: &ModelConfig, messages: &[Message]) -> CompletionRequ
     );
     CompletionRequest::new(Message::user(prompt))
         .preamble(SUMMARIZATION_SYSTEM_PROMPT)
-        .max_tokens(reply_reserve(context_window(config)))
+        .max_tokens(summary_reserve(context_window(config)))
 }
 
 /// The summary the model wrote for the messages that are about to be
@@ -649,6 +675,7 @@ mod tests {
     use rig::agent::{MultiTurnStreamItem, PromptResponse};
     use rig::completion::PromptError;
     use rig::error::ProviderError;
+    use rig::memory::HeuristicTokenCounter;
     use rig::message::{
         AssistantContent, AssistantMessage, CallId, Message, ToolCall, ToolFunction, ToolName,
         ToolResult, ToolResultContent, UserContent,
@@ -658,7 +685,7 @@ mod tests {
 
     use super::{
         DEFAULT_CONTEXT_WINDOW, REPLY_RESERVE_TOKENS, RunOutcome, RunPart, context_window, cut_for,
-        event_for, fits, reply_reserve,
+        event_for, fits, reply_reserve, summary_reserve,
     };
     use crate::events::AgentEvent;
     use crate::history::HistoryBuilder;
@@ -683,6 +710,28 @@ mod tests {
             .user("two")
             .assistant_text("second")
             .build()
+    }
+
+    /// A branch of three exchanges, with the conversation's instructions.
+    fn longer_branch() -> crate::history::ModelHistory {
+        HistoryBuilder::new()
+            .preamble("instructions")
+            .user("one")
+            .assistant_text("first")
+            .user("two")
+            .assistant_text("second")
+            .user("three")
+            .assistant_text("third")
+            .build()
+    }
+
+    /// What a list of messages costs, as the window measures it.
+    fn cost(messages: &[Message]) -> u64 {
+        let counter = HeuristicTokenCounter::default();
+        messages
+            .iter()
+            .map(|message| counter.count(message) as u64)
+            .sum()
     }
 
     /// A text delta, as the stream carries it.
@@ -885,6 +934,67 @@ mod tests {
         let request = super::summary_request(&config(None), &[]);
 
         assert_eq!(request.max_tokens, Some(REPLY_RESERVE_TOKENS));
+    }
+
+    #[test]
+    fn the_summary_room_is_charged_before_the_cut() {
+        // A 52-token window keeps 13 tokens for the reply and 13 for
+        // the summary. The branch costs 41, so it does not fit — and the
+        // room the summary takes is charged before the cut is made, so
+        // the cut drops two exchanges rather than one.
+        let history = longer_branch();
+        let window = 52;
+
+        let cut = cut_for(window, &history).expect("the history does not fit");
+
+        assert_eq!(cut.group_index, 2);
+    }
+
+    #[test]
+    fn the_request_after_the_cut_fits_the_window() {
+        // What the request carries: the instructions, the summary that
+        // stands in for the dropped prefix, and the branch that is
+        // left. The reply takes its own room out of the same window, so
+        // all three have to fit together.
+        let history = longer_branch();
+        let window = 52;
+
+        let cut = cut_for(window, &history).expect("the history does not fit");
+        let remaining = history.estimate_tokens() - cost(&cut.messages);
+
+        assert!(
+            remaining + summary_reserve(window) + reply_reserve(window) <= window,
+            "the request does not fit the window: {remaining} + {} + {} > {window}",
+            summary_reserve(window),
+            reply_reserve(window),
+        );
+    }
+
+    #[test]
+    fn the_newest_question_is_never_cut() {
+        // A window far too small for the branch: the cut takes every
+        // exchange but the newest, so the run still has a question to
+        // answer. A branch that does not fit is lossy, not failed.
+        let history = branch();
+        let window = 20;
+
+        let cut = cut_for(window, &history).expect("the history does not fit");
+
+        // The oldest exchange goes and the user's own question stays.
+        assert_eq!(cut.group_index, 1);
+    }
+
+    #[test]
+    fn a_branch_of_one_question_is_not_cut() {
+        // There is nothing to drop but the question itself, so there is
+        // no cut: the request is made against the branch as it is, and
+        // the provider refuses it if it does not fit.
+        let history = HistoryBuilder::new()
+            .preamble("instructions")
+            .user("only")
+            .build();
+
+        assert!(cut_for(8, &history).is_none());
     }
 
     #[test]

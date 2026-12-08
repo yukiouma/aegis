@@ -19,7 +19,7 @@ use agent_runner::{
     AgentEvent, Cut, DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, HistoryBuilder, HistoryError,
     ModelConfig, ModelHistory, REPLY_RESERVE_TOKENS, RunError, RunOutcome, RunPart, RunResult,
     Summarization, ToolError, ToolFailure, ToolHandler, ToolSpec, context_window, cut_for, fits,
-    reply_reserve, run, summarize,
+    reply_reserve, run, summarize, summary_reserve,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -126,14 +126,15 @@ fn the_history_reports_its_own_size_and_cut() {
 
 /// The window arithmetic, pinned.
 ///
-/// These three functions are the crate's answer to "does this request
-/// fit", and the desktop keeps its own copy of the same arithmetic —
-/// so their shapes are a contract, not an implementation detail.
+/// These functions are the crate's answer to "does this request fit",
+/// and the desktop keeps its own copy of the same arithmetic — so their
+/// shapes are a contract, not an implementation detail.
 #[test]
 fn the_window_arithmetic_is_pinned() {
     let _context_window: fn(&ModelConfig) -> u64 = context_window;
     let _fits: fn(u64, u64) -> bool = fits;
     let _reply_reserve: fn(u64) -> u64 = reply_reserve;
+    let _summary_reserve: fn(u64) -> u64 = summary_reserve;
     let _cut_for: fn(u64, &ModelHistory) -> Option<Cut> = cut_for;
 }
 
@@ -404,6 +405,7 @@ fn the_crate_root_exports_exactly_the_provider_shaped_items() {
             "reply_reserve",
             "run",
             "summarize",
+            "summary_reserve",
         ]
     );
 }
