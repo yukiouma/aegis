@@ -1,9 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box } from "@aegis/ui/mui";
 import { useI18n, type TranslationKey } from "@aegis/ui/i18n";
-import { ChatBox } from "@aegis/ui/chat";
+import { ChatBox, type ChatBoxProps } from "@aegis/ui/chat";
 
 import { createAgentChatAdapter } from "../data/agentChat";
+
+/**
+ * The tool part's own props, read off the `ChatBox`'s own prop type.
+ *
+ * The runtime keeps the expansion policy for a tool card in the props
+ * of the part renderer, and the `ChatBox` does not name that type — so
+ * it is read off the prop the `ChatBox` does expose.
+ */
+type ToolPartProps = NonNullable<
+  NonNullable<
+    NonNullable<
+      NonNullable<ChatBoxProps["slotProps"]>["messageContent"]
+    >["partProps"]
+  >["tool"]
+>;
+
+/**
+ * Which of a tool card's sections start open.
+ *
+ * The runtime opens the **output** section when the tool's result
+ * arrives, and the **input** section only while the tool is still
+ * gathering its arguments — so a call's arguments would sit collapsed
+ * behind a summary line. They are what the model did, and the user
+ * reads them: the input section starts open.
+ *
+ * The card itself and the output section are left to the runtime's own
+ * default, so the card still opens as the tool starts and the result
+ * still opens as it lands.
+ */
+const TOOL_SECTION_EXPANSION: ToolPartProps["defaultExpanded"] = {
+  "*": (ownerState) => (ownerState.section === "input" ? true : undefined),
+};
 
 /**
  * The chat runtime labels a message's status and a tool call's state
@@ -133,6 +165,15 @@ export function AgentChat() {
           toolStateLabel: (state) => {
             const key = TOOL_STATE_LABEL[state];
             return key === undefined ? state : t(key);
+          },
+        }}
+        slotProps={{
+          messageContent: {
+            partProps: {
+              tool: {
+                defaultExpanded: TOOL_SECTION_EXPANSION,
+              },
+            },
           },
         }}
         sx={{ flex: 1, minHeight: 0 }}

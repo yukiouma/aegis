@@ -271,7 +271,7 @@ export const en = {
   'agent.chat.message.system': 'System',
   'agent.chat.message.reasoning': 'Reasoning',
   'agent.chat.message.reasoningStreaming': 'Thinking…',
-  'agent.chat.message.toolInput': 'Tool called',
+  'agent.chat.message.toolInput': 'Tool call',
   'agent.chat.message.toolOutput': 'Tool result',
   'agent.chat.message.status.pending': 'Pending',
   'agent.chat.message.status.sending': 'Sending',

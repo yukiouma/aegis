@@ -259,7 +259,7 @@ export const zhCN = {
   'agent.chat.message.system': '系统',
   'agent.chat.message.reasoning': '推理过程',
   'agent.chat.message.reasoningStreaming': '思考中…',
-  'agent.chat.message.toolInput': '调用工具',
+  'agent.chat.message.toolInput': '工具调用',
   'agent.chat.message.toolOutput': '工具结果',
   'agent.chat.message.status.pending': '待发送',
   'agent.chat.message.status.sending': '发送中',

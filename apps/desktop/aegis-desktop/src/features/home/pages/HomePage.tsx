@@ -9,10 +9,15 @@ export function HomePage() {
     <Box
       sx={{
         p: 4,
-        height: "100%",
+        // The chat fills the pane it is given, so the page needs a
+        // height of its own: a percentage height against an
+        // auto-height parent is `auto`, and the chat would grow with
+        // its transcript instead of scrolling inside it.
+        height: "100vh",
         display: "flex",
         flexDirection: "column",
         gap: 3,
+        minHeight: 0,
       }}
     >
       <Box>
@@ -22,7 +27,9 @@ export function HomePage() {
         <Typography variant="body1">{t("home.welcome")}</Typography>
       </Box>
       <Typography variant="h6">{t("agent.chat.title")}</Typography>
-      <Box sx={{ flex: 1, minHeight: 0 }}>
+      {/* The chat's pane takes the room the rest of the page leaves,
+          and stretches the chat to fill it. */}
+      <Box sx={{ flex: 1, minHeight: 0, display: "flex" }}>
         <AgentChat />
       </Box>
     </Box>
