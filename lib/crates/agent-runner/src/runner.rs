@@ -23,17 +23,23 @@
 //! conversation's own model, and the result says which group the cut
 //! lands at — the caller owns the turn ids and persists the summary.
 //!
+//! The run keeps what it produced **as it produces it**: the run's own
+//! transcript does not exist until the final response, so a run that
+//! fails before it would otherwise keep nothing of what the model had
+//! already said. A run that ends with an answer takes its parts from
+//! the transcript instead — the transcript is the record.
+//!
 //! The module holds the window arithmetic ([`context_window`],
 //! [`fits`], [`cut_for`]), the summarization ([`summarize`]), the run
 //! itself ([`run`]), and what a run produced ([`RunOutcome`],
 //! [`RunResult`], [`RunPart`]).
 
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use rig::agent::{AgentBuilder, MultiTurnStreamItem, PromptResponse};
-use rig::completion::CompletionRequest;
+use rig::completion::{CompletionRequest, PromptError};
 use rig::memory::{SUMMARIZATION_SYSTEM_PROMPT, serialize_conversation};
 use rig::message::{AssistantContent, Message, ToolResult, UserContent};
-use rig::streaming::{Item, StreamEvent};
+use rig::streaming::{Item, Part, StreamEvent};
 
 use crate::events::AgentEvent;
 use crate::history::{Cut, ModelHistory};
@@ -176,7 +182,8 @@ pub enum RunOutcome {
     Failed {
         /// What went wrong.
         message: String,
-        /// What the turn had produced before it failed.
+        /// What the turn had produced before it failed: its parts, and
+        /// its text — what the model had said when it failed.
         partial: RunResult,
     },
 }
@@ -255,7 +262,7 @@ pub async fn run<S>(
     history: &ModelHistory,
     tools: Vec<ToolSpec>,
     turn_id: Option<&str>,
-    mut sink: S,
+    sink: S,
 ) -> Result<RunOutcome, RunError>
 where
     S: FnMut(AgentEvent) -> Result<(), String> + Send,
@@ -270,12 +277,33 @@ where
     // The history carries the conversation's instructions as its first
     // message, so the agent is given no preamble of its own: the
     // instructions would travel twice.
-    let mut stream = agent
+    let stream = agent
         .prompt(prompt)
         .history(prior)
         .without_preamble()
         .stream();
 
+    drive(stream, turn_id, sink).await
+}
+
+/// The run's stream, consumed.
+///
+/// The events go into `sink` as they happen, and the parts the run
+/// produced are kept as the stream produces them: the run's own
+/// transcript does not exist until the final response, so a run that
+/// fails before it would otherwise lose what the model had already
+/// said.
+async fn drive<S>(
+    stream: impl Stream<Item = Result<MultiTurnStreamItem, PromptError>>,
+    turn_id: Option<&str>,
+    mut sink: S,
+) -> Result<RunOutcome, RunError>
+where
+    S: FnMut(AgentEvent) -> Result<(), String> + Send,
+{
+    futures::pin_mut!(stream);
+
+    let mut parts = Parts::default();
     let mut result = RunResult::default();
     let mut answered = false;
 
@@ -290,10 +318,11 @@ where
                 .map_err(RunError::Sink)?;
                 return Ok(RunOutcome::Failed {
                     message,
-                    partial: result,
+                    partial: parts.into_result(),
                 });
             }
         };
+        parts.push(&item);
         if let MultiTurnStreamItem::FinalResponse(response) = &item {
             result = run_result(response);
             answered = true;
@@ -311,11 +340,113 @@ where
         .map_err(RunError::Sink)?;
         return Ok(RunOutcome::Failed {
             message,
-            partial: result,
+            partial: parts.into_result(),
         });
     }
 
     Ok(RunOutcome::Completed(result))
+}
+
+/// The parts a run has produced, as the stream produced them.
+///
+/// The run's own transcript does not exist until the final response, so
+/// a run that fails before it keeps what it had produced: the text and
+/// the reasoning the model streamed, the tools it called and the
+/// results that answered them, in the order the model produced them.
+///
+/// The shape is the one [`run_result`] reads from the transcript: the
+/// text of one block is one part, the reasoning of one block is one
+/// part, and a block that ends — or a change of kind — starts a new
+/// one. A run that ends with an answer takes its parts from the
+/// transcript instead — the transcript is the record — and this is only
+/// what a run that failed keeps.
+#[derive(Debug, Default)]
+struct Parts {
+    parts: Vec<RunPart>,
+    /// The block the part in progress belongs to, while one is in
+    /// progress.
+    open: Option<Part>,
+}
+
+impl Parts {
+    /// Fold one item of the run's stream into the parts.
+    fn push(&mut self, item: &MultiTurnStreamItem) {
+        match item {
+            MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Text {
+                part,
+                text,
+            })) => self.push_text(*part, text),
+            MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Reasoning {
+                part,
+                text,
+            })) => self.push_reasoning(*part, text),
+            MultiTurnStreamItem::ToolCall { tool_call } => {
+                self.parts.push(RunPart::ToolCall {
+                    call_id: tool_call.id.to_string(),
+                    name: tool_call.function.name.as_str().to_owned(),
+                    arguments: tool_call.function.arguments_value(),
+                });
+                self.open = None;
+            }
+            MultiTurnStreamItem::ToolResult { tool_result } => {
+                self.parts.push(RunPart::ToolResult {
+                    call_id: tool_result.call.to_string(),
+                    name: tool_result.name.as_str().to_owned(),
+                    output: result_text(tool_result),
+                });
+                self.open = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// The text the model streamed, added to the text in progress.
+    ///
+    /// The text in progress is the block the model is still streaming.
+    /// Another block starts a part of its own, and so does text of
+    /// another kind.
+    fn push_text(&mut self, part: Part, text: &str) {
+        if self.open == Some(part)
+            && let Some(RunPart::Text { text: open }) = self.parts.last_mut()
+        {
+            open.push_str(text);
+            return;
+        }
+        self.parts.push(RunPart::Text {
+            text: text.to_owned(),
+        });
+        self.open = Some(part);
+    }
+
+    /// The reasoning the model showed, added to the reasoning in progress.
+    fn push_reasoning(&mut self, part: Part, text: &str) {
+        if self.open == Some(part)
+            && let Some(RunPart::Reasoning { text: open }) = self.parts.last_mut()
+        {
+            open.push_str(text);
+            return;
+        }
+        self.parts.push(RunPart::Reasoning {
+            text: text.to_owned(),
+        });
+        self.open = Some(part);
+    }
+
+    /// The parts, and the text among them.
+    fn into_result(self) -> RunResult {
+        let text = self
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                RunPart::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        RunResult {
+            text,
+            parts: self.parts,
+        }
+    }
 }
 
 /// The message the run asks with, and the history that precedes it.
@@ -473,17 +604,21 @@ async fn write_summary(config: &ModelConfig, messages: &[Message]) -> Result<Str
 
 #[cfg(test)]
 mod tests {
-    use rig::agent::MultiTurnStreamItem;
+    use futures::executor::block_on;
+    use futures::stream;
+    use rig::agent::{MultiTurnStreamItem, PromptResponse};
+    use rig::completion::PromptError;
+    use rig::error::ProviderError;
     use rig::message::{
         AssistantContent, AssistantMessage, CallId, Message, ToolCall, ToolFunction, ToolName,
-        ToolResult, ToolResultContent,
+        ToolResult, ToolResultContent, UserContent,
     };
     use rig::streaming::{Item, Part, StreamEvent};
     use serde_json::json;
 
     use super::{
-        DEFAULT_CONTEXT_WINDOW, REPLY_RESERVE_TOKENS, RunPart, context_window, cut_for, event_for,
-        fits,
+        DEFAULT_CONTEXT_WINDOW, REPLY_RESERVE_TOKENS, RunOutcome, RunPart, context_window, cut_for,
+        event_for, fits,
     };
     use crate::events::AgentEvent;
     use crate::history::HistoryBuilder;
@@ -508,6 +643,101 @@ mod tests {
             .user("two")
             .assistant_text("second")
             .build()
+    }
+
+    /// A text delta, as the stream carries it.
+    fn text_delta(part: u32, text: &str) -> MultiTurnStreamItem {
+        MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Text {
+            part: Part::new(part),
+            text: text.to_owned(),
+        }))
+    }
+
+    /// A reasoning delta, as the stream carries it.
+    fn reasoning_delta(part: u32, text: &str) -> MultiTurnStreamItem {
+        MultiTurnStreamItem::StreamAssistantItem(Item::Event(StreamEvent::Reasoning {
+            part: Part::new(part),
+            text: text.to_owned(),
+        }))
+    }
+
+    /// The call the model makes, and the result that answers it.
+    fn a_call() -> (ToolCall, ToolResult) {
+        let call = ToolCall::new(
+            CallId::from_wire("call-1"),
+            ToolFunction::new(ToolName::new("list_projects").unwrap(), json!({})),
+        );
+        let result = ToolResult {
+            call: call.id.clone(),
+            name: call.function.name.clone(),
+            content: vec![ToolResultContent::json(json!([]))],
+            is_error: false,
+        };
+        (call, result)
+    }
+
+    /// The text the model streamed, in the pieces it streamed it in.
+    fn in_pieces(text: &str) -> Vec<String> {
+        let mut pieces = Vec::new();
+        let mut piece = String::new();
+        for character in text.chars() {
+            piece.push(character);
+            if piece.chars().count() == 3 {
+                pieces.push(std::mem::take(&mut piece));
+            }
+        }
+        if !piece.is_empty() {
+            pieces.push(piece);
+        }
+        pieces
+    }
+
+    /// The stream the turn that committed the transcript produced.
+    ///
+    /// The model streams its text and its reasoning in pieces, and the
+    /// framework reports the calls it committed and the results that
+    /// answered them once the turn is over.
+    fn the_stream_of(transcript: &PromptResponse) -> Vec<MultiTurnStreamItem> {
+        let mut items = Vec::new();
+        for message in transcript.messages() {
+            match message {
+                Message::Assistant(turn) => {
+                    for (index, content) in turn.content.iter().enumerate() {
+                        let part = index as u32;
+                        match content {
+                            AssistantContent::Text(text) => {
+                                for piece in in_pieces(&text.text) {
+                                    items.push(text_delta(part, &piece));
+                                }
+                            }
+                            AssistantContent::Reasoning(reasoning) => {
+                                for piece in in_pieces(&reasoning.text) {
+                                    items.push(reasoning_delta(part, &piece));
+                                }
+                            }
+                            AssistantContent::ToolCall(call) => {
+                                items.push(MultiTurnStreamItem::ToolCall {
+                                    tool_call: call.clone(),
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Message::User { content } => {
+                    for item in content {
+                        let UserContent::ToolResult(result) = item else {
+                            continue;
+                        };
+                        items.push(MultiTurnStreamItem::ToolResult {
+                            tool_result: result.clone(),
+                        });
+                    }
+                }
+                Message::System { .. } => {}
+            }
+        }
+        items
     }
 
     #[test]
@@ -737,6 +967,150 @@ mod tests {
                     output: "[]".to_owned(),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_run_that_fails_mid_turn_keeps_what_it_produced() {
+        // The model has thought, answered, called a tool and read its
+        // result when the provider gives up. The reply the user has
+        // already seen must not be lost with the failure.
+        let (call, result) = a_call();
+        let items = vec![
+            Ok(reasoning_delta(0, "thinking")),
+            Ok(text_delta(1, "looking")),
+            Ok(MultiTurnStreamItem::ToolCall { tool_call: call }),
+            Ok(MultiTurnStreamItem::ToolResult {
+                tool_result: result,
+            }),
+            Err(PromptError::Provider(ProviderError::Provider(
+                "the provider gave up".to_owned(),
+            ))),
+        ];
+
+        let outcome = block_on(super::drive(
+            stream::iter(items),
+            Some("turn-1"),
+            |_event: AgentEvent| Ok::<(), String>(()),
+        ))
+        .expect("the run did not fail");
+
+        let RunOutcome::Failed { message, partial } = outcome else {
+            panic!("the run did not fail");
+        };
+        assert_eq!(message, "ProviderError: the provider gave up");
+        assert_eq!(partial.text, "looking");
+        assert_eq!(
+            partial.parts,
+            vec![
+                RunPart::Reasoning {
+                    text: "thinking".to_owned(),
+                },
+                RunPart::Text {
+                    text: "looking".to_owned(),
+                },
+                RunPart::ToolCall {
+                    call_id: "call-1".to_owned(),
+                    name: "list_projects".to_owned(),
+                    arguments: json!({}),
+                },
+                RunPart::ToolResult {
+                    call_id: "call-1".to_owned(),
+                    name: "list_projects".to_owned(),
+                    output: "[]".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_run_that_ends_without_an_answer_keeps_what_it_produced() {
+        // The stream ended without the final response: the answer the
+        // model had already given is still the reply's own.
+        let items = vec![
+            Ok(reasoning_delta(0, "thinking")),
+            Ok(text_delta(1, "looking")),
+        ];
+
+        let outcome = block_on(super::drive(
+            stream::iter(items),
+            Some("turn-1"),
+            |_event: AgentEvent| Ok::<(), String>(()),
+        ))
+        .expect("the run did not fail");
+
+        let RunOutcome::Failed { message, partial } = outcome else {
+            panic!("the run did not fail");
+        };
+        assert_eq!(message, "the run ended without an answer");
+        assert_eq!(
+            partial.parts,
+            vec![
+                RunPart::Reasoning {
+                    text: "thinking".to_owned(),
+                },
+                RunPart::Text {
+                    text: "looking".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_parts_the_stream_carries_are_the_parts_the_transcript_holds() {
+        // The run's own transcript is the record: the assistant's
+        // blocks and the results that answered them, in order. The parts
+        // a run keeps as the stream produces them have to be the same
+        // parts, or a run that fails would lose what the record holds.
+        let (call, result) = a_call();
+        let mut response = PromptResponse::new("there are none", Default::default());
+        response.messages = vec![
+            Message::user("list the projects"),
+            Message::Assistant(AssistantMessage::new(vec![
+                AssistantContent::reasoning("thinking"),
+                AssistantContent::text("looking"),
+                AssistantContent::ToolCall(call),
+            ])),
+            Message::tool_results(vec![result]),
+            Message::Assistant(AssistantMessage::new(vec![AssistantContent::text(
+                "there are none",
+            )])),
+        ];
+
+        let mut parts = super::Parts::default();
+        for item in the_stream_of(&response) {
+            parts.push(&item);
+        }
+
+        assert_eq!(
+            parts.into_result().parts,
+            super::run_result(&response).parts
+        );
+    }
+
+    #[test]
+    fn two_text_blocks_stay_two_parts() {
+        // A reply that says one thing and then another is two blocks in
+        // the record, and two parts in what the run keeps: the parts
+        // that come from the stream have to be the parts the transcript
+        // holds, block for block.
+        let mut response = PromptResponse::new("there are none", Default::default());
+        response.messages = vec![
+            Message::user("list the projects"),
+            Message::Assistant(AssistantMessage::new(vec![
+                AssistantContent::text("looking"),
+                AssistantContent::text("found none"),
+            ])),
+        ];
+
+        let mut parts = super::Parts::default();
+        for item in the_stream_of(&response) {
+            parts.push(&item);
+        }
+
+        assert_eq!(
+            parts.into_result().parts,
+            super::run_result(&response).parts
         );
     }
 }
