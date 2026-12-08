@@ -191,6 +191,7 @@ describe("the agent's chat adapter", () => {
       type: "toolCallStarted",
       callId: "call-1",
       name: "list_projects",
+      arguments: { limit: 10 },
     });
     channel.onmessage({
       type: "toolCallFinished",
@@ -211,6 +212,13 @@ describe("the agent's chat adapter", () => {
     expect(chunks[1]).toMatchObject({
       toolCallId: "call-1",
       toolName: "list_projects",
+    });
+    // The arguments ride with the call: the runtime draws the call's
+    // section only when the input is there.
+    expect(chunks[2]).toMatchObject({
+      toolCallId: "call-1",
+      toolName: "list_projects",
+      input: { limit: 10 },
     });
     expect(chunks[3]).toMatchObject({ toolCallId: "call-1", output: "[]" });
   });

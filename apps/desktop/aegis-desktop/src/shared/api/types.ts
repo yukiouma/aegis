@@ -1064,7 +1064,18 @@ export type AgentChatEvent =
   | { type: "started"; conversationId: string; turnId: string }
   | { type: "textDelta"; text: string }
   | { type: "reasoningDelta"; text: string }
-  | { type: "toolCallStarted"; callId: string; name: string }
+  | {
+      type: "toolCallStarted";
+      callId: string;
+      name: string;
+      /**
+       * The arguments the model passed, as it passed them.
+       *
+       * The user reads these: a call whose arguments are hidden is a
+       * call they cannot trust.
+       */
+      arguments: unknown;
+    }
   | { type: "toolCallFinished"; callId: string; name: string; output: string }
   | { type: "completed"; turnId: string }
   | { type: "failed"; message: string };

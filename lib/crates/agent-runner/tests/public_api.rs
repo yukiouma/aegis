@@ -236,6 +236,7 @@ fn the_event_keeps_its_members() {
     let _call_started = AgentEvent::ToolCallStarted {
         call_id: "call-1".to_owned(),
         name: "list_projects".to_owned(),
+        arguments: json!({ "limit": 10 }),
     };
     let _call_finished = AgentEvent::ToolCallFinished {
         call_id: "call-1".to_owned(),

@@ -199,11 +199,14 @@ export function createAgentChatAdapter(
               toolCallId: event.callId,
               toolName: event.name,
             });
+            // The arguments travel with the call: the runtime draws the
+            // call's section only when the input is there, so a call
+            // without them shows nothing but its result.
             enqueue({
               type: "tool-input-available",
               toolCallId: event.callId,
               toolName: event.name,
-              input: undefined,
+              input: event.arguments,
             });
             break;
           case "toolCallFinished":

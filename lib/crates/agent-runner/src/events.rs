@@ -8,7 +8,7 @@
 //! | started | the conversation's id and the reply's turn id |
 //! | text delta | the text just written |
 //! | reasoning delta | the reasoning just written |
-//! | tool call started | the call's id and the tool's name |
+//! | tool call started | the call's id, the tool's name and the arguments |
 //! | tool call finished | the call's id, the tool's name and its output |
 //! | completed | the reply's turn id |
 //! | failed | a message |
@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 /// The wire carries the member's name under `type`, and the member's
 /// payload beside it: `{"type": "textDelta", "text": "…"}`. The names
 /// are camelCase, as the desktop's own wire is.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -77,6 +77,13 @@ pub enum AgentEvent {
         call_id: String,
         /// The tool's name.
         name: String,
+        /// The arguments the model passed.
+        ///
+        /// The object the model wrote, as it wrote it: a tool the
+        /// model called with no arguments carries an empty object. The
+        /// user reads these — a call whose arguments are hidden is a
+        /// call they cannot trust.
+        arguments: serde_json::Value,
     },
 
     /// A called tool has answered.
@@ -152,12 +159,14 @@ mod tests {
             serde_json::to_value(AgentEvent::ToolCallStarted {
                 call_id: "call-1".to_owned(),
                 name: "list_projects".to_owned(),
+                arguments: json!({ "limit": 10 }),
             })
             .unwrap(),
             json!({
                 "type": "toolCallStarted",
                 "callId": "call-1",
                 "name": "list_projects",
+                "arguments": { "limit": 10 },
             })
         );
         assert_eq!(
@@ -210,6 +219,7 @@ mod tests {
             AgentEvent::ToolCallStarted {
                 call_id: "c".to_owned(),
                 name: "n".to_owned(),
+                arguments: json!({}),
             },
             AgentEvent::ToolCallFinished {
                 call_id: "c".to_owned(),

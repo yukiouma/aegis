@@ -542,6 +542,7 @@ fn event_for(item: &MultiTurnStreamItem, turn_id: &str) -> Option<AgentEvent> {
         MultiTurnStreamItem::ToolCall { tool_call } => Some(AgentEvent::ToolCallStarted {
             call_id: tool_call.id.to_string(),
             name: tool_call.function.name.as_str().to_owned(),
+            arguments: tool_call.function.arguments_value(),
         }),
         MultiTurnStreamItem::ToolResult { tool_result } => Some(AgentEvent::ToolCallFinished {
             call_id: tool_result.call.to_string(),
@@ -1063,6 +1064,7 @@ mod tests {
             Some(AgentEvent::ToolCallStarted {
                 call_id: "call-1".to_owned(),
                 name: "list_projects".to_owned(),
+                arguments: json!({}),
             })
         );
         assert_eq!(
