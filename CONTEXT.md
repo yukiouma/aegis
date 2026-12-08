@@ -404,6 +404,20 @@ result, or an error. A turn is read as a whole set of parts.
 _Avoid_: Message, Chunk
 _Defined in_: `lib/crates/agent/src/domain/turn.rs`
 
+**Transcript**:
+The record of what a turn said: its **Part**s, in the order they were
+produced. The provider holds it as messages, the server holds it as
+parts, and the chat surface renders it. A user-facing surface may call
+a turn a *message* and a conversation a *thread*; neither word is ours.
+_Avoid_: Message, Thread
+_Defined in_: `lib/crates/agent/src/domain/turn.rs`
+
+**Composer**:
+The chat surface's input area: where the user writes the message they
+send, and sends it from.
+_Avoid_: Input box, Text field, Prompt box
+_Defined in_: `apps/desktop/aegis-desktop/src/features/agent/`
+
 **Branch**:
 A root-to-leaf path through a conversation's turn tree.
 _Avoid_: Path
