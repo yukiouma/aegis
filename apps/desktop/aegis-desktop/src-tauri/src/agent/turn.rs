@@ -388,9 +388,10 @@ mod tests {
     use agent_runner::RunPart;
     use chrono::{TimeZone, Utc};
     use logging_utils::{LogSubmitter, LogSubmitterConfig, LoggingConfig, TraceIdGenerator};
-    use serde_json::json;
+    use serde_json::{json, Value};
+    use tauri::ipc::{Channel, InvokeResponseBody};
     use wiremock::matchers::{body_json, method, path};
-    use wiremock::{Mock, MockServer, ResponseTemplate};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
     use super::*;
     use crate::agent::history::{ToolCallData, ToolResultData};
@@ -646,15 +647,15 @@ mod tests {
     }
 
     /// The user's turn, as the server sends it back.
-    fn user_turn_body() -> Value {
+    fn user_turn_body(id: &str, text: &str) -> Value {
         json!({
-            "id": USER_1,
+            "id": id,
             "parentTurnId": SYSTEM,
             "role": "user",
             "createdAt": "2026-01-01T00:01:00Z",
             "parts": [{
                 "id": PART, "ordinal": 0, "kind": "text",
-                "text": "hello", "data": null
+                "text": text, "data": null
             }]
         })
     }
@@ -670,19 +671,67 @@ mod tests {
         })
     }
 
-    /// The active credential, pointing at the provider.
-    fn credential_body(base_url: &str) -> Value {
+    /// The active credential, pointing at the provider, with the context
+    /// window it carries.
+    fn credential_body(base_url: &str, context_window: i32) -> Value {
         json!({
             "id": CREDENTIAL,
             "name": "local",
             "baseUrl": base_url,
             "apiKey": "sk-secret",
-            "modelId": "test-model",
-            "contextWindow": 32000,
+            "modelId": MODEL,
+            "contextWindow": context_window,
             "isActive": true,
             "createdAt": "2026-01-01T00:00:00Z",
             "updatedAt": "2026-01-01T00:00:00Z"
         })
+    }
+
+    /// The server the turn talks to: the conversation's endpoints and the
+    /// active credential.
+    ///
+    /// The message endpoint answers **only** the request the turn makes —
+    /// the caller's own turn id and the text — so a turn that persisted
+    /// something else finds nothing there.
+    async fn mount_server(
+        server: &MockServer,
+        conversation: Value,
+        credential: Value,
+        sent_turn: &str,
+        sent_text: &str,
+    ) {
+        Mock::given(method("POST"))
+            .and(path("/api/agent/conversations"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(conversation.clone()))
+            .mount(server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/api/agent/conversations/{CONVERSATION}/messages"
+            )))
+            .and(body_json(json!({ "turnId": sent_turn, "text": sent_text })))
+            .respond_with(
+                ResponseTemplate::new(201).set_body_json(user_turn_body(sent_turn, sent_text)),
+            )
+            .mount(server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!("/api/agent/conversations/{CONVERSATION}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(conversation))
+            .mount(server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/agent/credentials/active"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(credential))
+            .mount(server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/api/agent/conversations/{CONVERSATION}/replies"
+            )))
+            .respond_with(ResponseTemplate::new(201).set_body_json(agent_turn_body()))
+            .mount(server)
+            .await;
     }
 
     #[tokio::test]
@@ -697,38 +746,14 @@ mod tests {
 
         // The server: the conversation endpoints and the credential.
         let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/api/agent/conversations"))
-            .respond_with(ResponseTemplate::new(201).set_body_json(conversation_body()))
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
-            .and(path(format!(
-                "/api/agent/conversations/{CONVERSATION}/messages"
-            )))
-            .and(body_json(json!({ "turnId": USER_1, "text": "hello" })))
-            .respond_with(ResponseTemplate::new(201).set_body_json(user_turn_body()))
-            .mount(&server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path(format!("/api/agent/conversations/{CONVERSATION}")))
-            .respond_with(ResponseTemplate::new(200).set_body_json(conversation_body()))
-            .mount(&server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path("/api/agent/credentials/active"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(credential_body(&provider.uri())),
-            )
-            .mount(&server)
-            .await;
-        Mock::given(method("POST"))
-            .and(path(format!(
-                "/api/agent/conversations/{CONVERSATION}/replies"
-            )))
-            .respond_with(ResponseTemplate::new(201).set_body_json(agent_turn_body()))
-            .mount(&server)
-            .await;
+        mount_server(
+            &server,
+            conversation_body(),
+            credential_body(&provider.uri(), 32_000),
+            USER_1,
+            "hello",
+        )
+        .await;
 
         let temp = tempfile::tempdir().unwrap();
         let state = app_state(&server.uri(), &temp);
@@ -794,5 +819,666 @@ mod tests {
         assert_eq!(body["parentTurnId"], USER_1);
         assert_eq!(body["turnId"], outcome.turn_id.to_string());
         assert_eq!(body["parts"][0]["kind"], "error");
+    }
+
+    // -- the handoff, end to end over the two mock servers ---------------
+
+    /// The conversation's instructions.
+    const INSTRUCTIONS: &str = "Be brief.";
+    /// The question the branch asked before.
+    const FIRST_QUESTION: &str =
+        "list every study in the workspace, with its code and its description";
+    /// The reply that answered it.
+    const FIRST_ANSWER: &str =
+        "there are two studies: AEGIS-1, the first one, and AEGIS-2, the second one.";
+    /// The question being asked now.
+    const QUESTION: &str = "and their missions?";
+    /// The model the credential names.
+    ///
+    /// The Anthropic wire refuses a request whose `max_tokens` it cannot
+    /// work out, and it only knows a default for the models it lists — so
+    /// the credential names one of those.
+    const MODEL: &str = "claude-sonnet-4-6";
+    /// The tool the model calls.
+    const TOOL: &str = "list_projects";
+    /// The call's id, as the provider issues it.
+    const CALL: &str = "toolu_1";
+    /// The reasoning the model shows before it answers.
+    const REASONING: &str = "let me look";
+    /// The summary the provider writes for the branch's prefix.
+    const SUMMARY_TEXT: &str = "the branch asked for the studies and was told of two";
+    /// The id the server gives the summary.
+    const SUMMARY_ID: &str = "88888888-8888-4888-8888-888888888888";
+
+    /// The context window a credential carries when the branch does not
+    /// fit into it.
+    ///
+    /// The request is measured against the window less the reserve the
+    /// model's own reply needs — 4096 tokens — so a window below that
+    /// leaves no room for the reply at all. 4130 leaves room for the
+    /// branch's last exchange (the instructions and the newest question
+    /// cost about 16 tokens) and not for the first one (about 46 more),
+    /// so the cut lands between them.
+    const TIGHT_WINDOW: i32 = 4130;
+
+    /// The conversation the server sends back: the system turn that roots
+    /// the tree, a question and the reply that answered it, and the
+    /// question being asked now.
+    fn branch_body() -> Value {
+        json!({
+            "id": CONVERSATION,
+            "ownerCode": "u1",
+            "title": "New conversation",
+            "currentLeafTurnId": USER_2,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:03:00Z",
+            "turns": [
+                {
+                    "id": SYSTEM, "parentTurnId": null, "role": "system",
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "parts": [{
+                        "id": PART, "ordinal": 0, "kind": "text",
+                        "text": INSTRUCTIONS, "data": null
+                    }]
+                },
+                {
+                    "id": USER_1, "parentTurnId": SYSTEM, "role": "user",
+                    "createdAt": "2026-01-01T00:01:00Z",
+                    "parts": [{
+                        "id": PART, "ordinal": 0, "kind": "text",
+                        "text": FIRST_QUESTION, "data": null
+                    }]
+                },
+                {
+                    "id": AGENT_1, "parentTurnId": USER_1, "role": "agent",
+                    "createdAt": "2026-01-01T00:02:00Z",
+                    "parts": [{
+                        "id": PART, "ordinal": 0, "kind": "text",
+                        "text": FIRST_ANSWER, "data": null
+                    }]
+                },
+                {
+                    "id": USER_2, "parentTurnId": AGENT_1, "role": "user",
+                    "createdAt": "2026-01-01T00:03:00Z",
+                    "parts": [{
+                        "id": PART, "ordinal": 0, "kind": "text",
+                        "text": QUESTION, "data": null
+                    }]
+                }
+            ],
+            "activePath": [SYSTEM, USER_1, AGENT_1, USER_2],
+            "summaries": []
+        })
+    }
+
+    /// The summary the server would hand back.
+    fn summary_body() -> Value {
+        json!({
+            "id": SUMMARY_ID,
+            "uptoTurnId": AGENT_1,
+            "text": SUMMARY_TEXT,
+            "createdAt": "2026-01-01T00:04:00Z"
+        })
+    }
+
+    /// The projects the server would send the tool.
+    fn projects_body() -> Value {
+        json!({
+            "projects": [{
+                "id": 1,
+                "code": "AEGIS-1",
+                "description": "the first study",
+                "configurations": {
+                    "language": "en",
+                    "tags": [],
+                    "sdtmig": null,
+                    "sdtmTerminology": null
+                },
+                "members": {"leaders": [], "workers": []},
+                "unblindMembers": {"leaders": [], "workers": []},
+                "active": true,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-01T00:00:00Z"
+            }]
+        })
+    }
+
+    /// The frame that opens the provider's reply.
+    fn message_start() -> Value {
+        json!({"type": "message_start", "message": {
+            "id": "msg_1", "type": "message", "role": "assistant", "model": MODEL,
+            "content": [], "stop_reason": null, "stop_sequence": null,
+            "usage": {"input_tokens": 3, "output_tokens": 1}
+        }})
+    }
+
+    /// The frame that ends the provider's reply.
+    fn message_delta(stop_reason: &str) -> Value {
+        json!({"type": "message_delta",
+               "delta": {"stop_reason": stop_reason, "stop_sequence": null},
+               "usage": {"output_tokens": 5}})
+    }
+
+    /// The frames of a text reply, as the provider streams them.
+    fn text_frames(text: &str) -> Vec<Value> {
+        vec![
+            message_start(),
+            json!({"type": "content_block_start", "index": 0,
+                   "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 0,
+                   "delta": {"type": "text_delta", "text": text}}),
+            json!({"type": "content_block_stop", "index": 0}),
+            message_delta("end_turn"),
+        ]
+    }
+
+    /// The frames of a reply that shows its reasoning and answers after
+    /// it.
+    ///
+    /// The model reasons first and answers second, so the reply carries
+    /// a reasoning part beside its text one.
+    fn reasoning_frames(text: &str) -> Vec<Value> {
+        vec![
+            message_start(),
+            json!({"type": "content_block_start", "index": 0,
+                   "content_block": {"type": "thinking", "thinking": ""}}),
+            json!({"type": "content_block_delta", "index": 0,
+                   "delta": {"type": "thinking_delta", "thinking": REASONING}}),
+            json!({"type": "content_block_stop", "index": 0}),
+            json!({"type": "content_block_start", "index": 1,
+                   "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 1,
+                   "delta": {"type": "text_delta", "text": text}}),
+            json!({"type": "content_block_stop", "index": 1}),
+            message_delta("end_turn"),
+        ]
+    }
+
+    /// The frames of a tool call, as the provider streams them.
+    fn tool_frames(call_id: &str, name: &str, arguments: &str) -> Vec<Value> {
+        vec![
+            message_start(),
+            json!({"type": "content_block_start", "index": 0,
+                   "content_block": {"type": "tool_use", "id": call_id,
+                                     "name": name, "input": {}}}),
+            json!({"type": "content_block_delta", "index": 0,
+                   "delta": {"type": "input_json_delta", "partial_json": arguments}}),
+            json!({"type": "content_block_stop", "index": 0}),
+            message_delta("tool_use"),
+        ]
+    }
+
+    /// The frames, as the event stream carries them.
+    fn sse(frames: &[Value]) -> String {
+        frames
+            .iter()
+            .map(|frame| format!("data: {frame}\n\n"))
+            .collect::<String>()
+    }
+
+    /// The provider's streamed answer.
+    ///
+    /// The content type is the event stream's: the provider reads a
+    /// streamed reply as one only when it says so.
+    fn streamed(frames: Vec<Value>) -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_raw(sse(&frames).into_bytes(), "text/event-stream")
+    }
+
+    /// The provider's plain answer: a whole message, not a stream.
+    fn plain(text: &str) -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "id": "msg_2", "type": "message", "role": "assistant", "model": MODEL,
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": "end_turn", "stop_sequence": null,
+            "usage": {"input_tokens": 3, "output_tokens": 5}
+        }))
+    }
+
+    /// The request's body, as JSON.
+    fn body_of(request: &Request) -> Option<Value> {
+        serde_json::from_slice(&request.body).ok()
+    }
+
+    /// Whether the request is the streamed one the turn makes.
+    ///
+    /// The summarization is a plain call, so it carries no `stream` flag —
+    /// which is what tells the two requests apart.
+    fn is_streamed(request: &Request) -> bool {
+        body_of(request)
+            .and_then(|body| body.get("stream").and_then(Value::as_bool))
+            .unwrap_or(false)
+    }
+
+    /// Whether the request's messages carry a block of the given kind.
+    fn carries_block(request: &Request, kind: &str) -> bool {
+        let Some(body) = body_of(request) else {
+            return false;
+        };
+        body.get("messages")
+            .and_then(Value::as_array)
+            .is_some_and(|messages| {
+                messages.iter().any(|message| {
+                    message
+                        .get("content")
+                        .and_then(Value::as_array)
+                        .is_some_and(|blocks| {
+                            blocks
+                                .iter()
+                                .any(|block| block.get("type") == Some(&Value::from(kind)))
+                        })
+                })
+            })
+    }
+
+    /// The blocks of a request's messages, in order.
+    fn blocks_of(body: &Value) -> Vec<Value> {
+        body.get("messages")
+            .and_then(Value::as_array)
+            .map(|messages| {
+                messages
+                    .iter()
+                    .filter_map(|message| message.get("content").and_then(Value::as_array))
+                    .flatten()
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The channel the turn streams into, and the events it carried.
+    ///
+    /// The channel is the real one: the events arrive as the JSON the
+    /// frontend reads, so the test pins the wire the frontend sees and
+    /// not only the values the turn produced.
+    fn channel() -> (Channel<AgentEvent>, Arc<Mutex<Vec<Value>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let collected = Arc::clone(&events);
+        let channel = Channel::new(move |body: InvokeResponseBody| {
+            let InvokeResponseBody::Json(json) = body else {
+                panic!("the event arrives as json");
+            };
+            let event: Value = serde_json::from_str(&json).expect("the event is json");
+            collected.lock().unwrap().push(event);
+            Ok(())
+        });
+        (channel, events)
+    }
+
+    /// The kinds of the events the channel carried, in order.
+    fn kinds(events: &[Value]) -> Vec<&str> {
+        events
+            .iter()
+            .map(|event| event["type"].as_str().expect("the event names itself"))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn the_turn_asks_the_provider_with_the_instructions_the_branch_and_the_tools() {
+        // The provider: it shows its reasoning and then answers.
+        let provider = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .respond_with(streamed(reasoning_frames("two studies, and no missions.")))
+            .mount(&provider)
+            .await;
+
+        // The server: the conversation, and the credential that points at
+        // the provider.
+        let server = MockServer::start().await;
+        mount_server(
+            &server,
+            branch_body(),
+            credential_body(&provider.uri(), 32_000),
+            USER_2,
+            QUESTION,
+        )
+        .await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = app_state(&server.uri(), &temp);
+        let (channel, events) = channel();
+
+        let outcome = super::run(
+            &state,
+            &TurnRequest {
+                conversation_id: None,
+                turn_id: uuid(USER_2),
+                text: QUESTION.to_owned(),
+            },
+            move |event| channel.send(event).map_err(|error| error.to_string()),
+        )
+        .await
+        .expect("the turn runs");
+
+        // The provider was asked with the conversation's instructions...
+        let requests = provider
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        assert_eq!(requests.len(), 1, "the provider was asked once");
+        let body = body_of(&requests[0]).expect("the body is json");
+        assert_eq!(
+            body["system"],
+            json!([{ "type": "text", "text": INSTRUCTIONS }]),
+            "the instructions did not reach the provider: {body}"
+        );
+        // ...the branch's turns, the newest one last...
+        let messages = body["messages"]
+            .as_array()
+            .expect("the messages are a list");
+        assert_eq!(messages.len(), 3, "the branch was not replayed: {body}");
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"][0]["text"], FIRST_QUESTION);
+        assert_eq!(messages[1]["role"], "assistant");
+        assert_eq!(messages[1]["content"][0]["text"], FIRST_ANSWER);
+        assert_eq!(messages[2]["role"], "user");
+        assert_eq!(messages[2]["content"][0]["text"], QUESTION);
+        // ...and the tools the model may call.
+        let tools = body["tools"].as_array().expect("the tools are a list");
+        assert_eq!(
+            tools.len(),
+            2,
+            "the tools did not reach the provider: {body}"
+        );
+        assert_eq!(tools[0]["name"], "list_projects");
+        assert_eq!(tools[1]["name"], "list_missions_by_project");
+        assert_eq!(tools[1]["input_schema"]["required"], json!(["projectCode"]));
+
+        // The server was told about the user's turn, with the id the
+        // caller minted...
+        let requests = server
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        let message = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/messages"))
+            .expect("the user's turn was persisted");
+        let body = body_of(message).expect("the body is json");
+        assert_eq!(body["turnId"], USER_2);
+        assert_eq!(body["text"], QUESTION);
+
+        // ...and about the reply, one part per thing the model produced.
+        let reply = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/replies"))
+            .expect("the reply was persisted");
+        let body = body_of(reply).expect("the body is json");
+        assert_eq!(body["turnId"], outcome.turn_id.to_string());
+        assert_eq!(body["parentTurnId"], USER_2);
+        let parts = body["parts"].as_array().expect("the parts are a list");
+        assert_eq!(parts.len(), 2, "the reply was not recorded: {body}");
+        assert_eq!(parts[0]["kind"], "reasoning");
+        assert_eq!(parts[0]["text"], REASONING);
+        assert_eq!(parts[1]["kind"], "text");
+        assert_eq!(parts[1]["text"], "two studies, and no missions.");
+
+        // The channel carried the events in order, ending with the
+        // completed event and the reply's turn id.
+        let events = events.lock().unwrap().clone();
+        assert_eq!(
+            kinds(&events),
+            vec!["started", "reasoningDelta", "textDelta", "completed"]
+        );
+        assert_eq!(events[0]["conversationId"], CONVERSATION);
+        assert_eq!(events[0]["turnId"], outcome.turn_id.to_string());
+        assert_eq!(events[1]["text"], REASONING);
+        assert_eq!(events[2]["text"], "two studies, and no missions.");
+        assert_eq!(events[3]["turnId"], outcome.turn_id.to_string());
+    }
+
+    #[tokio::test]
+    async fn a_tool_call_is_answered_and_the_result_is_replayed_to_the_provider() {
+        // The provider: it calls a tool first, and answers once the tool
+        // has answered. The two requests are told apart by what they
+        // carry — the second one holds the call.
+        let provider = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .and(|request: &Request| !carries_block(request, "tool_use"))
+            .respond_with(streamed(tool_frames(CALL, TOOL, "{}")))
+            .mount(&provider)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .and(|request: &Request| carries_block(request, "tool_use"))
+            .respond_with(streamed(text_frames("there is one project.")))
+            .mount(&provider)
+            .await;
+
+        // The server: the conversation, the credential, and the projects
+        // the tool lists.
+        let server = MockServer::start().await;
+        mount_server(
+            &server,
+            branch_body(),
+            credential_body(&provider.uri(), 32_000),
+            USER_2,
+            QUESTION,
+        )
+        .await;
+        Mock::given(method("GET"))
+            .and(path("/api/project"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(projects_body()))
+            .mount(&server)
+            .await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = app_state(&server.uri(), &temp);
+        let (channel, events) = channel();
+
+        let outcome = super::run(
+            &state,
+            &TurnRequest {
+                conversation_id: None,
+                turn_id: uuid(USER_2),
+                text: QUESTION.to_owned(),
+            },
+            move |event| channel.send(event).map_err(|error| error.to_string()),
+        )
+        .await
+        .expect("the turn runs");
+
+        // The tool ran: the server was asked for the projects.
+        let requests = server
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        assert!(
+            requests
+                .iter()
+                .any(|request| request.url.path() == "/api/project"),
+            "the tool did not run: {requests:?}"
+        );
+
+        // The reply recorded the call and the result that answered it.
+        let reply = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/replies"))
+            .expect("the reply was persisted");
+        let body = body_of(reply).expect("the body is json");
+        let parts = body["parts"].as_array().expect("the parts are a list");
+        assert_eq!(parts.len(), 3, "the reply was not recorded: {body}");
+        assert_eq!(parts[0]["kind"], "tool_call");
+        assert_eq!(parts[0]["data"]["callId"], CALL);
+        assert_eq!(parts[0]["data"]["name"], TOOL);
+        assert_eq!(parts[1]["kind"], "tool_result");
+        assert_eq!(parts[1]["data"]["callId"], CALL);
+        assert_eq!(parts[1]["data"]["name"], TOOL);
+        assert!(
+            parts[1]["data"]["output"]
+                .as_str()
+                .expect("the output is text")
+                .contains("AEGIS-1"),
+            "the tool's answer was not recorded: {body}"
+        );
+        assert_eq!(parts[2]["kind"], "text");
+        assert_eq!(parts[2]["text"], "there is one project.");
+
+        // The second request carried the call and the result that
+        // answered it, and the two are matched.
+        let requests = provider
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        assert_eq!(requests.len(), 2, "the provider was asked twice");
+        let body = body_of(&requests[1]).expect("the body is json");
+        let blocks = blocks_of(&body);
+        let call = blocks
+            .iter()
+            .find(|block| block["type"] == "tool_use")
+            .expect("the call was not replayed");
+        assert_eq!(call["name"], TOOL);
+        let result = blocks
+            .iter()
+            .find(|block| block["type"] == "tool_result")
+            .expect("the result was not replayed");
+        assert_eq!(
+            result["tool_use_id"], call["id"],
+            "the result does not answer the call: {body}"
+        );
+        assert!(
+            result["content"].to_string().contains("AEGIS-1"),
+            "the tool's answer did not reach the model: {body}"
+        );
+
+        // The channel carried the call and its answer.
+        let events = events.lock().unwrap().clone();
+        assert_eq!(
+            kinds(&events),
+            vec![
+                "started",
+                "toolCallStarted",
+                "toolCallFinished",
+                "textDelta",
+                "completed"
+            ]
+        );
+        assert_eq!(events[1]["callId"], CALL);
+        assert_eq!(events[1]["name"], TOOL);
+        assert_eq!(events[2]["callId"], CALL);
+        assert_eq!(events[2]["name"], TOOL);
+        assert_eq!(events[4]["turnId"], outcome.turn_id.to_string());
+    }
+
+    #[tokio::test]
+    async fn a_window_that_does_not_fit_summarizes_the_prefix_and_shortens_the_branch() {
+        // The provider: it answers the summary with a plain call, and the
+        // turn with a streamed one. The two requests are told apart by
+        // what they carry, not by the order they arrive in.
+        let provider = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .and(|request: &Request| !is_streamed(request))
+            .respond_with(plain(SUMMARY_TEXT))
+            .mount(&provider)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .and(|request: &Request| is_streamed(request))
+            .respond_with(streamed(text_frames("their missions are listed.")))
+            .mount(&provider)
+            .await;
+
+        // The server: the conversation, the credential with the tight
+        // window, and the summary the turn writes.
+        let server = MockServer::start().await;
+        mount_server(
+            &server,
+            branch_body(),
+            credential_body(&provider.uri(), TIGHT_WINDOW),
+            USER_2,
+            QUESTION,
+        )
+        .await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/api/agent/conversations/{CONVERSATION}/summaries"
+            )))
+            .respond_with(ResponseTemplate::new(201).set_body_json(summary_body()))
+            .mount(&server)
+            .await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = app_state(&server.uri(), &temp);
+        let (channel, events) = channel();
+
+        let outcome = super::run(
+            &state,
+            &TurnRequest {
+                conversation_id: None,
+                turn_id: uuid(USER_2),
+                text: QUESTION.to_owned(),
+            },
+            move |event| channel.send(event).map_err(|error| error.to_string()),
+        )
+        .await
+        .expect("the turn runs");
+
+        // The summary was asked for and stored, keyed by the turn it
+        // covers through.
+        let requests = server
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        let summary = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/summaries"))
+            .expect("the summary was not stored");
+        let body = body_of(summary).expect("the body is json");
+        assert_eq!(
+            body["uptoTurnId"], AGENT_1,
+            "the summary covers the wrong turn: {body}"
+        );
+        assert_eq!(body["text"], SUMMARY_TEXT);
+
+        // The provider was asked twice: once for the summary, once for
+        // the turn.
+        let requests = provider
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        assert_eq!(requests.len(), 2, "the provider was asked twice");
+        assert!(
+            !is_streamed(&requests[0]),
+            "the summary is asked for with a plain call"
+        );
+        let summarizing = body_of(&requests[0]).expect("the body is json");
+        assert!(
+            summarizing.to_string().contains(FIRST_QUESTION),
+            "the summary was not asked for: {summarizing}"
+        );
+
+        // The request that followed carried the summary beside the
+        // instructions...
+        let body = body_of(&requests[1]).expect("the body is json");
+        assert_eq!(
+            body["system"],
+            json!([
+                { "type": "text", "text": INSTRUCTIONS },
+                { "type": "text", "text": SUMMARY_TEXT },
+            ]),
+            "the summary did not reach the provider: {body}"
+        );
+        // ...and the shortened branch: the newest question, and not the
+        // turns the summary covers.
+        let messages = body["messages"]
+            .as_array()
+            .expect("the messages are a list");
+        assert_eq!(messages.len(), 1, "the branch was not shortened: {body}");
+        assert_eq!(messages[0]["content"][0]["text"], QUESTION);
+        assert!(
+            !body.to_string().contains(FIRST_QUESTION),
+            "a turn the summary covers reached the model: {body}"
+        );
+        assert!(
+            !body.to_string().contains(FIRST_ANSWER),
+            "a turn the summary covers reached the model: {body}"
+        );
+
+        // The turn still ended with its reply.
+        let events = events.lock().unwrap().clone();
+        assert_eq!(kinds(&events), vec!["started", "textDelta", "completed"]);
+        assert_eq!(events[2]["turnId"], outcome.turn_id.to_string());
     }
 }
