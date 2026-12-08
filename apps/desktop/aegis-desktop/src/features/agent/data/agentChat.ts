@@ -198,15 +198,28 @@ export function createAgentChatAdapter(
               type: "tool-input-start",
               toolCallId: event.callId,
               toolName: event.name,
+              dynamic: true,
             });
-            // The arguments travel with the call: the runtime draws the
-            // call's section only when the input is there, so a call
-            // without them shows nothing but its result.
+            // The arguments travel as the JSON the model wrote, and
+            // they arrive the way it wrote them: in pieces, before the
+            // call is complete. The text is what the call's summary
+            // line shows while the section is collapsed, and a
+            // collapsed section is a section that costs the row no
+            // height — which is what keeps the card short enough for
+            // the transcript to follow it.
+            const argumentsText = JSON.stringify(event.arguments);
+            for (const piece of splitText(argumentsText)) {
+              enqueue({
+                type: "tool-input-delta",
+                toolCallId: event.callId,
+                inputTextDelta: piece,
+              });
+            }
             enqueue({
               type: "tool-input-available",
               toolCallId: event.callId,
               toolName: event.name,
-              input: event.arguments,
+              input: argumentsText,
             });
             break;
           case "toolCallFinished":
@@ -286,6 +299,16 @@ function messageText(message: ChatRuntimeMessage): string {
     }
   }
   return text;
+}
+
+/**
+ * The text in pieces, the way a model writes it.
+ *
+ * Each piece is a word with the space that follows it, so the pieces
+ * read as the text they came from.
+ */
+function splitText(text: string): string[] {
+  return text.match(/\S+\s*/g) ?? [];
 }
 
 /**

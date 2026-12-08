@@ -118,15 +118,21 @@ describe("the agent chat shows the tool call", () => {
       expect(screen.getByText("list_projects")).toBeInTheDocument(),
     );
 
-    // The call's own section, with the arguments the model passed.
+    // The call's own section carries the arguments the model passed.
     // The runtime draws that section only when the arguments reach
     // it, so a call without them shows nothing but its result.
     const call = await screen.findByText(/Tool call/);
-    expect(call.closest("details")).toHaveAttribute("open");
-    expect(screen.getByText(/"limit": 10/)).toBeInTheDocument();
+    expect(screen.getAllByText(/"limit":10/).length).toBeGreaterThan(0);
 
-    // The result the tool returned.
-    await screen.findByText(/Tool result/);
+    // The call's section stays collapsed. A card that is open is a
+    // card taller than the runtime's own tolerance for a growing row,
+    // and a row that grows past that tolerance is a row the
+    // transcript stops following.
+    expect(call.closest("details")).not.toHaveAttribute("open");
+
+    // The result the tool returned, open for reading.
+    const result = await screen.findByText(/Tool result/);
+    expect(result.closest("details")).toHaveAttribute("open");
     expect(screen.getAllByText(/DEMO-001/).length).toBeGreaterThan(0);
   });
 });

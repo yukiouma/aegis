@@ -202,9 +202,12 @@ describe("the agent's chat adapter", () => {
     channel.onmessage({ type: "completed", turnId: REPLY_TURN_ID });
     const chunks = await readAll(stream);
 
+    // The call arrives the way the model wrote it: the call starts,
+    // the arguments come in pieces, and then they are all there.
     expect(chunks.map((chunk) => chunk.type)).toEqual([
       "start",
       "tool-input-start",
+      "tool-input-delta",
       "tool-input-available",
       "tool-output-available",
       "finish",
@@ -213,14 +216,14 @@ describe("the agent's chat adapter", () => {
       toolCallId: "call-1",
       toolName: "list_projects",
     });
-    // The arguments ride with the call: the runtime draws the call's
-    // section only when the input is there.
-    expect(chunks[2]).toMatchObject({
+    // The arguments travel as the JSON the model wrote: the runtime
+    // draws the call's section only when the input is there.
+    expect(chunks[3]).toMatchObject({
       toolCallId: "call-1",
       toolName: "list_projects",
-      input: { limit: 10 },
+      input: '{"limit":10}',
     });
-    expect(chunks[3]).toMatchObject({ toolCallId: "call-1", output: "[]" });
+    expect(chunks[4]).toMatchObject({ toolCallId: "call-1", output: "[]" });
   });
 
   it("fails the stream when the turn reports a failure", async () => {
