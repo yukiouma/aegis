@@ -918,8 +918,8 @@ mod tests {
         assert!(doc["paths"]["/api/domain-model/variables/{id}"].is_object());
         assert!(doc["paths"]["/api/domain-model/domains/{domain_id}/variables"].is_object());
 
-        // The Bearer security scheme must be registered so
-        // refresh / logout advertise the BearerAuth requirement.
+        // The Bearer security scheme must be registered so the
+        // protected routes advertise the BearerAuth requirement.
         let schemes = &doc["components"]["securitySchemes"];
         assert!(
             schemes["BearerAuth"].is_object(),
@@ -929,12 +929,15 @@ mod tests {
         assert_eq!(schemes["BearerAuth"]["scheme"], "bearer");
         assert_eq!(schemes["BearerAuth"]["bearerFormat"], "JWT");
 
-        // refresh + logout must reference the security scheme;
-        // login + login-domain + healthz must not.
-        let refresh = &doc["paths"]["/api/auth/refresh"]["post"];
-        assert_eq!(refresh["security"][0]["BearerAuth"], serde_json::json!([]));
+        // logout must reference the security scheme; login +
+        // login-domain + healthz must not.
+        //
+        // refresh must NOT: the refresh token in the request body is
+        // its only credential, so an expired access token cannot
+        // block the caller from refreshing.
         let logout = &doc["paths"]["/api/auth/logout"]["post"];
         assert_eq!(logout["security"][0]["BearerAuth"], serde_json::json!([]));
+        assert!(doc["paths"]["/api/auth/refresh"]["post"]["security"].is_null());
         assert!(doc["paths"]["/api/auth/login"]["post"]["security"].is_null());
         assert!(doc["paths"]["/api/auth/login-domain"]["post"]["security"].is_null());
         assert!(doc["paths"]["/healthz"]["get"]["security"].is_null());
@@ -1038,10 +1041,12 @@ mod tests {
 
         // /api/auth/user-credential namespace advertises two verbs:
         // `PATCH` for self-service rotation and `POST` for the
-        // administrator-only registration route. Both sit under
-        // BearerAuth. `user_code` for PATCH is derived from the
-        // token, so there is no `/{code}` path; the POST body
-        // carries `user_code` explicitly.
+        // registration route. PATCH sits under BearerAuth; POST does
+        // not — the registration route is unauthenticated so the
+        // desktop's self-service registration page can call it before
+        // the user holds a token. `user_code` for PATCH is derived
+        // from the token, so there is no `/{code}` path; the POST
+        // body carries `user_code` explicitly.
         let patch_op = &doc["paths"]["/api/auth/user-credential"]["patch"];
         assert!(
             patch_op.is_object(),
@@ -1056,12 +1061,12 @@ mod tests {
         assert!(
             post_op.is_object(),
             "POST /api/auth/user-credential must be advertised for the \
-             administrator registration route"
+             registration route"
         );
-        assert_eq!(
-            post_op["security"][0]["BearerAuth"],
-            serde_json::json!([]),
-            "POST /api/auth/user-credential must require BearerAuth",
+        assert!(
+            post_op["security"].is_null(),
+            "POST /api/auth/user-credential must not require BearerAuth — \
+             the registration route is unauthenticated by design",
         );
 
         // /api/crf namespace advertises every verb with the
@@ -1074,29 +1079,27 @@ mod tests {
         let crf_reads = [
             ("get", "/api/crf/projects/{project_code}/versions"),
             ("get", "/api/crf/versions/{id}"),
-            ("get", "/api/crf/versions/{version_id}/forms"),
-            ("get", "/api/crf/versions/{version_id}/forms/search"),
+            ("get", "/api/crf/versions/{id}/forms"),
+            ("get", "/api/crf/versions/{id}/forms/search"),
             ("get", "/api/crf/forms/{id}"),
-            ("get", "/api/crf/forms/{form_id}/items"),
-            ("get", "/api/crf/versions/{version_id}/items/search"),
+            ("get", "/api/crf/forms/{id}/details"),
+            ("get", "/api/crf/forms/{id}/items"),
+            ("get", "/api/crf/versions/{id}/items/search"),
             ("get", "/api/crf/items/{id}"),
-            ("get", "/api/crf/items/{item_id}/options"),
-            ("get", "/api/crf/versions/{version_id}/options/search"),
+            ("get", "/api/crf/items/{id}/options"),
+            ("get", "/api/crf/versions/{id}/options/search"),
             ("get", "/api/crf/options/{id}"),
-            ("get", "/api/crf/items/{item_id}/units"),
-            ("get", "/api/crf/versions/{version_id}/units/search"),
+            ("get", "/api/crf/items/{id}/units"),
+            ("get", "/api/crf/versions/{id}/units/search"),
             ("get", "/api/crf/units/{id}"),
-            ("get", "/api/crf/forms/{form_id}/domain-annotations"),
-            (
-                "get",
-                "/api/crf/versions/{version_id}/domain-annotations/search",
-            ),
+            ("get", "/api/crf/forms/{id}/domain-annotations"),
+            ("get", "/api/crf/versions/{id}/domain-annotations/search"),
             ("get", "/api/crf/domain-annotations/{id}"),
-            ("get", "/api/crf/forms/{form_id}/annotations"),
-            ("get", "/api/crf/items/{item_id}/annotations"),
-            ("get", "/api/crf/options/{option_id}/annotations"),
-            ("get", "/api/crf/units/{unit_id}/annotations"),
-            ("get", "/api/crf/versions/{version_id}/annotations/search"),
+            ("get", "/api/crf/forms/{id}/annotations"),
+            ("get", "/api/crf/items/{id}/annotations"),
+            ("get", "/api/crf/options/{id}/annotations"),
+            ("get", "/api/crf/units/{id}/annotations"),
+            ("get", "/api/crf/versions/{id}/annotations/search"),
             ("get", "/api/crf/annotations/{id}"),
             ("get", "/api/crf/reference-forms"),
         ];
@@ -1104,21 +1107,21 @@ mod tests {
             ("post", "/api/crf/projects/{project_code}/versions"),
             ("patch", "/api/crf/versions/{id}"),
             ("delete", "/api/crf/versions/{id}"),
-            ("post", "/api/crf/versions/{version_id}/forms"),
-            ("post", "/api/crf/versions/{version_id}/forms/bulk"),
+            ("post", "/api/crf/versions/{id}/forms"),
+            ("post", "/api/crf/versions/{id}/forms/bulk"),
             ("patch", "/api/crf/forms/{id}"),
             ("delete", "/api/crf/forms/{id}"),
             ("post", "/api/crf/forms/{id}/reference"),
-            ("post", "/api/crf/forms/{form_id}/items"),
+            ("post", "/api/crf/forms/{id}/items"),
             ("patch", "/api/crf/items/{id}"),
             ("delete", "/api/crf/items/{id}"),
-            ("post", "/api/crf/items/{item_id}/options"),
+            ("post", "/api/crf/items/{id}/options"),
             ("patch", "/api/crf/options/{id}"),
             ("delete", "/api/crf/options/{id}"),
-            ("post", "/api/crf/items/{item_id}/units"),
+            ("post", "/api/crf/items/{id}/units"),
             ("patch", "/api/crf/units/{id}"),
             ("delete", "/api/crf/units/{id}"),
-            ("post", "/api/crf/forms/{form_id}/domain-annotations"),
+            ("post", "/api/crf/forms/{id}/domain-annotations"),
             ("patch", "/api/crf/domain-annotations/{id}"),
             ("delete", "/api/crf/domain-annotations/{id}"),
             ("post", "/api/crf/annotations"),
@@ -1148,6 +1151,20 @@ mod tests {
             );
         }
         assert!(doc["paths"]["/api/log-ingest/submit"].is_object());
+
+        // `POST /api/crf/forms/{id}/approval` is the one CRF write
+        // that is deliberately gate-free — the open-issues gate lives
+        // in the Tauri command, so the handler advertises no 403.
+        let approval_op = &doc["paths"]["/api/crf/forms/{id}/approval"]["post"];
+        assert!(
+            approval_op.is_object(),
+            "missing post /api/crf/forms/{{id}}/approval in openapi"
+        );
+        assert_eq!(
+            approval_op["security"][0]["BearerAuth"],
+            serde_json::json!([]),
+            "post /api/crf/forms/{{id}}/approval must require BearerAuth",
+        );
     }
 
     // ---- /api/user integration --------------------------------------
@@ -1344,12 +1361,14 @@ mod tests {
         assert_eq!(value["code"], "token_verification_failed");
     }
 
-    /// POST shares the same bearer-auth gate as PATCH. Without a
-    /// token the router must reject the request with 401 — the
-    /// admin/root gate lives in the handler, but the AuthClaims
-    /// extractor fires first.
+    /// POST is *not* behind the bearer gate that PATCH sits behind.
+    /// The registration route is unauthenticated so the desktop's
+    /// self-service registration page can call it before the user
+    /// holds a token; the usecase forces the new user to
+    /// `Role::General` and `active = false`, so a registration alone
+    /// never yields a session.
     #[tokio::test]
-    async fn user_credential_create_route_without_authorization_returns_401() {
+    async fn user_credential_create_route_without_authorization_is_accepted() {
         let app = router(test_state());
         let response = app
             .oneshot(
@@ -1358,13 +1377,19 @@ mod tests {
                     .uri("/api/auth/user-credential")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        r#"{"user_code":"u2","user_name":"Bob","domain_name":"aegis.local","hostname":"h","sid":"s","password":"p"}"#,
+                        r#"{"userCode":"u2","userName":"Bob","domainName":"aegis.local","hostname":"h","sid":"s","password":"p"}"#,
                     ))
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
+        assert_eq!(response.status(), AxStatus::CREATED);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(value["userCode"], "u2");
+        assert_eq!(value["active"], false);
     }
 
     // ---- /api/terminology integration --------------------------------
