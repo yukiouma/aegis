@@ -20,6 +20,18 @@ impl AgentNoteRepo {
 #[async_trait]
 impl crate::domain::MissionAgentNoteRepository for AgentNoteRepo {
     async fn create(&self, input: MissionAgentNoteNew) -> Result<MissionAgentNote, DomainError> {
+        // Reject blank content or invoker here so the repo reports
+        // the same validation error as the in-memory fake. The
+        // table's CHECK constraints are the safety net behind this,
+        // not the first line of defence — a constraint violation
+        // would surface as a repository error rather than a
+        // validation one.
+        if input.content.trim().is_empty() {
+            return Err(DomainError::EmptyAgentNoteContent);
+        }
+        if input.invoker.trim().is_empty() {
+            return Err(DomainError::EmptyAgentNoteInvoker);
+        }
         let row: AgentNoteRow = sqlx::QueryBuilder::new(
             "INSERT INTO mission_agent_notes (mission_id, invoker, content) VALUES (",
         )
