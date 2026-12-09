@@ -35,7 +35,7 @@ pub(crate) mod test_support {
     //! copy-pasting 100-line `#[async_trait] impl` blocks across six
     //! test modules, the common null doubles live here.
 
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
 
@@ -619,6 +619,7 @@ pub(crate) mod test_support {
     pub(crate) struct NullCrfService;
 
     #[async_trait]
+    #[async_trait]
     impl apis::crf::CrfService for NullCrfService {
         async fn create_version(
             &self,
@@ -683,6 +684,12 @@ pub(crate) mod test_support {
         async fn set_approved(
             &self,
             _req: apis::crf::SetCrfApprovedRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            unimplemented!()
+        }
+        async fn set_reference(
+            &self,
+            _req: apis::crf::SetCrfReferenceRequest,
         ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
             unimplemented!()
         }
@@ -880,6 +887,409 @@ pub(crate) mod test_support {
             _req: apis::crf::SearchAnnotationsByVersionRequest,
         ) -> Result<Vec<apis::crf::AnnotationView>, apis::crf::CrfApiError> {
             unimplemented!()
+        }
+    }
+    /// A mock auth service for handler tests.
+    ///
+    /// `verify` hands back claims carrying the configured account
+    /// role, so a test can act as a root, an admin, or a general
+    /// caller. The role comes from the field, not from the token: a
+    /// request carrying no bearer token never reaches this service —
+    /// the extractor rejects it first.
+    ///
+    /// Every other method of the port panics with `unimplemented!()`.
+    #[derive(Clone)]
+    pub(crate) struct MockAuth {
+        pub role: apis::user::Role,
+    }
+
+    impl Default for MockAuth {
+        fn default() -> Self {
+            Self {
+                role: apis::user::Role::Admin,
+            }
+        }
+    }
+
+    #[async_trait]
+    impl apis::auth::AuthService for MockAuth {
+        async fn login_with_password(
+            &self,
+            _req: apis::auth::LoginWithPasswordRequest,
+        ) -> Result<apis::auth::TokenPair, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn login_with_domain_user_info(
+            &self,
+            _req: apis::auth::LoginWithDomainUserInfoRequest,
+        ) -> Result<apis::auth::TokenPair, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn verify(
+            &self,
+            _req: apis::auth::VerifyRequest,
+        ) -> Result<apis::auth::AuthClaims, apis::auth::AuthApiError> {
+            Ok(apis::auth::AuthClaims {
+                code: "u1".into(),
+                role: self.role,
+                token_version: 0,
+            })
+        }
+        async fn refresh(
+            &self,
+            _req: apis::auth::RefreshRequest,
+        ) -> Result<apis::auth::RefreshResponse, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn find_user_credential_by_code(
+            &self,
+            _code: &str,
+        ) -> Result<apis::auth::UserCredentialView, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn create_user_credential(
+            &self,
+            _req: apis::auth::CreateUserCredentialRequest,
+        ) -> Result<apis::auth::UserCredentialView, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn update_user_credential(
+            &self,
+            _req: apis::auth::UpdateUserCredentialRequest,
+        ) -> Result<apis::auth::UserCredentialView, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn remove_user_credential(
+            &self,
+            _code: &str,
+        ) -> Result<apis::auth::RemoveUserCredentialResponse, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn logout(
+            &self,
+            _req: apis::auth::LogoutRequest,
+        ) -> Result<apis::auth::LogoutResponse, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+        async fn register_user(
+            &self,
+            _req: apis::auth::RegisterUserRequest,
+        ) -> Result<apis::auth::RegisterUserResponse, apis::auth::AuthApiError> {
+            unimplemented!()
+        }
+    }
+
+    /// A configurable CRF service double for handler tests.
+    ///
+    /// Only the methods a test actually exercises are configurable;
+    /// every other method of the port panics with `unimplemented!()`,
+    /// so a test that reaches one by accident fails loudly instead of
+    /// quietly seeing a default.
+    ///
+    /// Configurable methods:
+    ///
+    /// - `get_form_by_id` — what the by-id read returns.
+    /// - `set_reference` — what the reference toggle returns, and
+    ///   the calls it received.
+    ///
+    /// Each configurable method has a result field and an error field:
+    /// set the error to make the call fail, set the result to make it
+    /// succeed.
+    #[derive(Clone, Default)]
+    pub(crate) struct MockCrfService {
+        pub get_form_by_id: Option<apis::crf::CrfFormView>,
+        pub get_form_by_id_err: Option<apis::crf::CrfApiError>,
+        pub set_reference: Option<apis::crf::CrfFormView>,
+        pub set_reference_err: Option<apis::crf::CrfApiError>,
+        /// The reference-toggle calls the service received, in
+        /// order. A test asserting "the service is never reached"
+        /// reads this.
+        pub set_reference_calls: Arc<Mutex<Vec<apis::crf::SetCrfReferenceRequest>>>,
+    }
+
+    #[async_trait]
+    impl apis::crf::CrfService for MockCrfService {
+        async fn create_version(
+            &self,
+            _req: apis::crf::CreateCrfVersionRequest,
+        ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_version is not configurable")
+        }
+        async fn get_version_by_id(
+            &self,
+            _req: apis::crf::GetCrfVersionByIdRequest,
+        ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_version_by_id is not configurable")
+        }
+        async fn list_versions_by_project(
+            &self,
+            _req: apis::crf::ListCrfVersionsByProjectRequest,
+        ) -> Result<Vec<apis::crf::CrfVersionView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_versions_by_project is not configurable")
+        }
+        async fn update_version(
+            &self,
+            _req: apis::crf::UpdateCrfVersionRequest,
+        ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_version is not configurable")
+        }
+        async fn delete_version(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_version is not configurable")
+        }
+        async fn create_form(
+            &self,
+            _req: apis::crf::CreateCrfFormRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_form is not configurable")
+        }
+        async fn get_form_by_id(
+            &self,
+            _req: apis::crf::GetCrfFormByIdRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            if let Some(err) = self.get_form_by_id_err.clone() {
+                return Err(err);
+            }
+            Ok(self
+                .get_form_by_id
+                .clone()
+                .expect("get_form_by_id result configured"))
+        }
+        async fn get_form_detail(
+            &self,
+            _req: apis::crf::GetCrfFormDetailRequest,
+        ) -> Result<apis::crf::CrfFormDetailView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_form_detail is not configurable")
+        }
+        async fn list_forms_by_version(
+            &self,
+            _req: apis::crf::ListCrfFormsByVersionRequest,
+        ) -> Result<Vec<apis::crf::CrfFormView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_forms_by_version is not configurable")
+        }
+        async fn update_form(
+            &self,
+            _req: apis::crf::UpdateCrfFormRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_form is not configurable")
+        }
+        async fn delete_form(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_form is not configurable")
+        }
+        async fn set_approved(
+            &self,
+            _req: apis::crf::SetCrfApprovedRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: set_approved is not configurable")
+        }
+        async fn set_reference(
+            &self,
+            req: apis::crf::SetCrfReferenceRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            self.set_reference_calls.lock().unwrap().push(req);
+            if let Some(err) = self.set_reference_err.clone() {
+                return Err(err);
+            }
+            Ok(self
+                .set_reference
+                .clone()
+                .expect("set_reference result configured"))
+        }
+        async fn bulk_create_form(
+            &self,
+            _req: apis::crf::BulkCreateCrfFormRequest,
+        ) -> Result<apis::crf::BulkCreateCrfFormResult, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: bulk_create_form is not configurable")
+        }
+        async fn create_item(
+            &self,
+            _req: apis::crf::CreateCrfItemRequest,
+        ) -> Result<apis::crf::CrfItemView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_item is not configurable")
+        }
+        async fn get_item_by_id(
+            &self,
+            _req: apis::crf::GetCrfItemByIdRequest,
+        ) -> Result<apis::crf::CrfItemView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_item_by_id is not configurable")
+        }
+        async fn list_items_by_form(
+            &self,
+            _req: apis::crf::ListCrfItemsByFormRequest,
+        ) -> Result<Vec<apis::crf::CrfItemView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_items_by_form is not configurable")
+        }
+        async fn update_item(
+            &self,
+            _req: apis::crf::UpdateCrfItemRequest,
+        ) -> Result<apis::crf::CrfItemView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_item is not configurable")
+        }
+        async fn delete_item(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_item is not configurable")
+        }
+        async fn create_option(
+            &self,
+            _req: apis::crf::CreateCrfOptionRequest,
+        ) -> Result<apis::crf::CrfOptionView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_option is not configurable")
+        }
+        async fn get_option_by_id(
+            &self,
+            _req: apis::crf::GetCrfOptionByIdRequest,
+        ) -> Result<apis::crf::CrfOptionView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_option_by_id is not configurable")
+        }
+        async fn list_options_by_item(
+            &self,
+            _req: apis::crf::ListCrfOptionsByItemRequest,
+        ) -> Result<Vec<apis::crf::CrfOptionView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_options_by_item is not configurable")
+        }
+        async fn update_option(
+            &self,
+            _req: apis::crf::UpdateCrfOptionRequest,
+        ) -> Result<apis::crf::CrfOptionView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_option is not configurable")
+        }
+        async fn delete_option(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_option is not configurable")
+        }
+        async fn create_unit(
+            &self,
+            _req: apis::crf::CreateCrfUnitRequest,
+        ) -> Result<apis::crf::CrfUnitView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_unit is not configurable")
+        }
+        async fn get_unit_by_id(
+            &self,
+            _req: apis::crf::GetCrfUnitByIdRequest,
+        ) -> Result<apis::crf::CrfUnitView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_unit_by_id is not configurable")
+        }
+        async fn list_units_by_item(
+            &self,
+            _req: apis::crf::ListCrfUnitsByItemRequest,
+        ) -> Result<Vec<apis::crf::CrfUnitView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_units_by_item is not configurable")
+        }
+        async fn update_unit(
+            &self,
+            _req: apis::crf::UpdateCrfUnitRequest,
+        ) -> Result<apis::crf::CrfUnitView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_unit is not configurable")
+        }
+        async fn delete_unit(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_unit is not configurable")
+        }
+        async fn create_domain_annotation(
+            &self,
+            _req: apis::crf::CreateDomainAnnotationRequest,
+        ) -> Result<apis::crf::DomainAnnotationView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_domain_annotation is not configurable")
+        }
+        async fn get_domain_annotation_by_id(
+            &self,
+            _req: apis::crf::GetDomainAnnotationByIdRequest,
+        ) -> Result<apis::crf::DomainAnnotationView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_domain_annotation_by_id is not configurable")
+        }
+        async fn list_domain_annotations_by_form(
+            &self,
+            _req: apis::crf::ListDomainAnnotationsByFormRequest,
+        ) -> Result<Vec<apis::crf::DomainAnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_domain_annotations_by_form is not configurable")
+        }
+        async fn update_domain_annotation(
+            &self,
+            _req: apis::crf::UpdateDomainAnnotationRequest,
+        ) -> Result<apis::crf::DomainAnnotationView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_domain_annotation is not configurable")
+        }
+        async fn delete_domain_annotation(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_domain_annotation is not configurable")
+        }
+        async fn create_annotation(
+            &self,
+            _req: apis::crf::CreateAnnotationRequest,
+        ) -> Result<apis::crf::AnnotationView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: create_annotation is not configurable")
+        }
+        async fn get_annotation_by_id(
+            &self,
+            _req: apis::crf::GetAnnotationByIdRequest,
+        ) -> Result<apis::crf::AnnotationView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: get_annotation_by_id is not configurable")
+        }
+        async fn list_annotations_by_form(
+            &self,
+            _req: apis::crf::ListAnnotationsByFormRequest,
+        ) -> Result<Vec<apis::crf::AnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_annotations_by_form is not configurable")
+        }
+        async fn list_annotations_by_item(
+            &self,
+            _req: apis::crf::ListAnnotationsByItemRequest,
+        ) -> Result<Vec<apis::crf::AnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_annotations_by_item is not configurable")
+        }
+        async fn list_annotations_by_option(
+            &self,
+            _req: apis::crf::ListAnnotationsByOptionRequest,
+        ) -> Result<Vec<apis::crf::AnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_annotations_by_option is not configurable")
+        }
+        async fn list_annotations_by_unit(
+            &self,
+            _req: apis::crf::ListAnnotationsByUnitRequest,
+        ) -> Result<Vec<apis::crf::AnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: list_annotations_by_unit is not configurable")
+        }
+        async fn update_annotation(
+            &self,
+            _req: apis::crf::UpdateAnnotationRequest,
+        ) -> Result<apis::crf::AnnotationView, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: update_annotation is not configurable")
+        }
+        async fn delete_annotation(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: delete_annotation is not configurable")
+        }
+        async fn search_forms_by_version(
+            &self,
+            _req: apis::crf::SearchCrfFormsByVersionRequest,
+        ) -> Result<Vec<apis::crf::CrfFormView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: search_forms_by_version is not configurable")
+        }
+        async fn search_items_by_version(
+            &self,
+            _req: apis::crf::SearchCrfItemsByVersionRequest,
+        ) -> Result<Vec<apis::crf::CrfItemView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: search_items_by_version is not configurable")
+        }
+        async fn search_options_by_version(
+            &self,
+            _req: apis::crf::SearchCrfOptionsByVersionRequest,
+        ) -> Result<Vec<apis::crf::CrfOptionView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: search_options_by_version is not configurable")
+        }
+        async fn search_units_by_version(
+            &self,
+            _req: apis::crf::SearchCrfUnitsByVersionRequest,
+        ) -> Result<Vec<apis::crf::CrfUnitView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: search_units_by_version is not configurable")
+        }
+        async fn search_domain_annotations_by_version(
+            &self,
+            _req: apis::crf::SearchDomainAnnotationsByVersionRequest,
+        ) -> Result<Vec<apis::crf::DomainAnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!(
+                "MockCrfService: search_domain_annotations_by_version is not configurable"
+            )
+        }
+        async fn search_annotations_by_version(
+            &self,
+            _req: apis::crf::SearchAnnotationsByVersionRequest,
+        ) -> Result<Vec<apis::crf::AnnotationView>, apis::crf::CrfApiError> {
+            unimplemented!("MockCrfService: search_annotations_by_version is not configurable")
         }
     }
 

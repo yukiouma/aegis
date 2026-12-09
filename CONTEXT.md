@@ -126,8 +126,15 @@ _Defined in_: `lib/crates/crf/src/domain/crf_version.rs`
 
 **CRF form**:
 One page of a **CRF version** — the unit a form is designed and approved
-in. A form carries its own approval state.
+in. A form carries its own approval state and its own reference state.
 _Avoid_: Form, Page, Case report form
+_Defined in_: `lib/crates/crf/src/domain/crf_form.rs`
+
+**Reference form**:
+A **CRF form** kept as reference material: it is offered to the user or the
+AI mapping CRF contents onto **project SDTM variables**. A form is a reference
+form once its reference state is set.
+_Avoid_: Reference CRF, Template form, Reference
 _Defined in_: `lib/crates/crf/src/domain/crf_form.rs`
 
 **CRF item**:

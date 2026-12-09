@@ -20,8 +20,8 @@ pub use commands::{
     CreateCrfOption, CreateCrfUnit, CreateCrfVersion, CreateDomainAnnotation,
     SearchAnnotationsByVersion, SearchCrfFormsByVersion, SearchCrfItemsByVersion,
     SearchCrfOptionsByVersion, SearchCrfUnitsByVersion, SearchDomainAnnotationsByVersion,
-    SetCrfApproved, UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UpdateCrfOption, UpdateCrfUnit,
-    UpdateCrfVersion, UpdateDomainAnnotation,
+    SetCrfApproved, SetCrfReference, UpdateAnnotation, UpdateCrfForm, UpdateCrfItem,
+    UpdateCrfOption, UpdateCrfUnit, UpdateCrfVersion, UpdateDomainAnnotation,
 };
 pub use crf_usecase::{CrfUsecase, CrfUsecaseConfig};
 pub use error::UsecaseError;

@@ -336,17 +336,11 @@ mod tests {
     use tower::ServiceExt;
 
     use crate::state::test_support::{
-        NullCrfService, NullDomainModelService, NullMissionService, NullSdtmProjectService,
-        NullTerminologyService,
+        MockAuth, NullCrfService, NullDomainModelService, NullMissionService,
+        NullSdtmProjectService, NullTerminologyService,
     };
 
-    use apis::auth::{
-        AuthApiError, AuthClaims as ApisAuthClaims, AuthService, CreateUserCredentialRequest,
-        LoginWithDomainUserInfoRequest, LoginWithPasswordRequest, LogoutRequest, LogoutResponse,
-        RefreshRequest, RefreshResponse, RegisterUserRequest, RegisterUserResponse,
-        RemoveUserCredentialResponse, TokenPair, UpdateUserCredentialRequest, UserCredentialView,
-        VerifyRequest,
-    };
+    use apis::auth::{AuthClaims as ApisAuthClaims, AuthService};
 
     /// Build an `AuthClaims` (the wrapper extractor in
     /// `crate::transport::http::auth::middleware`) with a
@@ -526,78 +520,6 @@ mod tests {
                 .update_project_branch
                 .clone()
                 .expect("update_project_branch result configured"))
-        }
-    }
-
-    #[derive(Clone)]
-    pub struct MockAuth {
-        pub role: apis::user::Role,
-    }
-
-    impl Default for MockAuth {
-        fn default() -> Self {
-            Self {
-                role: apis::user::Role::Admin,
-            }
-        }
-    }
-
-    #[async_trait]
-    impl AuthService for MockAuth {
-        async fn login_with_password(
-            &self,
-            _req: LoginWithPasswordRequest,
-        ) -> Result<TokenPair, AuthApiError> {
-            unimplemented!()
-        }
-        async fn login_with_domain_user_info(
-            &self,
-            _req: LoginWithDomainUserInfoRequest,
-        ) -> Result<TokenPair, AuthApiError> {
-            unimplemented!()
-        }
-        async fn verify(&self, _req: VerifyRequest) -> Result<ApisAuthClaims, AuthApiError> {
-            Ok(ApisAuthClaims {
-                code: "u1".into(),
-                role: self.role,
-                token_version: 0,
-            })
-        }
-        async fn refresh(&self, _req: RefreshRequest) -> Result<RefreshResponse, AuthApiError> {
-            unimplemented!()
-        }
-        async fn find_user_credential_by_code(
-            &self,
-            _code: &str,
-        ) -> Result<UserCredentialView, AuthApiError> {
-            unimplemented!()
-        }
-        async fn create_user_credential(
-            &self,
-            _req: CreateUserCredentialRequest,
-        ) -> Result<UserCredentialView, AuthApiError> {
-            unimplemented!()
-        }
-        async fn update_user_credential(
-            &self,
-            _req: UpdateUserCredentialRequest,
-        ) -> Result<UserCredentialView, AuthApiError> {
-            unimplemented!()
-        }
-        async fn remove_user_credential(
-            &self,
-            _code: &str,
-        ) -> Result<RemoveUserCredentialResponse, AuthApiError> {
-            unimplemented!()
-        }
-        async fn logout(&self, _req: LogoutRequest) -> Result<LogoutResponse, AuthApiError> {
-            unimplemented!()
-        }
-        async fn register_user(
-            &self,
-            _req: RegisterUserRequest,
-        ) -> Result<RegisterUserResponse, AuthApiError> {
-            unimplemented!("not exercised by this handler")
         }
     }
 

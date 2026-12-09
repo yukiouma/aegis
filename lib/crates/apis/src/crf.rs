@@ -63,6 +63,11 @@ pub struct CrfFormView {
     pub order: i32,
     pub not_submitted: bool,
     pub approved: bool,
+    /// Whether the form is reference material — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM. Readable by every caller; written only through
+    /// [`CrfService::set_reference`].
+    pub reference: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -240,6 +245,16 @@ pub struct UpdateCrfFormRequest {
 pub struct SetCrfApprovedRequest {
     pub id: i64,
     pub approved: bool,
+}
+
+/// Input DTO for [`CrfService::set_reference`]. The gate (root or
+/// admin only) is enforced by the HTTP handler, not by this port —
+/// `set_reference` is a thin server-side toggle on the
+/// `reference` flag.
+#[derive(Debug, Clone)]
+pub struct SetCrfReferenceRequest {
+    pub id: i64,
+    pub reference: bool,
 }
 
 /// Input DTO for [`CrfService::create_item`].
@@ -610,6 +625,14 @@ pub trait CrfService: Send + Sync {
     /// "approve with open issues" call should never reach the
     /// server.
     async fn set_approved(&self, req: SetCrfApprovedRequest) -> Result<CrfFormView, CrfApiError>;
+
+    /// Toggle the `reference` flag on the form identified by
+    /// `req.id` — the material offered to the user or the AI
+    /// mapping CRF contents onto SDTM. The gate (root or admin
+    /// only) is enforced by the HTTP handler, not by this port.
+    /// Returns `CrfApiError::CrfFormNotFound(req.id)` if the form
+    /// does not exist.
+    async fn set_reference(&self, req: SetCrfReferenceRequest) -> Result<CrfFormView, CrfApiError>;
 
     /// Atomically create a form, every item, and each item's
     /// options + units. All-or-nothing: any error rolls back the

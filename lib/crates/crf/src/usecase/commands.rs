@@ -50,6 +50,16 @@ pub struct SetCrfApproved {
     pub approved: bool,
 }
 
+/// Toggle the `reference` flag on a CRF form — the material
+/// offered to the user or the AI mapping CRF contents onto SDTM.
+///
+/// The gate (root or admin only) is enforced by the HTTP handler,
+/// not here: the usecase composes no other services.
+pub struct SetCrfReference {
+    pub id: i64,
+    pub reference: bool,
+}
+
 // ---- CrfItem ----
 
 pub struct CreateCrfItem {

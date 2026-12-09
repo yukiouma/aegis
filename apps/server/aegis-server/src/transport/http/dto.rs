@@ -1965,6 +1965,10 @@ pub struct CrfFormViewResponse {
     pub order: i32,
     pub not_submitted: bool,
     pub approved: bool,
+    /// Whether the form is reference material — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM.
+    pub reference: bool,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
@@ -1979,6 +1983,7 @@ impl From<apis::crf::CrfFormView> for CrfFormViewResponse {
             order: v.order,
             not_submitted: v.not_submitted,
             approved: v.approved,
+            reference: v.reference,
             created_at: v.created_at,
             updated_at: v.updated_at,
         }
@@ -2327,6 +2332,13 @@ pub struct UpdateCrfFormRequest {
 #[serde(rename_all = "camelCase")]
 pub struct SetCrfApprovedRequest {
     pub approved: bool,
+}
+
+/// Body for `POST /api/crf/forms/{id}/reference`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCrfReferenceRequest {
+    pub reference: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

@@ -711,3 +711,58 @@ async fn set_approved_toggles_flag_and_404s_on_unknown_id() {
         Err(DomainError::CrfFormNotFound(99_999_999))
     ));
 }
+
+#[tokio::test]
+#[ignore]
+async fn set_reference_toggles_flag_and_404s_on_unknown_id() {
+    let pool = connect().await;
+    let versions = CrfVersionRepoPg::new(pool.clone());
+    let forms = CrfFormRepoPg::new(pool);
+
+    let suffix = unique_suffix();
+    let v = versions
+        .create(CrfVersionNew {
+            project_code: format!("P_{suffix}"),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let f = forms
+        .create(CrfFormNew {
+            version_id: v.id,
+            code: format!("F_{suffix}"),
+            name: "Form 1".into(),
+            order: 0,
+            not_submitted: false,
+            approved: false,
+        })
+        .await
+        .unwrap();
+    assert!(
+        !f.reference,
+        "newly-created forms default to reference = false"
+    );
+
+    // Toggle on.
+    let marked = forms.set_reference(f.id, true).await.unwrap();
+    assert!(marked.reference, "set_reference(true) flips the flag");
+    assert_eq!(marked.id, f.id);
+
+    // Re-fetch — the change is persisted.
+    let fetched = forms.find_by_id(f.id).await.unwrap();
+    assert!(
+        fetched.reference,
+        "re-fetched form reflects reference = true"
+    );
+
+    // Toggle off.
+    let unmarked = forms.set_reference(f.id, false).await.unwrap();
+    assert!(!unmarked.reference, "set_reference(false) flips it back");
+
+    // Missing id surfaces as CrfFormNotFound.
+    let missing = forms.set_reference(99_999_999, true).await;
+    assert!(matches!(
+        missing,
+        Err(DomainError::CrfFormNotFound(99_999_999))
+    ));
+}

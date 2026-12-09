@@ -15,6 +15,12 @@ pub struct CrfForm {
     pub order: i32,
     pub not_submitted: bool,
     pub approved: bool,
+    /// Whether this form is reference material — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM. A form is marked through [`CrfFormRepository::
+    /// set_reference`] and nowhere else; a newly-created form is
+    /// never reference material.
+    pub reference: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -29,6 +35,7 @@ impl std::fmt::Debug for CrfForm {
             .field("order", &self.order)
             .field("not_submitted", &self.not_submitted)
             .field("approved", &self.approved)
+            .field("reference", &self.reference)
             .field("created_at", &self.created_at)
             .field("updated_at", &self.updated_at)
             .finish()
@@ -38,6 +45,10 @@ impl std::fmt::Debug for CrfForm {
 impl CrfForm {
     /// Validating constructor used by the domain layer.
     /// Rejects empty / whitespace `code` and `name`.
+    ///
+    /// A new form is never reference material: the flag is set
+    /// only through [`CrfFormRepository::set_reference`], so the
+    /// constructor does not take it.
     pub fn new(
         version_id: i64,
         code: String,
@@ -60,6 +71,7 @@ impl CrfForm {
             order,
             not_submitted,
             approved,
+            reference: false,
             created_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
             updated_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
         })
@@ -76,6 +88,7 @@ impl CrfForm {
         order: i32,
         not_submitted: bool,
         approved: bool,
+        reference: bool,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Self {
@@ -87,6 +100,7 @@ impl CrfForm {
             order,
             not_submitted,
             approved,
+            reference,
             created_at,
             updated_at,
         }
@@ -107,7 +121,9 @@ pub struct CrfFormNew {
 /// Input DTO for `CrfFormRepository::update`. Every field
 /// except `id` is optional. The `approved` flag is intentionally
 /// not exposed here — toggling approval has its own port method
-/// (`set_approved`) and its own dedicated endpoint.
+/// (`set_approved`) and its own dedicated endpoint. The
+/// `reference` flag is likewise not exposed: it has
+/// `set_reference` and its own dedicated endpoint.
 #[derive(Debug, Clone, Default)]
 pub struct CrfFormUpdate {
     pub id: i64,
@@ -133,4 +149,7 @@ pub trait CrfFormRepository: Send + Sync {
     /// Toggle the `approved` flag on a form. Returns
     /// `DomainError::CrfFormNotFound(id)` if the row is missing.
     async fn set_approved(&self, id: i64, approved: bool) -> Result<CrfForm, DomainError>;
+    /// Toggle the `reference` flag on a form. Returns
+    /// `DomainError::CrfFormNotFound(id)` if the row is missing.
+    async fn set_reference(&self, id: i64, reference: bool) -> Result<CrfForm, DomainError>;
 }
