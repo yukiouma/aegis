@@ -619,7 +619,6 @@ pub(crate) mod test_support {
     pub(crate) struct NullCrfService;
 
     #[async_trait]
-    #[async_trait]
     impl apis::crf::CrfService for NullCrfService {
         async fn create_version(
             &self,

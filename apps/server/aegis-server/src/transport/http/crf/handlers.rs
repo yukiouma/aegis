@@ -1757,6 +1757,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["id"], 7);
+        assert_eq!(json["reference"], true);
     }
 
     #[tokio::test]
@@ -1782,6 +1788,7 @@ mod tests {
             .unwrap();
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["code"], "forbidden");
+        assert_eq!(json["message"], "admin or root role required");
         // The guard refused before the port was consulted.
         let calls = recorder.set_reference_calls.lock().unwrap().len();
         assert_eq!(calls, 0, "the CRF service must not be reached");
