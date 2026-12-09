@@ -323,6 +323,55 @@ async fn issue_update_description_persists() {
 
 #[tokio::test]
 #[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn issue_create_rejects_a_blank_description_or_issuer() {
+    use mission::domain::MissionIssueNew;
+
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let issues = IssueRepo::new(pool);
+        let mission = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: unique_code("issue-create"),
+                assignees: vec![],
+            })
+            .await
+            .expect("create mission");
+
+        let err = issues
+            .create(MissionIssueNew {
+                mission_id: mission.id,
+                target_item: None,
+                issuer: "u1".into(),
+                description: "   ".into(),
+            })
+            .await
+            .expect_err("blank description rejected");
+        assert!(
+            matches!(err, DomainError::EmptyIssueDescription),
+            "expected EmptyIssueDescription, got {err:?}"
+        );
+
+        let err = issues
+            .create(MissionIssueNew {
+                mission_id: mission.id,
+                target_item: None,
+                issuer: "  ".into(),
+                description: "v1".into(),
+            })
+            .await
+            .expect_err("blank issuer rejected");
+        assert!(
+            matches!(err, DomainError::EmptyIssueIssuer),
+            "expected EmptyIssueIssuer, got {err:?}"
+        );
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
 async fn issue_append_comment_round_trips_jsonb() {
     use chrono::Utc;
     use mission::domain::{IssueComment, MissionIssueNew};
@@ -474,6 +523,51 @@ async fn agent_note_create_find_list_update_delete_round_trip() {
         assert!(
             matches!(after, DomainError::AgentNoteNotFound),
             "expected AgentNoteNotFound, got {after:?}"
+        );
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL"]
+async fn agent_note_create_rejects_blank_content_or_invoker() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let notes = AgentNoteRepo::new(pool);
+        let mission = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Tfl,
+                mission_code: unique_code("note-create"),
+                assignees: vec![],
+            })
+            .await
+            .expect("create mission");
+
+        let err = notes
+            .create(MissionAgentNoteNew {
+                mission_id: mission.id,
+                invoker: "u1".into(),
+                content: "  ".into(),
+            })
+            .await
+            .expect_err("blank content rejected");
+        assert!(
+            matches!(err, DomainError::EmptyAgentNoteContent),
+            "expected EmptyAgentNoteContent, got {err:?}"
+        );
+
+        let err = notes
+            .create(MissionAgentNoteNew {
+                mission_id: mission.id,
+                invoker: " ".into(),
+                content: "A note.".into(),
+            })
+            .await
+            .expect_err("blank invoker rejected");
+        assert!(
+            matches!(err, DomainError::EmptyAgentNoteInvoker),
+            "expected EmptyAgentNoteInvoker, got {err:?}"
         );
     })
     .await

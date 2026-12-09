@@ -21,6 +21,18 @@ impl IssueRepo {
 #[async_trait]
 impl crate::domain::MissionIssueRepository for IssueRepo {
     async fn create(&self, input: MissionIssueNew) -> Result<MissionIssue, DomainError> {
+        // Reject a blank description or issuer here so the repo
+        // reports the same validation error as the in-memory fake.
+        // The table's CHECK constraints are the safety net behind
+        // this, not the first line of defence — a constraint
+        // violation would surface as a repository error rather than
+        // a validation one.
+        if input.description.trim().is_empty() {
+            return Err(DomainError::EmptyIssueDescription);
+        }
+        if input.issuer.trim().is_empty() {
+            return Err(DomainError::EmptyIssueIssuer);
+        }
         let row: IssueRow = sqlx::QueryBuilder::new(
             "INSERT INTO mission_issues \
              (mission_id, target_item, issuer, description, state, comments) \
@@ -126,6 +138,15 @@ impl crate::domain::MissionIssueRepository for IssueRepo {
         id: i64,
         description: String,
     ) -> Result<MissionIssue, DomainError> {
+        // Reject a blank description here so the repo reports the
+        // same validation error as the in-memory fake. The table's
+        // CHECK constraint is the safety net behind this, not the
+        // first line of defence — a constraint violation would
+        // surface as a repository error rather than a validation
+        // one.
+        if description.trim().is_empty() {
+            return Err(DomainError::EmptyIssueDescription);
+        }
         let row: IssueRow = sqlx::QueryBuilder::new("UPDATE mission_issues SET description = ")
             .push_bind(&description)
             .push(", updated_at = NOW() WHERE id = ")
