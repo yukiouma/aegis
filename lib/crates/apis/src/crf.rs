@@ -634,6 +634,13 @@ pub trait CrfService: Send + Sync {
     /// does not exist.
     async fn set_reference(&self, req: SetCrfReferenceRequest) -> Result<CrfFormView, CrfApiError>;
 
+    /// Every form carrying the `reference` flag — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM. The list spans every project and version, ordered by
+    /// owning version, then form order, then identifier. Readable
+    /// by every authenticated caller.
+    async fn list_reference_forms(&self) -> Result<Vec<CrfFormView>, CrfApiError>;
+
     /// Atomically create a form, every item, and each item's
     /// options + units. All-or-nothing: any error rolls back the
     /// whole batch. Kind-shape rules are validated up-front so a

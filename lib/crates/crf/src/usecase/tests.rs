@@ -160,6 +160,17 @@ impl CrfFormRepository for InMemoryForms {
         f.updated_at = chrono::Utc::now();
         Ok(f.clone())
     }
+    async fn list_by_reference(&self) -> Result<Vec<CrfForm>, DomainError> {
+        let rows = self.rows.lock().unwrap();
+        let mut forms: Vec<CrfForm> = rows.values().filter(|f| f.reference).cloned().collect();
+        forms.sort_by(|a, b| {
+            a.version_id
+                .cmp(&b.version_id)
+                .then(a.order.cmp(&b.order))
+                .then(a.id.cmp(&b.id))
+        });
+        Ok(forms)
+    }
     async fn find_by_id(&self, id: i64) -> Result<CrfForm, DomainError> {
         self.rows
             .lock()
@@ -920,6 +931,59 @@ async fn make_form(uc: &TestUsecase) -> i64 {
         .await
         .unwrap();
     f.id
+}
+
+#[tokio::test]
+async fn list_reference_forms_returns_only_the_marked_forms() {
+    let uc = usecase();
+    let v = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let marked = uc
+        .create_form(CreateCrfForm {
+            version_id: v.id,
+            code: "F1".into(),
+            name: "Form 1".into(),
+            order: 0,
+            not_submitted: false,
+            approved: false,
+        })
+        .await
+        .unwrap();
+    let unmarked = uc
+        .create_form(CreateCrfForm {
+            version_id: v.id,
+            code: "F2".into(),
+            name: "Form 2".into(),
+            order: 1,
+            not_submitted: false,
+            approved: false,
+        })
+        .await
+        .unwrap();
+
+    // Nothing is marked yet.
+    assert!(
+        uc.list_reference_forms().await.unwrap().is_empty(),
+        "no form is reference material until one is marked"
+    );
+
+    uc.set_reference(SetCrfReference {
+        id: marked.id,
+        reference: true,
+    })
+    .await
+    .unwrap();
+
+    let listed = uc.list_reference_forms().await.unwrap();
+    assert_eq!(listed.len(), 1, "only the marked form is listed");
+    assert_eq!(listed[0].id, marked.id);
+    assert!(listed[0].reference);
+    assert_ne!(listed[0].id, unmarked.id);
 }
 
 #[tokio::test]

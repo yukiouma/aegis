@@ -152,4 +152,9 @@ pub trait CrfFormRepository: Send + Sync {
     /// Toggle the `reference` flag on a form. Returns
     /// `DomainError::CrfFormNotFound(id)` if the row is missing.
     async fn set_reference(&self, id: i64, reference: bool) -> Result<CrfForm, DomainError>;
+    /// Every form carrying the `reference` flag, across every
+    /// project and version. Ordered by owning version, then form
+    /// order, then identifier, so the same set always comes back in
+    /// the same sequence.
+    async fn list_by_reference(&self) -> Result<Vec<CrfForm>, DomainError>;
 }

@@ -693,6 +693,11 @@ pub(crate) mod test_support {
         ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
             unimplemented!()
         }
+        async fn list_reference_forms(
+            &self,
+        ) -> Result<Vec<apis::crf::CrfFormView>, apis::crf::CrfApiError> {
+            unimplemented!()
+        }
         async fn bulk_create_form(
             &self,
             _req: apis::crf::BulkCreateCrfFormRequest,
@@ -991,6 +996,7 @@ pub(crate) mod test_support {
     /// - `get_form_by_id` — what the by-id read returns.
     /// - `set_reference` — what the reference toggle returns, and
     ///   the calls it received.
+    /// - `list_reference_forms` — what the reference list returns.
     ///
     /// Each configurable method has a result field and an error field:
     /// set the error to make the call fail, set the result to make it
@@ -1001,6 +1007,8 @@ pub(crate) mod test_support {
         pub get_form_by_id_err: Option<apis::crf::CrfApiError>,
         pub set_reference: Option<apis::crf::CrfFormView>,
         pub set_reference_err: Option<apis::crf::CrfApiError>,
+        pub list_reference_forms: Option<Vec<apis::crf::CrfFormView>>,
+        pub list_reference_forms_err: Option<apis::crf::CrfApiError>,
         /// The reference-toggle calls the service received, in
         /// order. A test asserting "the service is never reached"
         /// reads this.
@@ -1093,6 +1101,17 @@ pub(crate) mod test_support {
                 .set_reference
                 .clone()
                 .expect("set_reference result configured"))
+        }
+        async fn list_reference_forms(
+            &self,
+        ) -> Result<Vec<apis::crf::CrfFormView>, apis::crf::CrfApiError> {
+            if let Some(err) = self.list_reference_forms_err.clone() {
+                return Err(err);
+            }
+            Ok(self
+                .list_reference_forms
+                .clone()
+                .expect("list_reference_forms result configured"))
         }
         async fn bulk_create_form(
             &self,

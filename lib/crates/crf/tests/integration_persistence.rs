@@ -714,6 +714,64 @@ async fn set_approved_toggles_flag_and_404s_on_unknown_id() {
 
 #[tokio::test]
 #[ignore]
+async fn list_by_reference_returns_only_marked_forms_in_a_stable_order() {
+    let pool = connect().await;
+    let versions = CrfVersionRepoPg::new(pool.clone());
+    let forms = CrfFormRepoPg::new(pool);
+
+    let suffix = unique_suffix();
+    let v1 = versions
+        .create(CrfVersionNew {
+            project_code: format!("P_{suffix}"),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let v2 = versions
+        .create(CrfVersionNew {
+            project_code: format!("P_{suffix}"),
+            name: "v2".into(),
+        })
+        .await
+        .unwrap();
+
+    let make_form = |version_id: i64, code: &str| CrfFormNew {
+        version_id,
+        code: format!("{code}_{suffix}"),
+        name: "Form".into(),
+        order: 0,
+        not_submitted: false,
+        approved: false,
+    };
+    let f1 = forms.create(make_form(v1.id, "F1")).await.unwrap();
+    let f2 = forms.create(make_form(v1.id, "F2")).await.unwrap();
+    let f3 = forms.create(make_form(v2.id, "F3")).await.unwrap();
+
+    // Mark one form in each version; leave the third unmarked.
+    forms.set_reference(f1.id, true).await.unwrap();
+    forms.set_reference(f3.id, true).await.unwrap();
+
+    let listed = forms.list_by_reference().await.unwrap();
+    let ids: Vec<i64> = listed.iter().map(|f| f.id).collect();
+    assert_eq!(
+        ids,
+        vec![f1.id, f3.id],
+        "only the marked forms are listed, ordered by owning version"
+    );
+    assert!(
+        !ids.contains(&f2.id),
+        "an unmarked form is not reference material"
+    );
+    assert!(listed.iter().all(|f| f.reference));
+
+    // The order is stable across reads.
+    let again = forms.list_by_reference().await.unwrap();
+    let again_ids: Vec<i64> = again.iter().map(|f| f.id).collect();
+    assert_eq!(ids, again_ids, "the list order is stable");
+}
+
+#[tokio::test]
+#[ignore]
 async fn set_reference_toggles_flag_and_404s_on_unknown_id() {
     let pool = connect().await;
     let versions = CrfVersionRepoPg::new(pool.clone());

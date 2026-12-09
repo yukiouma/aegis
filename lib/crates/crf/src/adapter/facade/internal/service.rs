@@ -307,6 +307,14 @@ where
             .map_err(map_error)
     }
 
+    async fn list_reference_forms(&self) -> Result<Vec<ApiCrfFormView>, CrfApiError> {
+        self.usecase
+            .list_reference_forms()
+            .await
+            .map(|views| views.into_iter().map(Into::into).collect())
+            .map_err(map_error)
+    }
+
     // ---- CrfItem ----
 
     async fn create_item(&self, req: CreateCrfItemRequest) -> Result<ApiCrfItemView, CrfApiError> {

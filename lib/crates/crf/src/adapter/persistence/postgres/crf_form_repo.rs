@@ -144,6 +144,18 @@ impl CrfFormRepository for CrfFormRepoPg {
         Ok(row.into())
     }
 
+    async fn list_by_reference(&self) -> Result<Vec<CrfForm>, DomainError> {
+        let rows: Vec<CrfFormRow> = sqlx::query_as::<_, CrfFormRow>(
+            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at
+             FROM crf_forms WHERE reference = TRUE
+             ORDER BY version_id ASC, \"order\" ASC, id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_db_err)?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
     async fn delete(&self, id: i64) -> Result<(), DomainError> {
         let res = sqlx::query("DELETE FROM crf_forms WHERE id = $1")
             .bind(id)

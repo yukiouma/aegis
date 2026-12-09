@@ -549,6 +549,32 @@ pub async fn set_reference(
     Ok(Json(view.into()))
 }
 
+/// `GET /api/crf/reference-forms` — every CRF form carrying the
+/// `reference` flag: the material offered to the user or the AI
+/// mapping CRF contents onto SDTM.
+///
+/// The list spans every project and version, ordered by owning
+/// version, then form order, then identifier. Every authenticated
+/// caller may read it — the flag is readable by everyone.
+#[utoipa::path(
+    get, path = "/reference-forms", tag = "crf",
+    operation_id = "crf_list_reference_forms",
+    responses(
+        (status = 200, description = "Reference forms list", body = dto::CrfFormListResponse),
+        (status = 401, description = "Missing / invalid token", body = crate::transport::http::error::ErrorBody),
+        (status = 500, description = "Repository failure", body = crate::transport::http::error::ErrorBody),
+    ),
+    security(("BearerAuth" = [])),
+)]
+pub async fn list_reference_forms(
+    State(state): State<AppState>,
+    _claims: AuthClaims,
+) -> Result<Json<dto::CrfFormListResponse>, ApiError> {
+    let views = state.crf.list_reference_forms().await?;
+    let forms = views.into_iter().map(Into::into).collect();
+    Ok(Json(dto::CrfFormListResponse { forms }))
+}
+
 // ---- CrfItem ----
 
 /// `POST /api/crf/forms/{id}/items` — create a CRF item under a
@@ -1788,6 +1814,69 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), AxStatus::NOT_FOUND);
+    }
+
+    // ---- the reference list -----------------------------------------
+
+    #[tokio::test]
+    async fn list_reference_forms_returns_the_marked_forms() {
+        let crf = MockCrfService {
+            list_reference_forms: Some(vec![a_reference_form(true)]),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request(
+                "GET",
+                "/api/crf/reference-forms",
+                None,
+                Some("Bearer tok"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["forms"].as_array().unwrap().len(), 1);
+        assert_eq!(json["forms"][0]["id"], 7);
+        assert_eq!(json["forms"][0]["reference"], true);
+    }
+
+    #[tokio::test]
+    async fn list_reference_forms_is_open_to_a_general_caller() {
+        // The flag is readable by everyone — the mapper is a general
+        // user doing SDTM work.
+        let crf = MockCrfService {
+            list_reference_forms: Some(vec![]),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::General,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(request(
+                "GET",
+                "/api/crf/reference-forms",
+                None,
+                Some("Bearer tok"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+    }
+
+    #[tokio::test]
+    async fn list_reference_forms_without_a_token_returns_401() {
+        let crf = MockCrfService {
+            list_reference_forms: Some(vec![]),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request("GET", "/api/crf/reference-forms", None, None))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
     }
 
     // ---- harness -----------------------------------------------------

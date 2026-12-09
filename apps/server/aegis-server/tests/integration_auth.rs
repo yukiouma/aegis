@@ -1222,6 +1222,11 @@ impl apis::crf::CrfService for NullCrfService {
     ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
         unimplemented!()
     }
+    async fn list_reference_forms(
+        &self,
+    ) -> Result<Vec<apis::crf::CrfFormView>, apis::crf::CrfApiError> {
+        unimplemented!()
+    }
     async fn bulk_create_form(
         &self,
         _req: apis::crf::BulkCreateCrfFormRequest,

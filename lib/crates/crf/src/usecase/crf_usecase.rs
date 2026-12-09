@@ -262,6 +262,15 @@ impl<
         Ok(f.into())
     }
 
+    /// Every form carrying the `reference` flag — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM. The list spans every project and version, ordered by
+    /// owning version, then form order, then identifier.
+    pub async fn list_reference_forms(&self) -> Result<Vec<CrfFormView>, UsecaseError> {
+        let fs = self.form_repo.list_by_reference().await?;
+        Ok(fs.into_iter().map(Into::into).collect())
+    }
+
     /// Return every piece of state owned by this form (items
     /// composed with their options / units / annotations,
     /// domain annotations, and form-level annotations) in a
