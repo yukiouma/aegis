@@ -1,39 +1,76 @@
 use std::sync::Arc;
 
 use apis::mission::{
-    Actor, AssigneeData, CreateMissionRequest, ListMissionsByProjectRequest,
-    ListMissionsByUserRequest, MissionKind as ApiKind, MissionRole as ApiRole, MissionService,
+    Actor, AssigneeData, CreateAgentNoteRequest, CreateMissionRequest,
+    ListAgentNotesByMissionRequest, ListMissionsByProjectRequest, ListMissionsByUserRequest,
+    MissionKind as ApiKind, MissionRole as ApiRole, MissionService, UpdateAgentNoteRequest,
 };
 
 use crate::usecase::{
-    MissionIssueUsecase, MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig,
+    MissionAgentNoteUsecase, MissionAgentNoteUsecaseConfig, MissionIssueUsecase,
+    MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig,
 };
 
 #[path = "../../../test_support.rs"]
 mod test_support;
-use test_support::{FakeAssigneeRepo, FakeIssueRepo, FakeMissionRepo, FakeProject, FakeUser};
+use test_support::{
+    FakeAgentNoteRepo, FakeAssigneeRepo, FakeIssueRepo, FakeMissionRepo, FakeProject, FakeUser,
+};
 
 use super::service::MissionServiceImpl;
 
-fn service()
--> MissionServiceImpl<FakeMissionRepo, FakeAssigneeRepo, FakeProject, FakeUser, FakeIssueRepo> {
+fn service() -> MissionServiceImpl<
+    FakeMissionRepo,
+    FakeAssigneeRepo,
+    FakeProject,
+    FakeUser,
+    FakeIssueRepo,
+    FakeAgentNoteRepo,
+> {
+    // One shared mission repo across all three usecases, so the
+    // agent-note usecase can resolve the mission it is called
+    // against. `FakeMissionRepo` clones share their store.
+    //
+    // The mission repo and the assignee repo share one assignee
+    // store, so the assignees a mission is created with land in
+    // the store the note usecase reads via `is_assignee` — the
+    // same arrangement the live Postgres create transaction makes.
+    let assignee_store: std::sync::Arc<std::sync::Mutex<Vec<(i64, crate::domain::Assignee)>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mission_repo = FakeMissionRepo {
+        assignee_repo: Some(assignee_store.clone()),
+        ..FakeMissionRepo::default()
+    };
+    let assignee_repo = FakeAssigneeRepo {
+        assignees: assignee_store,
+        ..FakeAssigneeRepo::default()
+    };
+    let project_lookup = FakeProject {
+        leader_for: vec!["alice"],
+    };
     let usecase = MissionUsecase::new(MissionUsecaseConfig {
-        mission_repo: FakeMissionRepo::default(),
-        assignee_repo: FakeAssigneeRepo::default(),
+        mission_repo: mission_repo.clone(),
+        assignee_repo: assignee_repo.clone(),
         project_lookup: FakeProject {
             leader_for: vec!["alice"],
         },
         user_lookup: FakeUser,
     });
     let issue_usecase = MissionIssueUsecase::new(MissionIssueUsecaseConfig {
-        mission_repo: FakeMissionRepo::default(),
-        assignee_repo: FakeAssigneeRepo::default(),
+        mission_repo: mission_repo.clone(),
+        assignee_repo: assignee_repo.clone(),
         project_lookup: FakeProject {
             leader_for: vec!["alice"],
         },
         issue_repo: FakeIssueRepo::default(),
     });
-    MissionServiceImpl::from_usecase(usecase, issue_usecase)
+    let agent_note_usecase = MissionAgentNoteUsecase::new(MissionAgentNoteUsecaseConfig {
+        mission_repo,
+        assignee_repo,
+        project_lookup,
+        note_repo: FakeAgentNoteRepo::default(),
+    });
+    MissionServiceImpl::from_usecase(usecase, issue_usecase, agent_note_usecase)
 }
 
 #[tokio::test]
@@ -233,4 +270,190 @@ async fn facade_delete_cascades_assignees() {
         .await
         .unwrap();
     assert!(user_view.is_empty());
+}
+
+#[tokio::test]
+async fn facade_create_agent_note_records_the_caller_as_the_invoker() {
+    let svc = Arc::new(service());
+    let m = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                assignees: vec![AssigneeData {
+                    user_code: "u1".into(),
+                    role: ApiRole::Dev,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+
+    let note = svc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNoteRequest {
+                mission_id: m.id,
+                content: "Fixed the AE form's date picker.".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(note.invoker, "u1");
+    assert_eq!(note.content, "Fixed the AE form's date picker.");
+
+    let one = svc.get_agent_note_by_id(note.id).await.unwrap();
+    assert_eq!(one.id, note.id);
+    assert_eq!(one.content, "Fixed the AE form's date picker.");
+}
+
+#[tokio::test]
+async fn facade_list_agent_notes_omits_the_content() {
+    let svc = Arc::new(service());
+    let m = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                assignees: vec![AssigneeData {
+                    user_code: "u1".into(),
+                    role: ApiRole::Dev,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+
+    svc.create_agent_note(
+        &Actor {
+            user_code: "u1".into(),
+        },
+        CreateAgentNoteRequest {
+            mission_id: m.id,
+            content: "a long note".into(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let list = svc
+        .list_agent_notes_by_mission(ListAgentNotesByMissionRequest { mission_id: m.id })
+        .await
+        .unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].invoker, "u1");
+}
+
+#[tokio::test]
+async fn facade_create_agent_note_for_an_outsider_returns_forbidden() {
+    let svc = Arc::new(service());
+    let m = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                assignees: vec![AssigneeData {
+                    user_code: "u1".into(),
+                    role: ApiRole::Dev,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+
+    let err = svc
+        .create_agent_note(
+            &Actor {
+                user_code: "carol".into(),
+            },
+            CreateAgentNoteRequest {
+                mission_id: m.id,
+                content: "note".into(),
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        apis::mission::MissionApiError::Forbidden { .. }
+    ));
+}
+
+#[tokio::test]
+async fn facade_update_and_delete_agent_note() {
+    let svc = Arc::new(service());
+    let m = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                assignees: vec![AssigneeData {
+                    user_code: "u1".into(),
+                    role: ApiRole::Dev,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+
+    let note = svc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNoteRequest {
+                mission_id: m.id,
+                content: "wrong".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let updated = svc
+        .update_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            note.id,
+            UpdateAgentNoteRequest {
+                content: "right".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.content, "right");
+    assert_eq!(updated.invoker, "u1");
+
+    svc.delete_agent_note(
+        &Actor {
+            user_code: "u1".into(),
+        },
+        note.id,
+    )
+    .await
+    .unwrap();
+
+    let err = svc.get_agent_note_by_id(note.id).await.unwrap_err();
+    assert!(matches!(
+        err,
+        apis::mission::MissionApiError::AgentNoteNotFound
+    ));
 }
