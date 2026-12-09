@@ -11,6 +11,8 @@ mod issue_comment;
 mod issue_lookup;
 mod issue_state;
 mod mission;
+mod mission_agent_note;
+mod mission_agent_note_lookup;
 mod mission_kind;
 mod mission_lookup;
 mod mission_role;
@@ -26,6 +28,8 @@ pub use issue_comment::IssueComment;
 pub use issue_lookup::{MissionIssueNew, MissionIssueRepository};
 pub use issue_state::IssueState;
 pub use mission::Mission;
+pub use mission_agent_note::MissionAgentNote;
+pub use mission_agent_note_lookup::{MissionAgentNoteNew, MissionAgentNoteRepository};
 pub use mission_kind::MissionKind;
 pub use mission_lookup::{
     AssigneeNew, AssigneeRepository, MissionNew, MissionRepository,

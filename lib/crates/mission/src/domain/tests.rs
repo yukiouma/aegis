@@ -1,6 +1,6 @@
 use super::{
-    AssigneeNew, DomainError, IssueComment, IssueState, Mission, MissionIssue, MissionKind,
-    MissionRole, assignees_within_mission_are_unique,
+    AssigneeNew, DomainError, IssueComment, IssueState, Mission, MissionAgentNote, MissionIssue,
+    MissionKind, MissionRole, assignees_within_mission_are_unique,
 };
 
 #[test]
@@ -191,4 +191,31 @@ fn mission_issue_new_accepts_valid() {
 
 fn now() -> chrono::DateTime<chrono::Utc> {
     chrono::Utc::now()
+}
+
+#[test]
+fn agent_note_accepts_a_well_formed_note() {
+    let n = MissionAgentNote::new(
+        1,
+        7,
+        "u1".into(),
+        "Fixed the AE form's date picker.".into(),
+        now(),
+        now(),
+    )
+    .unwrap();
+    assert_eq!(n.invoker, "u1");
+    assert_eq!(n.mission_id, 7);
+}
+
+#[test]
+fn agent_note_rejects_empty_content() {
+    let err = MissionAgentNote::new(1, 7, "u1".into(), "   ".into(), now(), now()).unwrap_err();
+    assert!(matches!(err, DomainError::EmptyAgentNoteContent));
+}
+
+#[test]
+fn agent_note_rejects_empty_invoker() {
+    let err = MissionAgentNote::new(1, 7, "  ".into(), "note".into(), now(), now()).unwrap_err();
+    assert!(matches!(err, DomainError::EmptyAgentNoteInvoker));
 }

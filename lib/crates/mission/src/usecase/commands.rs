@@ -24,3 +24,12 @@ pub struct CreateIssue {
     pub target_item: Option<String>,
     pub description: String,
 }
+
+/// Input to `MissionAgentNoteUsecase::create_agent_note`. The
+/// `content` is the only mutable text field after creation; the
+/// invoker is taken from the authenticated caller, never from here.
+#[derive(Debug, Clone)]
+pub struct CreateAgentNote {
+    pub mission_id: i64,
+    pub content: String,
+}

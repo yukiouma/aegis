@@ -12,17 +12,19 @@
 //! ```text
 //! mission crate
 //! └── adapter
-//!     ├── facade                  (MissionServiceImpl<M, A, P, U, I>)
-//!     ├── persistence             (MissionRepoPg, AssigneeRepoPg, IssueRepoPg)
+//!     ├── facade                  (MissionServiceImpl<M, A, P, U, I, N>)
+//!     ├── persistence             (MissionRepoPg, AssigneeRepoPg, IssueRepoPg, AgentNoteRepoPg)
 //!     └── service                 (ProjectLookupImpl, UserLookupImpl)
 //! usecase
 //!     ├── MissionUsecase<M, A, P, U>
-//!     └── MissionIssueUsecase<M, A, P, I>
+//!     ├── MissionIssueUsecase<M, A, P, I>
+//!     └── MissionAgentNoteUsecase<M, A, P, N>
 //! domain
 //!     └── Mission, Assignee, MissionIssue, IssueComment,
+//!         MissionAgentNote,
 //!         MissionKind, MissionRole, IssueState,
 //!         MissionRepository, AssigneeRepository,
-//!         MissionIssueRepository,
+//!         MissionIssueRepository, MissionAgentNoteRepository,
 //!         ProjectLookup, UserLookup,
 //!         DomainError
 //! ```
@@ -32,15 +34,16 @@ pub mod domain;
 pub mod usecase;
 
 pub use adapter::facade::internal::service::MissionServiceImpl;
-pub use adapter::persistence::postgres::{AssigneeRepo, IssueRepo, MissionRepo};
+pub use adapter::persistence::postgres::{AgentNoteRepo, AssigneeRepo, IssueRepo, MissionRepo};
 pub use adapter::service::project::ProjectLookupImpl;
 pub use adapter::service::user::UserLookupImpl;
 pub use domain::{
-    Assignee, AssigneeRepository, DomainError, IssueComment, IssueState, Mission, MissionIssue,
-    MissionIssueNew, MissionIssueRepository, MissionKind, MissionRepository, MissionRole,
-    ProjectLookup, UserLookup,
+    Assignee, AssigneeRepository, DomainError, IssueComment, IssueState, Mission, MissionAgentNote,
+    MissionAgentNoteNew, MissionAgentNoteRepository, MissionIssue, MissionIssueNew,
+    MissionIssueRepository, MissionKind, MissionRepository, MissionRole, ProjectLookup, UserLookup,
 };
 pub use usecase::{
-    CreateIssue, IssueCommentView, IssueView, MissionIssueUsecase, MissionIssueUsecaseConfig,
-    MissionUsecase, MissionUsecaseConfig, UsecaseError,
+    AgentNoteSummaryView, AgentNoteView, CreateAgentNote, CreateIssue, IssueCommentView, IssueView,
+    MissionAgentNoteUsecase, MissionAgentNoteUsecaseConfig, MissionIssueUsecase,
+    MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig, UsecaseError,
 };

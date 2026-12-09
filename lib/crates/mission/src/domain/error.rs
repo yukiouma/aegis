@@ -55,6 +55,15 @@ pub enum DomainError {
     #[error("comment content must not be empty")]
     EmptyCommentContent,
 
+    #[error("agent note content must not be empty")]
+    EmptyAgentNoteContent,
+
+    #[error("agent note invoker must not be empty")]
+    EmptyAgentNoteInvoker,
+
+    #[error("mission agent note not found")]
+    AgentNoteNotFound,
+
     #[error("repository error: {0}")]
     Repository(String),
 }

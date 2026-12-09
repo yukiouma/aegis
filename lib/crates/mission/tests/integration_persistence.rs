@@ -10,10 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::PgPool;
 
-use mission::domain::{AssigneeNew, MissionKind, MissionNew, MissionRole};
+use mission::domain::{AssigneeNew, MissionAgentNoteNew, MissionKind, MissionNew, MissionRole};
 use mission::{
-    AssigneeRepo, AssigneeRepository, DomainError, IssueRepo, MissionIssueRepository, MissionRepo,
-    MissionRepository,
+    AgentNoteRepo, AssigneeRepo, AssigneeRepository, DomainError, IssueRepo,
+    MissionAgentNoteRepository, MissionIssueRepository, MissionRepo, MissionRepository,
 };
 
 async fn with_pool<F, Fut, T>(f: F) -> T
@@ -34,6 +34,10 @@ where
 
     // Destructive cleanup. The integration tests own the schema; if
     // you point them at production by mistake you will lose data.
+    sqlx::query("DROP TABLE IF EXISTS mission_agent_notes CASCADE")
+        .execute(&pool)
+        .await
+        .expect("drop mission_agent_notes");
     sqlx::query("DROP TABLE IF EXISTS mission_issues CASCADE")
         .execute(&pool)
         .await
@@ -414,6 +418,101 @@ async fn mission_delete_cascades_to_issues() {
         assert!(
             matches!(after, DomainError::MissionIssueNotFound),
             "expected MissionIssueNotFound, got {after:?}"
+        );
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL"]
+async fn agent_note_create_find_list_update_delete_round_trip() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let notes = AgentNoteRepo::new(pool);
+        let mission = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Tfl,
+                mission_code: unique_code("note-round-trip"),
+                assignees: vec![],
+            })
+            .await
+            .expect("create mission");
+
+        let note = notes
+            .create(MissionAgentNoteNew {
+                mission_id: mission.id,
+                invoker: "u1".into(),
+                content: "Fixed the AE form's date picker.".into(),
+            })
+            .await
+            .expect("create agent note");
+        assert_eq!(note.invoker, "u1");
+
+        let found = notes.find_by_id(note.id).await.expect("find by id");
+        assert_eq!(found.content, "Fixed the AE form's date picker.");
+
+        let listed = notes
+            .list_by_mission(mission.id)
+            .await
+            .expect("list by mission");
+        assert_eq!(listed.len(), 1);
+
+        let updated = notes
+            .update_content(note.id, "Corrected: the picker took an ISO date.".into())
+            .await
+            .expect("update content");
+        assert_eq!(updated.content, "Corrected: the picker took an ISO date.");
+        // The invoker is fixed at creation.
+        assert_eq!(updated.invoker, "u1");
+
+        notes.delete(note.id).await.expect("delete agent note");
+        let after = notes
+            .find_by_id(note.id)
+            .await
+            .expect_err("note gone after delete");
+        assert!(
+            matches!(after, DomainError::AgentNoteNotFound),
+            "expected AgentNoteNotFound, got {after:?}"
+        );
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL"]
+async fn mission_delete_cascades_to_agent_notes() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let notes = AgentNoteRepo::new(pool);
+        let mission = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Adam,
+                mission_code: unique_code("note-cascade"),
+                assignees: vec![],
+            })
+            .await
+            .expect("create mission");
+
+        let note = notes
+            .create(MissionAgentNoteNew {
+                mission_id: mission.id,
+                invoker: "u1".into(),
+                content: "note".into(),
+            })
+            .await
+            .expect("create agent note");
+
+        missions.delete(mission.id).await.expect("delete mission");
+
+        let after = notes
+            .find_by_id(note.id)
+            .await
+            .expect_err("note gone after parent delete");
+        assert!(
+            matches!(after, DomainError::AgentNoteNotFound),
+            "expected AgentNoteNotFound, got {after:?}"
         );
     })
     .await

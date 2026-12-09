@@ -2,14 +2,17 @@ use apis::mission::Actor;
 
 use crate::domain::{Assignee, AssigneeNew, DomainError, IssueState, MissionKind, MissionRole};
 use crate::usecase::{
-    CreateIssue, CreateMission, MissionIssueUsecase, MissionIssueUsecaseConfig, MissionUsecase,
+    CreateAgentNote, CreateIssue, CreateMission, MissionAgentNoteUsecase,
+    MissionAgentNoteUsecaseConfig, MissionIssueUsecase, MissionIssueUsecaseConfig, MissionUsecase,
     MissionUsecaseConfig, UsecaseError,
 };
 
 #[path = "../test_support.rs"]
 #[allow(clippy::duplicate_mod)]
 mod test_support;
-use test_support::{FakeAssigneeRepo, FakeIssueRepo, FakeMissionRepo, FakeProject, FakeUser};
+use test_support::{
+    FakeAgentNoteRepo, FakeAssigneeRepo, FakeIssueRepo, FakeMissionRepo, FakeProject, FakeUser,
+};
 
 fn usecase() -> MissionUsecase<FakeMissionRepo, FakeAssigneeRepo, FakeProject, FakeUser> {
     MissionUsecase::new(MissionUsecaseConfig {
@@ -198,6 +201,19 @@ impl Shared {
                 leader_for: vec!["alice"],
             },
             issue_repo: FakeIssueRepo::default(),
+        })
+    }
+    fn agent_note_usecase(
+        &self,
+    ) -> MissionAgentNoteUsecase<FakeMissionRepo, FakeAssigneeRepo, FakeProject, FakeAgentNoteRepo>
+    {
+        MissionAgentNoteUsecase::new(MissionAgentNoteUsecaseConfig {
+            mission_repo: self.mission_repo.clone(),
+            assignee_repo: self.assignee_repo.clone(),
+            project_lookup: FakeProject {
+                leader_for: vec!["alice"],
+            },
+            note_repo: FakeAgentNoteRepo::default(),
         })
     }
 }
@@ -563,5 +579,418 @@ async fn issue_append_comment_rejects_whitespace() {
     assert!(matches!(
         err,
         UsecaseError::Domain(DomainError::EmptyCommentContent)
+    ));
+}
+
+// ===========================================================================
+// Mission agent notes
+// ===========================================================================
+
+#[tokio::test]
+async fn agent_note_records_the_invoker_as_the_caller() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let view = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "Filled the AE form's date picker.".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(view.invoker, "u1");
+    assert_eq!(view.content, "Filled the AE form's date picker.");
+    assert_eq!(view.mission_id, mission_id);
+}
+
+#[tokio::test]
+async fn agent_note_create_is_allowed_for_a_dev_assignee() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    nuc.create_agent_note(
+        &Actor {
+            user_code: "u1".into(),
+        },
+        CreateAgentNote {
+            mission_id,
+            content: "note".into(),
+        },
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn agent_note_create_is_allowed_for_a_qc_assignee() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Qc)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    nuc.create_agent_note(
+        &Actor {
+            user_code: "u1".into(),
+        },
+        CreateAgentNote {
+            mission_id,
+            content: "note".into(),
+        },
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn agent_note_create_is_allowed_for_a_project_leader() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    nuc.create_agent_note(
+        &Actor {
+            user_code: "alice".into(),
+        },
+        CreateAgentNote {
+            mission_id,
+            content: "note".into(),
+        },
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn agent_note_create_is_refused_for_an_outsider() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let err = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "carol".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "note".into(),
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, UsecaseError::Forbidden { .. }));
+}
+
+#[tokio::test]
+async fn agent_note_create_rejects_empty_content() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let err = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "   ".into(),
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Domain(DomainError::EmptyAgentNoteContent)
+    ));
+}
+
+#[tokio::test]
+async fn agent_note_list_omits_the_content_and_read_returns_it() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let created = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "a long note".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let list = nuc.list_agent_notes_by_mission(mission_id).await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].invoker, "u1");
+    assert_eq!(list[0].id, created.id);
+
+    let one = nuc.get_agent_note_by_id(created.id).await.unwrap();
+    assert_eq!(one.content, "a long note");
+}
+
+#[tokio::test]
+async fn agent_note_read_is_open_to_any_caller() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let created = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "note".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    // "carol" is neither an assignee nor a leader, but reading is
+    // open to any authenticated user.
+    let one = nuc.get_agent_note_by_id(created.id).await.unwrap();
+    assert_eq!(one.id, created.id);
+    let list = nuc.list_agent_notes_by_mission(mission_id).await.unwrap();
+    assert_eq!(list.len(), 1);
+}
+
+#[tokio::test]
+async fn agent_note_update_changes_only_the_content() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let created = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "wrong".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let updated = nuc
+        .update_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            created.id,
+            "right".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.content, "right");
+    assert_eq!(updated.invoker, "u1");
+    assert_eq!(updated.mission_id, mission_id);
+}
+
+#[tokio::test]
+async fn agent_note_update_is_refused_for_an_outsider() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let created = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "note".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let err = nuc
+        .update_agent_note(
+            &Actor {
+                user_code: "carol".into(),
+            },
+            created.id,
+            "rewritten".into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, UsecaseError::Forbidden { .. }));
+
+    // The stored note is untouched.
+    let one = nuc.get_agent_note_by_id(created.id).await.unwrap();
+    assert_eq!(one.content, "note");
+}
+
+#[tokio::test]
+async fn agent_note_update_rejects_empty_content() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let created = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "note".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let err = nuc
+        .update_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            created.id,
+            "  ".into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Domain(DomainError::EmptyAgentNoteContent)
+    ));
+}
+
+#[tokio::test]
+async fn agent_note_delete_removes_it_and_leaves_siblings_alone() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let first = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "first".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let second = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "second".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    nuc.delete_agent_note(
+        &Actor {
+            user_code: "u1".into(),
+        },
+        first.id,
+    )
+    .await
+    .unwrap();
+
+    let list = nuc.list_agent_notes_by_mission(mission_id).await.unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, second.id);
+}
+
+#[tokio::test]
+async fn agent_note_delete_is_refused_for_an_outsider() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let created = nuc
+        .create_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            CreateAgentNote {
+                mission_id,
+                content: "note".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    let err = nuc
+        .delete_agent_note(
+            &Actor {
+                user_code: "carol".into(),
+            },
+            created.id,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, UsecaseError::Forbidden { .. }));
+
+    // The note survives the refused delete.
+    let list = nuc.list_agent_notes_by_mission(mission_id).await.unwrap();
+    assert_eq!(list.len(), 1);
+}
+
+#[tokio::test]
+async fn agent_note_update_reports_a_missing_note_as_not_found() {
+    let shared = Shared::new();
+    let mission_id = seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let err = nuc
+        .update_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            9999,
+            "note".into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Domain(DomainError::AgentNoteNotFound)
+    ));
+    let _ = mission_id;
+}
+
+#[tokio::test]
+async fn agent_note_delete_reports_a_missing_note_as_not_found() {
+    let shared = Shared::new();
+    seed_mission_with_assignees(&shared, &[("u1", MissionRole::Dev)]).await;
+    let nuc = shared.agent_note_usecase();
+
+    let err = nuc
+        .delete_agent_note(
+            &Actor {
+                user_code: "u1".into(),
+            },
+            9999,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Domain(DomainError::AgentNoteNotFound)
     ));
 }
