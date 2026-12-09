@@ -453,8 +453,8 @@ mod tests {
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["access_token"], "ACCESS");
-        assert_eq!(body["refresh_token"], "REFRESH");
+        assert_eq!(body["accessToken"], "ACCESS");
+        assert_eq!(body["refreshToken"], "REFRESH");
     }
 
     #[tokio::test]
@@ -499,7 +499,7 @@ mod tests {
                     .uri("/api/auth/login-domain")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        r#"{"code":"u1","domain_name":"D","hostname":"H","sid":"S"}"#,
+                        r#"{"code":"u1","domainName":"D","hostname":"H","sid":"S"}"#,
                     ))
                     .unwrap(),
             )
@@ -507,7 +507,7 @@ mod tests {
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["access_token"], "ACCESS");
+        assert_eq!(body["accessToken"], "ACCESS");
     }
 
     #[tokio::test]
@@ -524,7 +524,7 @@ mod tests {
                     .uri("/api/auth/login-domain")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        r#"{"code":"u1","domain_name":"D","hostname":"H","sid":"S"}"#,
+                        r#"{"code":"u1","domainName":"D","hostname":"H","sid":"S"}"#,
                     ))
                     .unwrap(),
             )
@@ -553,14 +553,14 @@ mod tests {
                     .uri("/api/auth/refresh")
                     .header("authorization", "Bearer good-access")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"r"}"#))
+                    .body(Body::from(r#"{"refreshToken":"r"}"#))
                     .unwrap(),
             )
             .await
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["access_token"], "NEW");
+        assert_eq!(body["accessToken"], "NEW");
     }
 
     #[tokio::test]
@@ -586,14 +586,14 @@ mod tests {
                     .uri("/api/auth/refresh")
                     .header("authorization", "Bearer expired-access")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"r"}"#))
+                    .body(Body::from(r#"{"refreshToken":"r"}"#))
                     .unwrap(),
             )
             .await
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["access_token"], "NEW");
+        assert_eq!(body["accessToken"], "NEW");
     }
 
     #[tokio::test]
@@ -614,14 +614,14 @@ mod tests {
                     .method("POST")
                     .uri("/api/auth/refresh")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"r"}"#))
+                    .body(Body::from(r#"{"refreshToken":"r"}"#))
                     .unwrap(),
             )
             .await
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["access_token"], "NEW");
+        assert_eq!(body["accessToken"], "NEW");
     }
 
     #[tokio::test]
@@ -642,7 +642,7 @@ mod tests {
                     .uri("/api/auth/refresh")
                     .header("authorization", "Bearer good-access")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"expired-refresh"}"#))
+                    .body(Body::from(r#"{"refreshToken":"expired-refresh"}"#))
                     .unwrap(),
             )
             .await
@@ -669,7 +669,7 @@ mod tests {
                     .uri("/api/auth/logout")
                     .header("authorization", "Bearer good-access")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"r"}"#))
+                    .body(Body::from(r#"{"refreshToken":"r"}"#))
                     .unwrap(),
             )
             .await
@@ -694,7 +694,7 @@ mod tests {
                     .uri("/api/auth/logout")
                     .header("authorization", "Bearer good-access")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"r"}"#))
+                    .body(Body::from(r#"{"refreshToken":"r"}"#))
                     .unwrap(),
             )
             .await
@@ -716,7 +716,7 @@ mod tests {
                     .method("POST")
                     .uri("/api/auth/logout")
                     .header("content-type", "application/json")
-                    .body(Body::from(r#"{"refresh_token":"r"}"#))
+                    .body(Body::from(r#"{"refreshToken":"r"}"#))
                     .unwrap(),
             )
             .await

@@ -3900,7 +3900,7 @@ mod tests {
 
     #[test]
     fn login_domain_request_roundtrip() {
-        let json = r#"{"code":"u1","domain_name":"d","hostname":"h","sid":"s"}"#;
+        let json = r#"{"code":"u1","domainName":"d","hostname":"h","sid":"s"}"#;
         let req: LoginDomainRequest = serde_json::from_str(json).unwrap();
         assert_eq!(req.code, "u1");
         assert_eq!(req.domain_name, "d");
@@ -3911,21 +3911,21 @@ mod tests {
 
     #[test]
     fn refresh_request_roundtrip() {
-        let json = r#"{"refresh_token":"r"}"#;
+        let json = r#"{"refreshToken":"r"}"#;
         let req: RefreshRequest = serde_json::from_str(json).unwrap();
         assert_eq!(req.refresh_token, "r");
     }
 
     #[test]
     fn logout_request_roundtrip() {
-        let json = r#"{"refresh_token":"r"}"#;
+        let json = r#"{"refreshToken":"r"}"#;
         let req: LogoutRequest = serde_json::from_str(json).unwrap();
         assert_eq!(req.refresh_token, "r");
     }
 
     #[test]
     fn token_pair_response_roundtrip() {
-        let json = r#"{"access_token":"a","refresh_token":"r"}"#;
+        let json = r#"{"accessToken":"a","refreshToken":"r"}"#;
         let res: TokenPairResponse = serde_json::from_str(json).unwrap();
         assert_eq!(res.access_token, "a");
         assert_eq!(res.refresh_token, "r");
@@ -3933,7 +3933,7 @@ mod tests {
 
     #[test]
     fn access_token_response_roundtrip() {
-        let json = r#"{"access_token":"a"}"#;
+        let json = r#"{"accessToken":"a"}"#;
         let res: AccessTokenResponse = serde_json::from_str(json).unwrap();
         assert_eq!(res.access_token, "a");
     }
@@ -3969,7 +3969,7 @@ mod tests {
 
     #[test]
     fn auth_claims_response_roundtrip() {
-        let json = r#"{"code":"u1","role":"admin","token_version":7}"#;
+        let json = r#"{"code":"u1","role":"admin","tokenVersion":7}"#;
         let res: AuthClaimsResponse = serde_json::from_str(json).unwrap();
         assert_eq!(res.code, "u1");
         assert!(matches!(res.role, Role::Admin));
@@ -4041,7 +4041,7 @@ mod tests {
 
     #[test]
     fn user_view_response_roundtrip() {
-        let json = r#"{"id":42,"code":"u1","name":"Alice","role":"admin","active":true,"created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T03:04:05Z"}"#;
+        let json = r#"{"id":42,"code":"u1","name":"Alice","role":"admin","active":true,"createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z"}"#;
         let v: UserViewResponse = serde_json::from_str(json).unwrap();
         assert_eq!(v.id, 42);
         assert_eq!(v.code, "u1");
@@ -4053,7 +4053,7 @@ mod tests {
 
     #[test]
     fn user_list_response_roundtrip() {
-        let json = r#"{"users":[{"id":1,"code":"u1","name":"A","role":"admin","active":true,"created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T03:04:05Z"}]}"#;
+        let json = r#"{"users":[{"id":1,"code":"u1","name":"A","role":"admin","active":true,"createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z"}]}"#;
         let v: UserListResponse = serde_json::from_str(json).unwrap();
         assert_eq!(v.users.len(), 1);
         assert_eq!(v.users[0].code, "u1");
@@ -4108,7 +4108,7 @@ mod tests {
     fn user_credential_view_response_roundtrip() {
         // The response carries the *hashed* password (Argon2 in the
         // canonical backend) — never the plaintext.
-        let json = r#"{"user_code":"u1","password_hash":"argon2id$...","token_version":7}"#;
+        let json = r#"{"userCode":"u1","passwordHash":"argon2id$...","tokenVersion":7}"#;
         let v: UserCredentialViewResponse = serde_json::from_str(json).unwrap();
         assert_eq!(v.user_code, "u1");
         assert_eq!(v.password_hash, "argon2id$...");
@@ -4131,7 +4131,7 @@ mod tests {
 
     #[test]
     fn register_user_request_roundtrip() {
-        let json = r#"{"user_code":"u1","user_name":"Alice","domain_name":"d","hostname":"h","sid":"s","password":"p"}"#;
+        let json = r#"{"userCode":"u1","userName":"Alice","domainName":"d","hostname":"h","sid":"s","password":"p"}"#;
         let req: RegisterUserRequest = serde_json::from_str(json).unwrap();
         assert_eq!(req.user_code, "u1");
         assert_eq!(req.password, "p");
