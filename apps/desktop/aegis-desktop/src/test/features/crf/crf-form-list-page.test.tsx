@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe("CrfFormListPage", () => {
-  it("renders the heading + one form row from the mocked backend", async () => {
+  it("renders one form row from the mocked backend", async () => {
     mockCommands({
       is_logged_in: () => true,
       current_user: () => ({
@@ -80,9 +80,11 @@ describe("CrfFormListPage", () => {
 
     renderPage(["/project/abc/crf?versionId=7"]);
 
+    // The page renders no heading of its own — the workspace chrome names
+    // the project, and the toolbar carries the version picker.
     expect(
-      await screen.findByRole("heading", { name: /CRF Form List/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: /CRF Form List/i }),
+    ).not.toBeInTheDocument();
 
     expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
     expect(screen.getByText("AE")).toBeInTheDocument();

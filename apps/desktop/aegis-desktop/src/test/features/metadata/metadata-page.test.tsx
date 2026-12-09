@@ -70,15 +70,34 @@ describe("MetadataPage", () => {
     expect(screen.getByText("ADaM")).toBeInTheDocument();
   });
 
-  it("renders a disabled Domain Model row in each card", async () => {
+  it("renders an enabled Domain Model row in the SDTM card", async () => {
     await renderMetadata();
-    for (const kind of ["SDTM", "ADaM"] as const) {
-      const card = findCardByTitle(kind);
-      const domainRow = within(card).getByRole("button", {
-        name: /domain model/i,
-      });
-      expect(domainRow).toHaveAttribute("aria-disabled", "true");
-    }
+    const card = findCardByTitle("SDTM");
+    const domainRow = within(card).getByRole("button", {
+      name: /domain model/i,
+    });
+    expect(domainRow).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("renders a disabled Domain Model row in the ADaM card", async () => {
+    await renderMetadata();
+    const card = findCardByTitle("ADaM");
+    const domainRow = within(card).getByRole("button", {
+      name: /domain model/i,
+    });
+    expect(domainRow).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("navigates to /domain-model/sdtm when the SDTM Domain Model row is clicked", async () => {
+    const { router } = await renderMetadata();
+    const sdtmCard = findCardByTitle("SDTM");
+    const domainRow = within(sdtmCard).getByRole("button", {
+      name: /domain model/i,
+    });
+    await userEvent.click(domainRow);
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/domain-model/sdtm"),
+    );
   });
 
   it("renders an enabled Terminology row in each card", async () => {

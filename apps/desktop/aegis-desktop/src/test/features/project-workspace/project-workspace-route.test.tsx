@@ -73,14 +73,39 @@ describe("/project/DEMO-001/configuration — authenticated", () => {
     mockCommands({
       is_logged_in: () => true,
       list_crf_versions: () => ({ versions: [] }),
+      // The configuration page joins the project with the current user to
+      // derive the leader flag — both commands must resolve or the page
+      // renders its error alert instead of its heading.
+      current_user: () => ({
+        id: 1,
+        code: "alice",
+        name: "Alice",
+        role: "admin",
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      }),
+      get_project_by_code: () => ({
+        id: 1,
+        code: "DEMO-001",
+        description: "Demo project",
+        members: { leaders: [], workers: [] },
+        unblindMembers: { leaders: [], workers: [] },
+        configurations: { language: null, tags: [] },
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      }),
     });
   });
 
-  it("renders the Configuration heading with the project code", async () => {
+  it("renders the Configuration heading", async () => {
     await renderRoot(["/project/DEMO-001/configuration"]);
+    // The heading is the plain section title — the project code lives in the
+    // workspace sidebar, not in the page heading.
     expect(
       await screen.findByRole("heading", {
-        name: /Configuration — DEMO-001/,
+        name: /^configuration$/i,
       }),
     ).toBeInTheDocument();
   });

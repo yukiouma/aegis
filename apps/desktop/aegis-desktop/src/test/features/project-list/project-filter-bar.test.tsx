@@ -38,7 +38,7 @@ function renderBar(props: {
 describe("ProjectFilterBar", () => {
   it("renders the search field with the current value", () => {
     renderBar({ query: "alpha" });
-    expect(screen.getByLabelText(/search/i)).toHaveValue("alpha");
+    expect(screen.getByPlaceholderText(/search/i)).toHaveValue("alpha");
   });
 
   it("renders the Involve checkbox", () => {
@@ -53,7 +53,7 @@ describe("ProjectFilterBar", () => {
 
   it("calls onQueryChange when the search field changes", async () => {
     const { onQueryChange } = renderBar();
-    await userEvent.type(screen.getByLabelText(/search/i), "a");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "a");
     expect(onQueryChange).toHaveBeenLastCalledWith("a");
   });
 
@@ -65,7 +65,12 @@ describe("ProjectFilterBar", () => {
 
   it("does not render a separate tag filter input (merged into search)", () => {
     renderBar({ query: "demo" });
+    // The old tag field carried a `label`; the merged design has a single
+    // search input, so neither spelling of a tag filter may appear.
     expect(screen.queryByLabelText(/filter by tag/i)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/search/i)).toHaveValue("demo");
+    expect(
+      screen.queryByPlaceholderText(/filter by tag/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/search/i)).toHaveValue("demo");
   });
 });
