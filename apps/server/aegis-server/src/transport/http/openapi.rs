@@ -197,6 +197,11 @@ use crate::transport::http::error::ErrorBody;
         dto::MissionViewResponse,
         dto::MissionListResponse,
         dto::MissionByProjectQuery,
+        dto::AgentNoteSummaryViewResponse,
+        dto::AgentNoteViewResponse,
+        dto::AgentNoteListResponse,
+        dto::CreateAgentNoteRequest,
+        dto::UpdateAgentNoteRequest,
         dto::LogIngestRequest,
         dto::LogIngestResponse,
         // -- agent --
