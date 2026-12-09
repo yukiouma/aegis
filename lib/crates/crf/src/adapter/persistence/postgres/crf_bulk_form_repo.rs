@@ -23,6 +23,7 @@ struct CrfFormRow {
     order: i32,
     not_submitted: bool,
     approved: bool,
+    reference: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -37,6 +38,7 @@ impl From<CrfFormRow> for CrfForm {
             r.order,
             r.not_submitted,
             r.approved,
+            r.reference,
             r.created_at,
             r.updated_at,
         )
@@ -98,7 +100,7 @@ impl CrfBulkFormRepository for CrfBulkFormRepoPg {
         let form_row: CrfFormRow = sqlx::query_as::<_, CrfFormRow>(
             "INSERT INTO crf_forms (version_id, code, name, \"order\", not_submitted, approved)
              VALUES ($1, $2, $3, $4, $5, $6)
-             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at",
+             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at",
         )
         .bind(input.form.version_id)
         .bind(&input.form.code)

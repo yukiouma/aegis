@@ -41,7 +41,7 @@ adapts `apis::project::ProjectService` to the domain `ProjectLookup`.
 | Aggregate           | Fields                                                                                          |
 | ------------------- | ----------------------------------------------------------------------------------------------- |
 | `CrfVersion`        | `id`, `project_code`, `name`, `created_at`, `updated_at`                                        |
-| `CrfForm`           | `id`, `version_id` (FK CASCADE), `code`, `name`, `order`, `not_submitted`, `created_at`, `updated_at` |
+| `CrfForm`           | `id`, `version_id` (FK CASCADE), `code`, `name`, `order`, `not_submitted`, `approved`, `reference`, `created_at`, `updated_at` |
 | `CrfItem`           | `id`, `form_id` (FK CASCADE), `code`, `name`, `kind`, `order`, `not_submitted`, `created_at`, `updated_at` |
 | `CrfOption`         | `id`, `item_id` (FK CASCADE), `value`, `not_submitted`, `created_at`, `updated_at`               |
 | `CrfUnit`           | `id`, `item_id` (FK CASCADE), `value`, `not_submitted`, `created_at`, `updated_at`               |

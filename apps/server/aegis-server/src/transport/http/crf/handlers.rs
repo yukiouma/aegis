@@ -15,7 +15,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 
 use crate::state::AppState;
-use crate::transport::http::auth::middleware::AuthClaims;
+use crate::transport::http::auth::middleware::{AuthClaims, require_admin_or_root};
 use crate::transport::http::dto::{self, CrfFragmentQuery, CrfPathId, ProjectPathCode};
 use crate::transport::http::error::ApiError;
 
@@ -507,6 +507,72 @@ pub async fn set_approved(
         })
         .await?;
     Ok(Json(view.into()))
+}
+
+/// `POST /api/crf/forms/{id}/reference` — toggle the `reference`
+/// flag on a CRF form. The flag marks the form as reference
+/// material: the material offered to the user or the AI mapping
+/// CRF contents onto SDTM.
+///
+/// Only a root or admin caller may set it — a general caller
+/// receives `403 forbidden` and the CRF service is never reached.
+#[utoipa::path(
+    post, path = "/forms/{id}/reference", tag = "crf",
+    operation_id = "crf_set_form_reference",
+    params(
+        ("id" = i64, Path, description = "Form id"),
+    ),
+    request_body = dto::SetCrfReferenceRequest,
+    responses(
+        (status = 200, description = "Form reference flag toggled", body = dto::CrfFormViewResponse),
+        (status = 401, description = "Missing / invalid token", body = crate::transport::http::error::ErrorBody),
+        (status = 403, description = "Admin or root required", body = crate::transport::http::error::ErrorBody),
+        (status = 404, description = "CRF form not found", body = crate::transport::http::error::ErrorBody),
+        (status = 500, description = "Repository failure", body = crate::transport::http::error::ErrorBody),
+    ),
+    security(("BearerAuth" = [])),
+)]
+pub async fn set_reference(
+    State(state): State<AppState>,
+    claims: AuthClaims,
+    Path(CrfPathId { id }): Path<CrfPathId>,
+    Json(req): Json<dto::SetCrfReferenceRequest>,
+) -> Result<Json<dto::CrfFormViewResponse>, ApiError> {
+    require_admin_or_root(&claims)?;
+    let view = state
+        .crf
+        .set_reference(apis::crf::SetCrfReferenceRequest {
+            id,
+            reference: req.reference,
+        })
+        .await?;
+    Ok(Json(view.into()))
+}
+
+/// `GET /api/crf/reference-forms` — every CRF form carrying the
+/// `reference` flag: the material offered to the user or the AI
+/// mapping CRF contents onto SDTM.
+///
+/// The list spans every project and version, ordered by owning
+/// version, then form order, then identifier. Every authenticated
+/// caller may read it — the flag is readable by everyone.
+#[utoipa::path(
+    get, path = "/reference-forms", tag = "crf",
+    operation_id = "crf_list_reference_forms",
+    responses(
+        (status = 200, description = "Reference forms list", body = dto::CrfFormListResponse),
+        (status = 401, description = "Missing / invalid token", body = crate::transport::http::error::ErrorBody),
+        (status = 500, description = "Repository failure", body = crate::transport::http::error::ErrorBody),
+    ),
+    security(("BearerAuth" = [])),
+)]
+pub async fn list_reference_forms(
+    State(state): State<AppState>,
+    _claims: AuthClaims,
+) -> Result<Json<dto::CrfFormListResponse>, ApiError> {
+    let views = state.crf.list_reference_forms().await?;
+    let forms = views.into_iter().map(Into::into).collect();
+    Ok(Json(dto::CrfFormListResponse { forms }))
 }
 
 // ---- CrfItem ----
@@ -1542,4 +1608,333 @@ pub async fn delete_annotation(
     // TODO: reject or not base on the project role
     state.crf.delete_annotation(id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    //! Handler tests for the CRF namespace.
+    //!
+    //! The namespace is mounted exactly as production mounts it — the
+    //! whole CRF router under `/api/crf` — so a test drives the same
+    //! path, extractor and error mapping a caller would.
+    //!
+    //! `MockCrfService` is configurable per method; `MockAuth` returns a
+    //! fixed account role so the role guard on the write routes can be
+    //! exercised.
+
+    use super::*;
+    use axum::Router;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode as AxStatus};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+    use utoipa_axum::router::OpenApiRouter;
+
+    use crate::state::test_support::{
+        MockAuth, MockCrfService, NullAgentConversationService, NullAgentCredentialService,
+        NullDomainModelService, NullMissionService, NullProjectService, NullSdtmProjectService,
+        NullStructureService, NullTerminologyService, NullUserService,
+    };
+
+    /// A CRF form as the port hands it back.
+    fn a_form() -> apis::crf::CrfFormView {
+        apis::crf::CrfFormView {
+            id: 7,
+            version_id: 3,
+            code: "F1".into(),
+            name: "Form 1".into(),
+            order: 0,
+            not_submitted: false,
+            approved: false,
+            reference: false,
+            created_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            updated_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        }
+    }
+
+    fn test_state(crf: MockCrfService, auth: MockAuth) -> AppState {
+        AppState {
+            auth: Arc::new(auth) as Arc<dyn apis::auth::AuthService>,
+            user: Arc::new(NullUserService) as Arc<dyn apis::user::UserService>,
+            project: Arc::new(NullProjectService) as Arc<dyn apis::project::ProjectService>,
+            terminology: Arc::new(NullTerminologyService)
+                as Arc<dyn apis::terminology::TerminologyService>,
+            domain_model: Arc::new(NullDomainModelService)
+                as Arc<dyn apis::domain_model::DomainModelService>,
+            mission: Arc::new(NullMissionService) as Arc<dyn apis::mission::MissionService>,
+            crf: Arc::new(crf) as Arc<dyn apis::crf::CrfService>,
+            sdtm_project: Arc::new(NullSdtmProjectService)
+                as Arc<dyn apis::sdtm_project::SdtmProjectService>,
+            structures: Arc::new(NullStructureService)
+                as Arc<dyn apis::structures::StructureService>,
+            agent_conversations: Arc::new(NullAgentConversationService)
+                as Arc<dyn apis::agent::ConversationService>,
+            agent_credentials: Arc::new(NullAgentCredentialService)
+                as Arc<dyn apis::agent::CredentialService>,
+            log_ingestor: crate::state::test_support::unused_log_ingestor(),
+        }
+    }
+
+    /// The CRF namespace, mounted as production mounts it.
+    fn app(state: AppState) -> Router {
+        let (router, _) = OpenApiRouter::new()
+            .nest("/api/crf", crate::transport::http::crf::router::router())
+            .with_state(state)
+            .split_for_parts();
+        router
+    }
+
+    /// A request carrying a bearer token, unless the caller passes none.
+    fn request(method: &str, uri: &str, body: Option<String>, auth: Option<&str>) -> Request<Body> {
+        let mut b = Request::builder().method(method).uri(uri);
+        if let Some(token) = auth {
+            b = b.header("authorization", token);
+        }
+        if body.is_some() {
+            b = b.header("content-type", "application/json");
+        }
+        b.body(body.map(Body::from).unwrap_or(Body::empty()))
+            .unwrap()
+    }
+
+    // ---- the reference toggle ---------------------------------------
+
+    /// A form the mock hands back when the reference toggle lands.
+    fn a_reference_form(reference: bool) -> apis::crf::CrfFormView {
+        apis::crf::CrfFormView {
+            reference,
+            ..a_form()
+        }
+    }
+
+    /// POST the reference toggle for form 7.
+    fn toggle_request(reference: bool, auth: Option<&str>) -> Request<Body> {
+        request(
+            "POST",
+            "/api/crf/forms/7/reference",
+            Some(format!("{{\"reference\":{reference}}}")),
+            auth,
+        )
+    }
+
+    #[tokio::test]
+    async fn set_reference_admin_returns_the_updated_form() {
+        let crf = MockCrfService {
+            set_reference: Some(a_reference_form(true)),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::Admin,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(toggle_request(true, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["id"], 7);
+        assert_eq!(json["reference"], true);
+    }
+
+    #[tokio::test]
+    async fn set_reference_root_returns_the_updated_form() {
+        let crf = MockCrfService {
+            set_reference: Some(a_reference_form(true)),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::Root,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(toggle_request(true, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["id"], 7);
+        assert_eq!(json["reference"], true);
+    }
+
+    #[tokio::test]
+    async fn set_reference_general_is_refused_and_the_service_is_never_reached() {
+        let crf = MockCrfService {
+            set_reference: Some(a_reference_form(true)),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::General,
+        };
+        // The recorder travels with the mock: the state holds the
+        // same clone behind the trait object.
+        let recorder = crf.clone();
+        let state = test_state(crf, auth);
+        let response = app(state)
+            .oneshot(toggle_request(true, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::FORBIDDEN);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["code"], "forbidden");
+        assert_eq!(json["message"], "admin or root role required");
+        // The guard refused before the port was consulted.
+        let calls = recorder.set_reference_calls.lock().unwrap().len();
+        assert_eq!(calls, 0, "the CRF service must not be reached");
+    }
+
+    #[tokio::test]
+    async fn set_reference_without_a_token_returns_401() {
+        let crf = MockCrfService {
+            set_reference: Some(a_reference_form(true)),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(toggle_request(true, None))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn set_reference_on_an_unknown_form_returns_404() {
+        let crf = MockCrfService {
+            set_reference_err: Some(apis::crf::CrfApiError::CrfFormNotFound(7)),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::Admin,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(toggle_request(true, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::NOT_FOUND);
+    }
+
+    // ---- the reference list -----------------------------------------
+
+    #[tokio::test]
+    async fn list_reference_forms_returns_the_marked_forms() {
+        let crf = MockCrfService {
+            list_reference_forms: Some(vec![a_reference_form(true)]),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request(
+                "GET",
+                "/api/crf/reference-forms",
+                None,
+                Some("Bearer tok"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["forms"].as_array().unwrap().len(), 1);
+        assert_eq!(json["forms"][0]["id"], 7);
+        assert_eq!(json["forms"][0]["reference"], true);
+    }
+
+    #[tokio::test]
+    async fn list_reference_forms_is_open_to_a_general_caller() {
+        // The flag is readable by everyone — the mapper is a general
+        // user doing SDTM work.
+        let crf = MockCrfService {
+            list_reference_forms: Some(vec![]),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::General,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(request(
+                "GET",
+                "/api/crf/reference-forms",
+                None,
+                Some("Bearer tok"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+    }
+
+    #[tokio::test]
+    async fn list_reference_forms_without_a_token_returns_401() {
+        let crf = MockCrfService {
+            list_reference_forms: Some(vec![]),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request("GET", "/api/crf/reference-forms", None, None))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn list_reference_forms_maps_a_repository_failure_to_500() {
+        let crf = MockCrfService {
+            list_reference_forms_err: Some(apis::crf::CrfApiError::Repository("boom".into())),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request(
+                "GET",
+                "/api/crf/reference-forms",
+                None,
+                Some("Bearer tok"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    async fn get_form_by_id_maps_a_repository_failure_to_500() {
+        let crf = MockCrfService {
+            get_form_by_id_err: Some(apis::crf::CrfApiError::Repository("boom".into())),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request("GET", "/api/crf/forms/7", None, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::INTERNAL_SERVER_ERROR);
+    }
+
+    // ---- harness -----------------------------------------------------
+
+    #[tokio::test]
+    async fn harness_drives_a_crf_read_route() {
+        let crf = MockCrfService {
+            get_form_by_id: Some(a_form()),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request("GET", "/api/crf/forms/7", None, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["id"], 7);
+        assert_eq!(json["code"], "F1");
+    }
 }

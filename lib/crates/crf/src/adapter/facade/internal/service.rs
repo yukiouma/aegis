@@ -293,6 +293,28 @@ where
             .map_err(map_error)
     }
 
+    async fn set_reference(
+        &self,
+        req: apis::crf::SetCrfReferenceRequest,
+    ) -> Result<ApiCrfFormView, CrfApiError> {
+        self.usecase
+            .set_reference(crate::usecase::SetCrfReference {
+                id: req.id,
+                reference: req.reference,
+            })
+            .await
+            .map(Into::into)
+            .map_err(map_error)
+    }
+
+    async fn list_reference_forms(&self) -> Result<Vec<ApiCrfFormView>, CrfApiError> {
+        self.usecase
+            .list_reference_forms()
+            .await
+            .map(|views| views.into_iter().map(Into::into).collect())
+            .map_err(map_error)
+    }
+
     // ---- CrfItem ----
 
     async fn create_item(&self, req: CreateCrfItemRequest) -> Result<ApiCrfItemView, CrfApiError> {
@@ -727,6 +749,7 @@ impl From<crate::usecase::CrfFormView> for ApiCrfFormView {
             order: f.order,
             not_submitted: f.not_submitted,
             approved: f.approved,
+            reference: f.reference,
             created_at: f.created_at,
             updated_at: f.updated_at,
         }

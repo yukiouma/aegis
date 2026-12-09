@@ -24,6 +24,8 @@
 //! - `PATCH  /forms/{id}`                                  update_form
 //! - `DELETE /forms/{id}`                                  delete_form
 //! - `POST   /forms/{id}/approval`                         set_approved
+//! - `POST   /forms/{id}/reference`                        set_reference
+//! - `GET    /reference-forms`                             list_reference_forms
 //! - `POST   /forms/{form_id}/items`                       create_item
 //! - `GET    /forms/{form_id}/items`                       list_items_by_form
 //! - `GET    /versions/{version_id}/items/search`          search_items_by_version
@@ -85,6 +87,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(handlers::update_form))
         .routes(routes!(handlers::delete_form))
         .routes(routes!(handlers::set_approved))
+        .routes(routes!(handlers::set_reference))
+        .routes(routes!(handlers::list_reference_forms))
         // ---- CrfItem ----
         .routes(routes!(handlers::create_item))
         .routes(routes!(handlers::list_items_by_form))

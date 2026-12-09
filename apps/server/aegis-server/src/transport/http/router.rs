@@ -1098,6 +1098,7 @@ mod tests {
             ("get", "/api/crf/units/{unit_id}/annotations"),
             ("get", "/api/crf/versions/{version_id}/annotations/search"),
             ("get", "/api/crf/annotations/{id}"),
+            ("get", "/api/crf/reference-forms"),
         ];
         let crf_writes = [
             ("post", "/api/crf/projects/{project_code}/versions"),
@@ -1107,6 +1108,7 @@ mod tests {
             ("post", "/api/crf/versions/{version_id}/forms/bulk"),
             ("patch", "/api/crf/forms/{id}"),
             ("delete", "/api/crf/forms/{id}"),
+            ("post", "/api/crf/forms/{id}/reference"),
             ("post", "/api/crf/forms/{form_id}/items"),
             ("patch", "/api/crf/items/{id}"),
             ("delete", "/api/crf/items/{id}"),
@@ -1797,6 +1799,7 @@ mod tests {
                 order: 1,
                 not_submitted: false,
                 approved: false,
+                reference: false,
                 created_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
                     .unwrap()
                     .with_timezone(&chrono::Utc),
@@ -1819,6 +1822,7 @@ mod tests {
                 order: 0,
                 not_submitted: false,
                 approved: false,
+                reference: false,
                 created_at: now,
                 updated_at: now,
             };
@@ -1848,6 +1852,17 @@ mod tests {
             &self,
             _req: apis::crf::SetCrfApprovedRequest,
         ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            unimplemented!()
+        }
+        async fn set_reference(
+            &self,
+            _req: apis::crf::SetCrfReferenceRequest,
+        ) -> Result<apis::crf::CrfFormView, apis::crf::CrfApiError> {
+            unimplemented!()
+        }
+        async fn list_reference_forms(
+            &self,
+        ) -> Result<Vec<apis::crf::CrfFormView>, apis::crf::CrfApiError> {
             unimplemented!()
         }
         async fn create_item(
@@ -2177,6 +2192,80 @@ mod tests {
         let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(value["id"], 7);
         assert_eq!(value["projectCode"], "pr1");
+    }
+
+    /// The CRF reference routes are advertised in the OpenAPI
+    /// document: both require a bearer token, and the toggle — being
+    /// a root-or-admin write — advertises a 403.
+    #[tokio::test]
+    async fn openapi_json_advertises_the_crf_reference_routes() {
+        let app = router(test_state_with_crf());
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api-docs/openapi.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+        let op = &doc["paths"]["/api/crf/forms/{id}/reference"]["post"];
+        assert!(
+            op.is_object(),
+            "missing POST /api/crf/forms/{{id}}/reference in openapi"
+        );
+        assert_eq!(
+            op["security"][0]["BearerAuth"],
+            serde_json::json!([]),
+            "the reference toggle must require BearerAuth"
+        );
+        let response_keys: Vec<&str> = op["responses"]
+            .as_object()
+            .expect("responses object")
+            .keys()
+            .map(|k| k.as_str())
+            .collect();
+        for status in ["200", "401", "403", "404", "500"] {
+            assert!(
+                response_keys.contains(&status),
+                "the reference toggle must advertise a {status}; got {response_keys:?}"
+            );
+        }
+
+        // The list is a read: every authenticated caller may ask for
+        // it, so it advertises no 403.
+        let list = &doc["paths"]["/api/crf/reference-forms"]["get"];
+        assert!(
+            list.is_object(),
+            "missing GET /api/crf/reference-forms in openapi"
+        );
+        assert_eq!(
+            list["security"][0]["BearerAuth"],
+            serde_json::json!([]),
+            "the reference list must require BearerAuth"
+        );
+        let list_keys: Vec<&str> = list["responses"]
+            .as_object()
+            .expect("responses object")
+            .keys()
+            .map(|k| k.as_str())
+            .collect();
+        for status in ["200", "401", "500"] {
+            assert!(
+                list_keys.contains(&status),
+                "the reference list must advertise a {status}; got {list_keys:?}"
+            );
+        }
+        assert!(
+            !list_keys.contains(&"403"),
+            "the reference list is open to every authenticated caller"
+        );
     }
 
     /// No bearer: every `/api/crf/*` route must reject the

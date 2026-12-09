@@ -35,9 +35,9 @@ use super::commands::{
     CreateAnnotation, CreateCrfBulkForm, CreateCrfForm, CreateCrfItem, CreateCrfOption,
     CreateCrfUnit, CreateCrfVersion, CreateDomainAnnotation, SearchAnnotationsByVersion,
     SearchCrfFormsByVersion, SearchCrfItemsByVersion, SearchCrfOptionsByVersion,
-    SearchCrfUnitsByVersion, SearchDomainAnnotationsByVersion, SetCrfApproved, UpdateAnnotation,
-    UpdateCrfForm, UpdateCrfItem, UpdateCrfOption, UpdateCrfUnit, UpdateCrfVersion,
-    UpdateDomainAnnotation,
+    SearchCrfUnitsByVersion, SearchDomainAnnotationsByVersion, SetCrfApproved, SetCrfReference,
+    UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UpdateCrfOption, UpdateCrfUnit,
+    UpdateCrfVersion, UpdateDomainAnnotation,
 };
 use super::error::UsecaseError;
 use super::views::{
@@ -247,6 +247,28 @@ impl<
     pub async fn set_approved(&self, cmd: SetCrfApproved) -> Result<CrfFormView, UsecaseError> {
         let f = self.form_repo.set_approved(cmd.id, cmd.approved).await?;
         Ok(f.into())
+    }
+
+    /// Toggle the `reference` flag on a form — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM. Thin pass-through to the persistence port; the gate
+    /// (root or admin only) lives in the HTTP handler, not here,
+    /// so this usecase deliberately does NOT compose other
+    /// services. Returns
+    /// `UsecaseError::Repository(CrfFormNotFound(id))` when the
+    /// form does not exist.
+    pub async fn set_reference(&self, cmd: SetCrfReference) -> Result<CrfFormView, UsecaseError> {
+        let f = self.form_repo.set_reference(cmd.id, cmd.reference).await?;
+        Ok(f.into())
+    }
+
+    /// Every form carrying the `reference` flag — the material
+    /// offered to the user or the AI mapping CRF contents onto
+    /// SDTM. The list spans every project and version, ordered by
+    /// owning version, then form order, then identifier.
+    pub async fn list_reference_forms(&self) -> Result<Vec<CrfFormView>, UsecaseError> {
+        let fs = self.form_repo.list_by_reference().await?;
+        Ok(fs.into_iter().map(Into::into).collect())
     }
 
     /// Return every piece of state owned by this form (items

@@ -13,6 +13,7 @@ struct CrfFormRow {
     order: i32,
     not_submitted: bool,
     approved: bool,
+    reference: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -27,6 +28,7 @@ impl From<CrfFormRow> for CrfForm {
             r.order,
             r.not_submitted,
             r.approved,
+            r.reference,
             r.created_at,
             r.updated_at,
         )
@@ -50,7 +52,7 @@ impl CrfFormRepository for CrfFormRepoPg {
         let row: CrfFormRow = sqlx::query_as::<_, CrfFormRow>(
             "INSERT INTO crf_forms (version_id, code, name, \"order\", not_submitted, approved)
              VALUES ($1, $2, $3, $4, $5, $6)
-             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at",
+             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at",
         )
         .bind(input.version_id)
         .bind(&input.code)
@@ -66,7 +68,7 @@ impl CrfFormRepository for CrfFormRepoPg {
 
     async fn find_by_id(&self, id: i64) -> Result<CrfForm, DomainError> {
         let row: CrfFormRow = sqlx::query_as::<_, CrfFormRow>(
-            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at
+            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at
              FROM crf_forms WHERE id = $1",
         )
         .bind(id)
@@ -79,7 +81,7 @@ impl CrfFormRepository for CrfFormRepoPg {
 
     async fn list_by_version(&self, version_id: i64) -> Result<Vec<CrfForm>, DomainError> {
         let rows = sqlx::query_as::<_, CrfFormRow>(
-            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at
+            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at
              FROM crf_forms WHERE version_id = $1
              ORDER BY \"order\" ASC, id ASC",
         )
@@ -98,7 +100,7 @@ impl CrfFormRepository for CrfFormRepoPg {
                 \"order\"       = COALESCE($4, \"order\"),
                 not_submitted = COALESCE($5, not_submitted)
              WHERE id = $1
-             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at",
+             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at",
         )
         .bind(input.id)
         .bind(input.code.as_deref())
@@ -116,7 +118,7 @@ impl CrfFormRepository for CrfFormRepoPg {
         let row: CrfFormRow = sqlx::query_as::<_, CrfFormRow>(
             "UPDATE crf_forms SET approved = $2
              WHERE id = $1
-             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at",
+             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at",
         )
         .bind(id)
         .bind(approved)
@@ -125,6 +127,33 @@ impl CrfFormRepository for CrfFormRepoPg {
         .map_err(map_db_err)?
         .ok_or(DomainError::CrfFormNotFound(id))?;
         Ok(row.into())
+    }
+
+    async fn set_reference(&self, id: i64, reference: bool) -> Result<CrfForm, DomainError> {
+        let row: CrfFormRow = sqlx::query_as::<_, CrfFormRow>(
+            "UPDATE crf_forms SET reference = $2
+             WHERE id = $1
+             RETURNING id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at",
+        )
+        .bind(id)
+        .bind(reference)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_db_err)?
+        .ok_or(DomainError::CrfFormNotFound(id))?;
+        Ok(row.into())
+    }
+
+    async fn list_by_reference(&self) -> Result<Vec<CrfForm>, DomainError> {
+        let rows: Vec<CrfFormRow> = sqlx::query_as::<_, CrfFormRow>(
+            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at
+             FROM crf_forms WHERE reference = TRUE
+             ORDER BY version_id ASC, \"order\" ASC, id ASC",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_db_err)?;
+        Ok(rows.into_iter().map(Into::into).collect())
     }
 
     async fn delete(&self, id: i64) -> Result<(), DomainError> {
@@ -146,7 +175,7 @@ impl CrfFormRepository for CrfFormRepoPg {
     ) -> Result<Vec<CrfForm>, DomainError> {
         let pat = format!("%{fragment}%");
         let rows = sqlx::query_as::<_, CrfFormRow>(
-            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, created_at, updated_at
+            "SELECT id, version_id, code, name, \"order\", not_submitted, approved, reference, created_at, updated_at
              FROM crf_forms
              WHERE version_id = $1 AND (code ILIKE $2 OR name ILIKE $2)
              ORDER BY \"order\" ASC, id ASC",
@@ -199,5 +228,12 @@ mod tests {
         assert!(sql.contains("CREATE TABLE IF NOT EXISTS crf_forms"));
         assert!(sql.contains("crf_forms_version_code_unique"));
         assert!(sql.contains("crf_forms_set_updated_at"));
+    }
+
+    #[test]
+    fn reference_migration_adds_the_column_idempotently() {
+        let sql = include_str!("../../../../migrations/20261208090139_add_crf_forms_reference.sql");
+        assert!(sql.contains("ADD COLUMN IF NOT EXISTS reference"));
+        assert!(sql.contains("BOOLEAN NOT NULL DEFAULT FALSE"));
     }
 }

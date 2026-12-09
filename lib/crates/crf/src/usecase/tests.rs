@@ -21,8 +21,8 @@ use crate::domain::{
 use crate::usecase::{
     CreateAnnotation, CreateCrfBulkForm, CreateCrfBulkItem, CreateCrfForm, CreateCrfItem,
     CreateCrfOption, CreateCrfUnit, CreateCrfVersion, CreateDomainAnnotation, CrfUsecase,
-    CrfUsecaseConfig, DomainAnnotationView, SearchCrfFormsByVersion, UpdateAnnotation,
-    UpdateCrfForm, UpdateCrfItem, UsecaseError,
+    CrfUsecaseConfig, DomainAnnotationView, SearchCrfFormsByVersion, SetCrfReference,
+    UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UsecaseError,
 };
 
 use super::commands::{
@@ -139,6 +139,7 @@ impl CrfFormRepository for InMemoryForms {
             input.order,
             input.not_submitted,
             input.approved,
+            false,
             chrono::Utc::now(),
             chrono::Utc::now(),
         );
@@ -151,6 +152,24 @@ impl CrfFormRepository for InMemoryForms {
         f.approved = approved;
         f.updated_at = chrono::Utc::now();
         Ok(f.clone())
+    }
+    async fn set_reference(&self, id: i64, reference: bool) -> Result<CrfForm, DomainError> {
+        let mut rows = self.rows.lock().unwrap();
+        let f = rows.get_mut(&id).ok_or(DomainError::CrfFormNotFound(id))?;
+        f.reference = reference;
+        f.updated_at = chrono::Utc::now();
+        Ok(f.clone())
+    }
+    async fn list_by_reference(&self) -> Result<Vec<CrfForm>, DomainError> {
+        let rows = self.rows.lock().unwrap();
+        let mut forms: Vec<CrfForm> = rows.values().filter(|f| f.reference).cloned().collect();
+        forms.sort_by(|a, b| {
+            a.version_id
+                .cmp(&b.version_id)
+                .then(a.order.cmp(&b.order))
+                .then(a.id.cmp(&b.id))
+        });
+        Ok(forms)
     }
     async fn find_by_id(&self, id: i64) -> Result<CrfForm, DomainError> {
         self.rows
@@ -689,6 +708,7 @@ impl CrfBulkFormRepository for InMemoryBulkForms {
             input.form.order,
             input.form.not_submitted,
             input.form.approved,
+            false,
             now,
             now,
         );
@@ -911,6 +931,125 @@ async fn make_form(uc: &TestUsecase) -> i64 {
         .await
         .unwrap();
     f.id
+}
+
+#[tokio::test]
+async fn list_reference_forms_returns_only_the_marked_forms() {
+    let uc = usecase();
+    let v = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let marked = uc
+        .create_form(CreateCrfForm {
+            version_id: v.id,
+            code: "F1".into(),
+            name: "Form 1".into(),
+            order: 0,
+            not_submitted: false,
+            approved: false,
+        })
+        .await
+        .unwrap();
+    let unmarked = uc
+        .create_form(CreateCrfForm {
+            version_id: v.id,
+            code: "F2".into(),
+            name: "Form 2".into(),
+            order: 1,
+            not_submitted: false,
+            approved: false,
+        })
+        .await
+        .unwrap();
+
+    // Nothing is marked yet.
+    assert!(
+        uc.list_reference_forms().await.unwrap().is_empty(),
+        "no form is reference material until one is marked"
+    );
+
+    uc.set_reference(SetCrfReference {
+        id: marked.id,
+        reference: true,
+    })
+    .await
+    .unwrap();
+
+    let listed = uc.list_reference_forms().await.unwrap();
+    assert_eq!(listed.len(), 1, "only the marked form is listed");
+    assert_eq!(listed[0].id, marked.id);
+    assert!(listed[0].reference);
+    assert_ne!(listed[0].id, unmarked.id);
+}
+
+#[tokio::test]
+async fn set_reference_flips_the_flag_and_returns_the_updated_view() {
+    let uc = usecase();
+    let v = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let f = uc
+        .create_form(CreateCrfForm {
+            version_id: v.id,
+            code: "F1".into(),
+            name: "Form 1".into(),
+            order: 0,
+            not_submitted: false,
+            approved: false,
+        })
+        .await
+        .unwrap();
+    assert!(
+        !f.reference,
+        "a newly-created form is never reference material"
+    );
+
+    let marked = uc
+        .set_reference(SetCrfReference {
+            id: f.id,
+            reference: true,
+        })
+        .await
+        .unwrap();
+    assert!(marked.reference, "set_reference(true) flips the flag");
+    assert_eq!(marked.id, f.id);
+
+    // The change is persisted, not just echoed back.
+    let fetched = uc.get_form_by_id(f.id).await.unwrap();
+    assert!(
+        fetched.reference,
+        "re-fetched form reflects reference = true"
+    );
+
+    let unmarked = uc
+        .set_reference(SetCrfReference {
+            id: f.id,
+            reference: false,
+        })
+        .await
+        .unwrap();
+    assert!(!unmarked.reference, "set_reference(false) flips it back");
+}
+
+#[tokio::test]
+async fn set_reference_on_an_unknown_form_fails() {
+    let uc = usecase();
+    let err = uc
+        .set_reference(SetCrfReference {
+            id: 999_999,
+            reference: true,
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, UsecaseError::Repository(_)), "got {err:?}");
 }
 
 #[tokio::test]
