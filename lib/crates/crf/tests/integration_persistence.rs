@@ -103,8 +103,8 @@ async fn cascade_delete_form_with_version() {
 
     let fetched = forms.find_by_id(f.id).await;
     assert!(
-        matches!(fetched, Err(DomainError::NotFound)),
-        "form should cascade-delete with version"
+        matches!(fetched, Err(DomainError::CrfFormNotFound(id)) if id == f.id),
+        "form should cascade-delete with version; got {fetched:?}"
     );
 }
 
