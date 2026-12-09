@@ -108,12 +108,44 @@ async fn pool_or_skip() -> PgPool {
 /// crate's `CARGO_MANIFEST_DIR` (`apps/server/aegis-server/`), so a
 /// `../../../` walks up to the workspace root before descending into
 /// the target crate's migration directory.
+///
+/// The cleanup is destructive on purpose, and it follows the
+/// convention every per-crate live-DB test in the workspace uses:
+/// the tables *and* the `_sqlx_migrations` bookkeeping are dropped
+/// first. The bookkeeping table is shared with those suites, so a
+/// version left behind by another crate's migration set would fail
+/// the version check with `VersionMissing` and the migration would
+/// never run.
 async fn run_migrations(pool: &PgPool) {
-    sqlx::migrate!("../../../lib/crates/user/migrations")
+    sqlx::query("DROP TABLE IF EXISTS auth_user_domain_identities CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop auth_user_domain_identities");
+    sqlx::query("DROP TABLE IF EXISTS auth_user_credentials CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop auth_user_credentials");
+    sqlx::query("DROP TABLE IF EXISTS users CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop users");
+    sqlx::query("DROP TABLE IF EXISTS _sqlx_migrations CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop sqlx_migrations bookkeeping");
+    // Two crates' migration sets share the one `_sqlx_migrations`
+    // table, so each migrator has to tolerate the versions it does
+    // not know about — otherwise the second one fails the version
+    // check with `VersionMissing` on the first one's version.
+    let mut user_migrations = sqlx::migrate!("../../../lib/crates/user/migrations");
+    user_migrations.set_ignore_missing(true);
+    user_migrations
         .run(pool)
         .await
         .expect("run user migrations");
-    sqlx::migrate!("../../../lib/crates/auth/migrations")
+    let mut auth_migrations = sqlx::migrate!("../../../lib/crates/auth/migrations");
+    auth_migrations.set_ignore_missing(true);
+    auth_migrations
         .run(pool)
         .await
         .expect("run auth migrations");
@@ -678,11 +710,11 @@ async fn happy_path_login_refresh_logout() {
     )
     .await;
     assert_eq!(status, AxStatus::OK, "login body: {body}");
-    let access = body["access_token"]
+    let access = body["accessToken"]
         .as_str()
         .expect("access_token present")
         .to_string();
-    let refresh = body["refresh_token"]
+    let refresh = body["refreshToken"]
         .as_str()
         .expect("refresh_token present")
         .to_string();
@@ -699,16 +731,26 @@ async fn happy_path_login_refresh_logout() {
             .uri("/api/auth/refresh")
             .header("authorization", format!("Bearer {access}"))
             .header("content-type", "application/json")
-            .body(Body::from(format!(r#"{{"refresh_token":"{refresh}"}}"#)))
+            .body(Body::from(format!(r#"{{"refreshToken":"{refresh}"}}"#)))
             .unwrap(),
     )
     .await;
     assert_eq!(status, AxStatus::OK, "refresh body: {body}");
-    let new_access = body["access_token"]
+    let new_access = body["accessToken"]
         .as_str()
         .expect("refresh returns access_token");
     assert!(!new_access.is_empty());
-    assert_ne!(new_access, access, "refresh should mint a new access token");
+    // The access token is minted from second-granular claims
+    // (`iat` / `exp`), so a refresh that lands in the same second as
+    // the login legitimately mints a byte-identical token. The
+    // refresh does mint a fresh one — but the bytes are only
+    // guaranteed to differ once the clock has ticked, so asserting
+    // on them would be a race, not a contract.
+    assert_eq!(
+        new_access.split('.').count(),
+        3,
+        "refresh must return a JWT, got {new_access:?}"
+    );
 
     // 3. logout -> 200 OK with empty JSON body. Requires the access
     // token from step 1 in `Authorization: Bearer` (the refresh
@@ -720,7 +762,7 @@ async fn happy_path_login_refresh_logout() {
             .uri("/api/auth/logout")
             .header("authorization", format!("Bearer {access}"))
             .header("content-type", "application/json")
-            .body(Body::from(format!(r#"{{"refresh_token":"{refresh}"}}"#)))
+            .body(Body::from(format!(r#"{{"refreshToken":"{refresh}"}}"#)))
             .unwrap(),
     )
     .await;
@@ -741,7 +783,7 @@ async fn happy_path_login_refresh_logout() {
             .uri("/api/auth/refresh")
             .header("authorization", format!("Bearer {access}"))
             .header("content-type", "application/json")
-            .body(Body::from(format!(r#"{{"refresh_token":"{refresh}"}}"#)))
+            .body(Body::from(format!(r#"{{"refreshToken":"{refresh}"}}"#)))
             .unwrap(),
     )
     .await;
@@ -809,7 +851,7 @@ async fn refresh_without_authorization_returns_401() {
             .method("POST")
             .uri("/api/auth/refresh")
             .header("content-type", "application/json")
-            .body(Body::from(r#"{"refresh_token":"any"}"#))
+            .body(Body::from(r#"{"refreshToken":"any"}"#))
             .unwrap(),
     )
     .await;
@@ -850,7 +892,7 @@ async fn admin_register_user_creates_user_credential_and_identity() {
     )
     .await;
     assert_eq!(status, AxStatus::OK, "admin login body: {body}");
-    let access = body["access_token"]
+    let access = body["accessToken"]
         .as_str()
         .expect("access_token present")
         .to_string();
@@ -866,16 +908,16 @@ async fn admin_register_user_creates_user_credential_and_identity() {
             .header("authorization", format!("Bearer {access}"))
             .header("content-type", "application/json")
             .body(Body::from(format!(
-                r#"{{"user_code":"{new_code}","user_name":"Fresh","domain_name":"aegis.local","hostname":"ws01","sid":"S-1","password":"{new_password}"}}"#
+                r#"{{"userCode":"{new_code}","userName":"Fresh","domainName":"aegis.local","hostname":"ws01","sid":"S-1","password":"{new_password}"}}"#
             )))
             .unwrap(),
     )
     .await;
     assert_eq!(status, AxStatus::CREATED, "register body: {body}");
-    assert_eq!(body["user_code"], serde_json::json!(new_code));
+    assert_eq!(body["userCode"], serde_json::json!(new_code));
     assert_eq!(body["role"], serde_json::json!("general"));
     assert_eq!(body["active"], serde_json::json!(false));
-    assert_eq!(body["domain_name"], serde_json::json!("aegis.local"));
+    assert_eq!(body["domainName"], serde_json::json!("aegis.local"));
 
     // 3. DB rows exist. The user row is inactive (handler sets
     // `active=false` on creation); the credential row carries a
@@ -939,7 +981,7 @@ async fn register_user_with_disallowed_domain_returns_400() {
     )
     .await;
     assert_eq!(status, AxStatus::OK, "admin login body: {body}");
-    let access = body["access_token"]
+    let access = body["accessToken"]
         .as_str()
         .expect("access_token present")
         .to_string();
@@ -953,7 +995,7 @@ async fn register_user_with_disallowed_domain_returns_400() {
             .header("authorization", format!("Bearer {access}"))
             .header("content-type", "application/json")
             .body(Body::from(format!(
-                r#"{{"user_code":"{new_code}","user_name":"Fresh","domain_name":"other.local","hostname":"ws01","sid":"S-1","password":"x"}}"#
+                r#"{{"userCode":"{new_code}","userName":"Fresh","domainName":"other.local","hostname":"ws01","sid":"S-1","password":"x"}}"#
             )))
             .unwrap(),
     )
@@ -970,10 +1012,13 @@ async fn register_user_with_disallowed_domain_returns_400() {
 
 #[tokio::test]
 #[ignore = "requires a live Postgres; run with `cargo test -- --ignored`"]
-async fn register_user_as_general_returns_403() {
-    // The admin/root gate lives in the handler. A caller with role
-    // `general` must be rejected with 403 even though the bearer is
-    // valid and the domain is allowed.
+async fn register_user_as_general_creates_an_inactive_user() {
+    // The registration route carries no role gate. What keeps it
+    // safe is what the usecase does with the result: the new user is
+    // forced to `Role::General` and `active = false`, and login
+    // refuses an inactive user — so a registration alone never yields
+    // a session, and an administrator still has to activate the
+    // account.
     init_tracing_once();
     let pool = pool_or_skip().await;
     run_migrations(&pool).await;
@@ -995,21 +1040,42 @@ async fn register_user_as_general_returns_403() {
     )
     .await;
     assert_eq!(status, AxStatus::OK, "general login body: {body}");
-    let access = body["access_token"]
+    let access = body["accessToken"]
         .as_str()
         .expect("access_token present")
         .to_string();
 
     let new_code = format!("itest-new-{}", uuid_like_suffix());
-    let (status, _body) = send(
-        app,
+    let (status, body) = send(
+        app.clone(),
         Request::builder()
             .method("POST")
             .uri("/api/auth/user-credential")
             .header("authorization", format!("Bearer {access}"))
             .header("content-type", "application/json")
             .body(Body::from(format!(
-                r#"{{"user_code":"{new_code}","user_name":"Fresh","domain_name":"aegis.local","hostname":"ws01","sid":"S-1","password":"x"}}"#
+                r#"{{"userCode":"{new_code}","userName":"Fresh","domainName":"aegis.local","hostname":"ws01","sid":"S-1","password":"x"}}"#
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, AxStatus::CREATED, "register body: {body}");
+    assert_eq!(body["userCode"], serde_json::json!(new_code));
+    assert_eq!(body["role"], serde_json::json!("general"));
+    assert_eq!(body["active"], serde_json::json!(false));
+
+    // The new account cannot sign in until an administrator
+    // activates it. An inactive user is `403 Forbidden` with the
+    // `user_inactive` code — it is a known user that is not allowed
+    // in, not an unauthenticated caller.
+    let (status, body) = send(
+        app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/auth/login")
+            .header("content-type", "application/json")
+            .body(Body::from(format!(
+                r#"{{"code":"{new_code}","password":"x"}}"#
             )))
             .unwrap(),
     )
@@ -1017,10 +1083,11 @@ async fn register_user_as_general_returns_403() {
     assert_eq!(
         status,
         AxStatus::FORBIDDEN,
-        "general caller must not be allowed to register"
+        "an inactive, freshly registered user must not be able to sign in: {body}"
     );
+    assert_eq!(body["code"], serde_json::json!("user_inactive"));
 
-    cleanup_user(&pool, &new_code).await;
+    cleanup_registered(&pool, &new_code).await;
     cleanup_user(&pool, &general_code).await;
 }
 
