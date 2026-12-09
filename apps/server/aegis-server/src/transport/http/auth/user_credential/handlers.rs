@@ -36,11 +36,15 @@ use crate::transport::http::error::ApiError;
 /// `POST /api/auth/user-credential` — register a new user, credential
 /// row, and domain identity in one call.
 ///
-/// Authorization is restricted to `Role::Root` and `Role::Admin`;
-/// `Role::General` callers receive `403 Forbidden` and the auth
-/// service is never invoked. The path is `/` so the route lives at
-/// `POST /api/auth/user-credential` alongside the existing PATCH
-/// route.
+/// The route is **unauthenticated**: the desktop's self-service
+/// registration page calls it before the user holds a token. What
+/// keeps it safe is the usecase — the new user is forced to
+/// `Role::General` and `active = false`, and login refuses an
+/// inactive user, so a registration never yields a session on its
+/// own. An administrator still has to activate the account.
+///
+/// The path is `/` so the route lives at `POST
+/// /api/auth/user-credential` alongside the existing PATCH route.
 #[utoipa::path(
     post, path = "/", tag = "user-credential",
     operation_id = "auth_register_user",
@@ -48,8 +52,6 @@ use crate::transport::http::error::ApiError;
     responses(
         (status = 201, description = "User registered", body = dto::RegisterUserResponse),
         (status = 400, description = "Validation failed (incl. disallowed domain)", body = crate::transport::http::error::ErrorBody),
-        (status = 401, description = "Missing / invalid token", body = crate::transport::http::error::ErrorBody),
-        (status = 403, description = "Caller is not an admin or root", body = crate::transport::http::error::ErrorBody),
         (status = 500, description = "Repository failure", body = crate::transport::http::error::ErrorBody),
     ),
 )]
@@ -432,9 +434,9 @@ mod tests {
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["user_code"], "u1");
-        assert_eq!(body["password_hash"], "argon2id$v=19$m=...$...");
-        assert_eq!(body["token_version"], 7);
+        assert_eq!(body["userCode"], "u1");
+        assert_eq!(body["passwordHash"], "argon2id$v=19$m=...$...");
+        assert_eq!(body["tokenVersion"], 7);
 
         // The handler must read `user_code` from claims and pass the
         // raw `password` straight through to the auth usecase.
@@ -465,7 +467,7 @@ mod tests {
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::OK);
-        assert_eq!(body["token_version"], 3);
+        assert_eq!(body["tokenVersion"], 3);
 
         let captured = mock.last_update_args.lock().unwrap().clone().unwrap();
         assert_eq!(captured.user_code, "u1");
@@ -516,9 +518,9 @@ mod tests {
 
     fn register_body() -> String {
         serde_json::json!({
-            "user_code": "u1",
-            "user_name": "Alice",
-            "domain_name": "example.com",
+            "userCode": "u1",
+            "userName": "Alice",
+            "domainName": "example.com",
             "hostname": "host",
             "sid": "S-1-5",
             "password": "hunter2",
@@ -527,7 +529,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn register_returns_201_with_view_for_admin() {
+    async fn register_returns_201_with_view() {
         let mock = MockAuth {
             verify_ok: true,
             verify_role: Some(apis::user::Role::Admin),
@@ -546,11 +548,11 @@ mod tests {
             .unwrap();
         let (status, body) = read_json(response).await;
         assert_eq!(status, AxStatus::CREATED);
-        assert_eq!(body["user_code"], "u1");
-        assert_eq!(body["user_name"], "Alice");
+        assert_eq!(body["userCode"], "u1");
+        assert_eq!(body["userName"], "Alice");
         assert_eq!(body["role"], "general");
         assert_eq!(body["active"], false);
-        assert_eq!(body["domain_name"], "example.com");
+        assert_eq!(body["domainName"], "example.com");
 
         let captured = mock.last_register_args.lock().unwrap().clone().unwrap();
         assert_eq!(captured.user_code, "u1");
@@ -582,8 +584,13 @@ mod tests {
         assert_eq!(response.status(), AxStatus::CREATED);
     }
 
+    /// The registration route carries no role gate. The usecase
+    /// forces every registered user to `Role::General` and
+    /// `active = false`, and login refuses an inactive user, so a
+    /// registration can never be turned into a session by itself —
+    /// an administrator still has to activate the account.
     #[tokio::test]
-    async fn register_returns_403_for_general_role() {
+    async fn register_accepts_a_general_role() {
         let mock = MockAuth {
             verify_ok: true,
             verify_role: Some(apis::user::Role::General),
@@ -601,11 +608,12 @@ mod tests {
             .await
             .unwrap();
         let (status, body) = read_json(response).await;
-        assert_eq!(status, AxStatus::FORBIDDEN);
-        assert_eq!(body["code"], "forbidden");
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(body["role"], "general");
+        assert_eq!(body["active"], false);
         assert!(
-            mock.last_register_args.lock().unwrap().is_none(),
-            "general role must not call register_user"
+            mock.last_register_args.lock().unwrap().is_some(),
+            "the registration must reach register_user"
         );
     }
 
@@ -632,10 +640,18 @@ mod tests {
         assert_eq!(body["code"], "validation_failed");
     }
 
+    /// The registration route is unauthenticated by design: the
+    /// desktop's self-service registration page calls it before the
+    /// user holds any token. The route therefore creates an inactive,
+    /// general-role account only — see
+    /// `register_accepts_a_general_role`.
     #[tokio::test]
-    async fn register_without_authorization_returns_401() {
-        let mock = MockAuth::default();
-        let app = app(test_state(mock));
+    async fn register_without_authorization_is_accepted() {
+        let mock = MockAuth {
+            register: Some(sample_register_response()),
+            ..Default::default()
+        };
+        let app = app(test_state(mock.clone()));
         let response = app
             .oneshot(build_request(
                 "POST",
@@ -646,7 +662,11 @@ mod tests {
             .await
             .unwrap();
         let (status, body) = read_json(response).await;
-        assert_eq!(status, AxStatus::UNAUTHORIZED);
-        assert_eq!(body["code"], "token_verification_failed");
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(body["userCode"], "u1");
+        assert!(
+            mock.last_register_args.lock().unwrap().is_some(),
+            "the registration must reach register_user"
+        );
     }
 }
