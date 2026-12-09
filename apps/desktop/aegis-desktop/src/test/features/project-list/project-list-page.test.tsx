@@ -122,7 +122,7 @@ describe("ProjectListPage — search filter", () => {
   it("filters rows by code (case-insensitive)", async () => {
     await renderPage(adminUser, [projectA, projectB, projectC]);
     await screen.findByText("alpha");
-    await userEvent.type(screen.getByLabelText(/search/i), "BET");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "BET");
     await waitFor(() => {
       expect(screen.queryByText("alpha")).not.toBeInTheDocument();
       expect(screen.getByText("beta")).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe("ProjectListPage — search filter", () => {
   it("filters rows by description", async () => {
     await renderPage(adminUser, [projectA, projectB, projectC]);
     await screen.findByText("alpha");
-    await userEvent.type(screen.getByLabelText(/search/i), "gamma project");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "gamma project");
     await waitFor(() => {
       expect(screen.queryByText("alpha")).not.toBeInTheDocument();
       expect(screen.getByText("gamma")).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe("ProjectListPage — search filter", () => {
   it("filters rows by leader code/name", async () => {
     await renderPage(adminUser, [projectA, projectB, projectC]);
     await screen.findByText("alpha");
-    await userEvent.type(screen.getByLabelText(/search/i), "zoe");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "zoe");
     await waitFor(() => {
       expect(screen.queryByText("alpha")).not.toBeInTheDocument();
       expect(screen.getByText("gamma")).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("ProjectListPage — Involve filter", () => {
   it("search AND Involve combine (commutative order)", async () => {
     await renderPage(adminUser, [projectA, projectB, projectC]);
     await screen.findByText("alpha");
-    await userEvent.type(screen.getByLabelText(/search/i), "alpha");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "alpha");
     await userEvent.click(screen.getByRole("checkbox", { name: /involve/i }));
     await waitFor(() => {
       expect(screen.getByText("alpha")).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe("ProjectListPage — search filter spans tags", () => {
   it("filters rows by tag value substring (case-insensitive) through the single search field", async () => {
     await renderPage(adminUser, [projectA, projectB, projectC]);
     await screen.findByText("alpha");
-    await userEvent.type(screen.getByLabelText(/search/i), "demo");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "demo");
     await waitFor(() => {
       expect(screen.getByText("alpha")).toBeInTheDocument();
       expect(screen.queryByText("beta")).not.toBeInTheDocument();
@@ -220,7 +220,7 @@ describe("ProjectListPage — search filter spans tags", () => {
     // its tag, even though no code/description/leader contains "002".
     await renderPage(adminUser, [projectA, projectB, projectC]);
     await screen.findByText("alpha");
-    await userEvent.type(screen.getByLabelText(/search/i), "002");
+    await userEvent.type(screen.getByPlaceholderText(/search/i), "002");
     await waitFor(() => {
       expect(screen.queryByText("alpha")).not.toBeInTheDocument();
       expect(screen.getByText("beta")).toBeInTheDocument();

@@ -355,10 +355,15 @@ describe("CrfFormTable", () => {
   it("renders the QC chip with dashed border styling (variant=outlined)", () => {
     renderTable({ missions });
     const row1 = screen.getByText("Adverse Events").closest("tr")!;
-    // Chip with label "bob · QC" — the qc assignee uses outlined
-    // variant per design (dashed border).
-    const qcChip = within(row1).getByText(/qc/i);
-    expect(qcChip).toBeInTheDocument();
+    // The chip label is the assignee's name only — the role is carried by
+    // the border style (QC dashed, DEV solid), and both chips are outlined.
+    const qcChip = within(row1).getByText("bob").closest(".MuiChip-root")!;
+    expect(qcChip).toHaveClass("MuiChip-outlined");
+    expect(getComputedStyle(qcChip).borderStyle).toBe("dashed");
+
+    const devChip = within(row1).getByText("alice").closest(".MuiChip-root")!;
+    expect(devChip).toHaveClass("MuiChip-outlined");
+    expect(getComputedStyle(devChip).borderStyle).toBe("solid");
   });
 
   it("shows the Approved chip on a row whose approved flag is true", () => {
