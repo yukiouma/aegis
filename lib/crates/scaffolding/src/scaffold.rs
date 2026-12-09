@@ -190,6 +190,42 @@ mod tests {
     use super::*;
     use crate::context::Context;
     use chrono::NaiveDate;
+    use std::path::MAIN_SEPARATOR_STR;
+
+    /// An absolute path in the host's own syntax — `D:\studies` on
+    /// Windows, `/studies` everywhere else.
+    ///
+    /// The crate plans paths for the *local* disk: the desktop's applier
+    /// executes them with `std::fs`, so a path is only meaningful in the
+    /// host platform's syntax. The tests therefore speak the host's
+    /// dialect rather than assuming Windows.
+    fn abs_path(dir: &str) -> String {
+        if cfg!(windows) {
+            format!("D:\\{dir}")
+        } else {
+            format!("/{dir}")
+        }
+    }
+
+    /// The shared base every project is scaffolded under.
+    fn root() -> String {
+        abs_path("studies")
+    }
+
+    /// A path built from `base` and `segments`, in the host's syntax.
+    fn path(base: &str, segments: &[&str]) -> String {
+        let mut out = base.to_string();
+        for segment in segments {
+            out.push_str(MAIN_SEPARATOR_STR);
+            out.push_str(segment);
+        }
+        out
+    }
+
+    /// A path relative to the current directory, in the host's syntax.
+    fn relative(segments: &[&str]) -> String {
+        segments.join(MAIN_SEPARATOR_STR)
+    }
 
     fn ctx() -> Context {
         Context::new(
@@ -240,22 +276,22 @@ mod tests {
             "{{ product | lowercase }}",
             vec![dir("{{ trial }}", vec![dir("01_raw", vec![])])],
         )];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
-        assert_eq!(plan.root, PathBuf::from("D:\\studies"));
+        let plan = build(&root(), &tree, &ctx()).unwrap();
+        assert_eq!(plan.root, PathBuf::from(root()));
         let paths: Vec<_> = plan
             .steps
             .iter()
             .map(|s| match s {
-                Step::MakeDir { path } => path.clone(),
+                Step::MakeDir { path } => path.display().to_string(),
                 _ => panic!("expected MakeDir"),
             })
             .collect();
         assert_eq!(
             paths,
             vec![
-                PathBuf::from("D:\\studies\\ak001"),
-                PathBuf::from("D:\\studies\\ak001\\001"),
-                PathBuf::from("D:\\studies\\ak001\\001\\01_raw"),
+                path(&root(), &["ak001"]),
+                path(&root(), &["ak001", "001"]),
+                path(&root(), &["ak001", "001", "01_raw"]),
             ]
         );
     }
@@ -266,7 +302,7 @@ mod tests {
             "{{ branch }}",
             vec![dir("01_raw", vec![dir("02_clean", vec![])])],
         )];
-        let plan = build("D:\\studies", &tree, &ctx_without_branch()).unwrap();
+        let plan = build(&root(), &tree, &ctx_without_branch()).unwrap();
         assert!(plan.steps.is_empty());
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::UnresolvedField);
@@ -284,7 +320,7 @@ mod tests {
             "{{ product }}",
             vec![dir("{{ trial }}", vec![]), dir("01_raw", vec![])],
         )];
-        let plan = build("D:\\studies", &tree, &no_trial).unwrap();
+        let plan = build(&root(), &tree, &no_trial).unwrap();
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::UnresolvedField);
         assert_eq!(plan.skipped[0].detail.as_deref(), Some("trial"));
@@ -294,7 +330,7 @@ mod tests {
     #[test]
     fn a_malformed_template_is_skipped() {
         let tree = vec![dir("{{ study", vec![])];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::MalformedTemplate);
     }
@@ -307,7 +343,7 @@ mod tests {
             NaiveDate::from_ymd_opt(2026, 11, 6).unwrap(),
         );
         let tree = vec![dir("{{ branch }}", vec![])];
-        let plan = build("D:\\studies", &tree, &slashed).unwrap();
+        let plan = build(&root(), &tree, &slashed).unwrap();
         assert!(plan.steps.is_empty());
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::InvalidName);
@@ -316,7 +352,7 @@ mod tests {
     #[test]
     fn a_dot_dot_resolved_name_is_skipped() {
         let tree = vec![dir("..", vec![])];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::InvalidName);
     }
@@ -324,7 +360,7 @@ mod tests {
     #[test]
     fn a_file_node_with_no_reference_is_skipped() {
         let tree = vec![file("spec.docx", None)];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert!(plan.steps.is_empty());
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::NoReference);
@@ -332,48 +368,50 @@ mod tests {
 
     #[test]
     fn a_file_node_with_a_reference_becomes_a_copy_step() {
-        let tree = vec![file("{{ trial }}.docx", Some("D:\\sop\\spec.docx"))];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let source = path(&abs_path("sop"), &["spec.docx"]);
+        let tree = vec![file("{{ trial }}.docx", Some(&source))];
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert_eq!(
             plan.steps,
             vec![Step::CopyFile {
-                from: PathBuf::from("D:\\sop\\spec.docx"),
-                to: PathBuf::from("D:\\studies\\001.docx"),
+                from: PathBuf::from(&source),
+                to: PathBuf::from(path(&root(), &["001.docx"])),
             }]
         );
     }
 
     #[test]
     fn a_relative_reference_resolves_against_the_rootpath() {
-        let tree = vec![file("spec.docx", Some("sop\\spec.docx"))];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let tree = vec![file("spec.docx", Some(&relative(&["sop", "spec.docx"])))];
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert_eq!(
             plan.steps,
             vec![Step::CopyFile {
-                from: PathBuf::from("D:\\studies\\sop\\spec.docx"),
-                to: PathBuf::from("D:\\studies\\spec.docx"),
+                from: PathBuf::from(path(&root(), &["sop", "spec.docx"])),
+                to: PathBuf::from(path(&root(), &["spec.docx"])),
             }]
         );
     }
 
     #[test]
     fn a_directory_with_a_migration_becomes_a_copy_dir_files_step() {
+        let source = path(&abs_path("sop"), &["raw"]);
         let mut node = dir("01_raw", vec![]);
         node.migration = Some(Migration {
-            directory: "D:\\sop\\raw".to_string(),
+            directory: source.clone(),
             filter: vec!["*.sas7bdat".to_string()],
         });
         let tree = vec![node];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert_eq!(
             plan.steps,
             vec![
                 Step::MakeDir {
-                    path: PathBuf::from("D:\\studies\\01_raw")
+                    path: PathBuf::from(path(&root(), &["01_raw"]))
                 },
                 Step::CopyDirFiles {
-                    from_dir: PathBuf::from("D:\\sop\\raw"),
-                    to_dir: PathBuf::from("D:\\studies\\01_raw"),
+                    from_dir: PathBuf::from(&source),
+                    to_dir: PathBuf::from(path(&root(), &["01_raw"])),
                     filter: vec!["*.sas7bdat".to_string()],
                 },
             ]
@@ -382,25 +420,29 @@ mod tests {
 
     #[test]
     fn a_skipped_node_reports_its_parent_path_with_the_raw_name() {
+        let source = path(&abs_path("sop"), &["spec.docx"]);
         let tree = vec![dir(
             "01_raw",
-            vec![file("{{ branch }}.docx", Some("D:\\sop\\spec.docx"))],
+            vec![file("{{ branch }}.docx", Some(&source))],
         )];
-        let plan = build("D:\\studies", &tree, &ctx_without_branch()).unwrap();
+        let plan = build(&root(), &tree, &ctx_without_branch()).unwrap();
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::UnresolvedField);
         assert_eq!(
             plan.skipped[0].path,
-            "D:\\studies\\01_raw\\{{ branch }}.docx"
+            path(&root(), &["01_raw", "{{ branch }}.docx"])
         );
     }
 
     #[test]
     fn a_file_node_with_no_reference_reports_its_resolved_path() {
         let tree = vec![dir("01_raw", vec![file("spec.docx", None)])];
-        let plan = build("D:\\studies", &tree, &ctx()).unwrap();
+        let plan = build(&root(), &tree, &ctx()).unwrap();
         assert_eq!(plan.skipped.len(), 1);
         assert_eq!(plan.skipped[0].reason, SkipReason::NoReference);
-        assert_eq!(plan.skipped[0].path, "D:\\studies\\01_raw\\spec.docx");
+        assert_eq!(
+            plan.skipped[0].path,
+            path(&root(), &["01_raw", "spec.docx"])
+        );
     }
 }
