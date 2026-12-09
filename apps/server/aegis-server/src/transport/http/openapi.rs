@@ -34,8 +34,10 @@ use crate::transport::http::error::ErrorBody;
 /// there. The schema registry below still has to be explicit
 /// because `utoipa-axum` only collects paths, not schemas. The
 /// `SecurityAddon` modifier registers the `BearerAuth` security
-/// scheme that `refresh` and `logout` reference via
-/// `security(("BearerAuth" = []))`.
+/// scheme that the protected routes reference via
+/// `security(("BearerAuth" = []))`. `refresh` and the registration
+/// route are deliberately not among them — neither consumes an
+/// access token.
 #[derive(OpenApi)]
 #[openapi(
     info(
