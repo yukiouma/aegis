@@ -1886,6 +1886,37 @@ mod tests {
         assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
     }
 
+    #[tokio::test]
+    async fn list_reference_forms_maps_a_repository_failure_to_500() {
+        let crf = MockCrfService {
+            list_reference_forms_err: Some(apis::crf::CrfApiError::Repository("boom".into())),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request(
+                "GET",
+                "/api/crf/reference-forms",
+                None,
+                Some("Bearer tok"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    async fn get_form_by_id_maps_a_repository_failure_to_500() {
+        let crf = MockCrfService {
+            get_form_by_id_err: Some(apis::crf::CrfApiError::Repository("boom".into())),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(request("GET", "/api/crf/forms/7", None, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::INTERNAL_SERVER_ERROR);
+    }
+
     // ---- harness -----------------------------------------------------
 
     #[tokio::test]

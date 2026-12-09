@@ -229,4 +229,11 @@ mod tests {
         assert!(sql.contains("crf_forms_version_code_unique"));
         assert!(sql.contains("crf_forms_set_updated_at"));
     }
+
+    #[test]
+    fn reference_migration_adds_the_column_idempotently() {
+        let sql = include_str!("../../../../migrations/20261208090139_add_crf_forms_reference.sql");
+        assert!(sql.contains("ADD COLUMN IF NOT EXISTS reference"));
+        assert!(sql.contains("BOOLEAN NOT NULL DEFAULT FALSE"));
+    }
 }
