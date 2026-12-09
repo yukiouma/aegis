@@ -1,8 +1,9 @@
 # mission
 
 Lifecycle for project-scoped `Mission` aggregates, their
-`Assignee` join rows, and the `MissionIssue` thread attached to
-each mission. Each mission belongs to exactly one project,
+`Assignee` join rows, the `MissionIssue` thread attached to
+each mission, and the `MissionAgentNote` an agent leaves on a
+mission. Each mission belongs to exactly one project,
 carries a `MissionKind` (`crf` | `sdtm` | `adam` | `tfl`), and
 names a human-readable `mission_code` (e.g. `CRF-V1`).
 Assignees attach users to a mission under a `MissionRole`
@@ -11,6 +12,13 @@ mission. Each mission has an append-only thread of
 `MissionIssue`s, each carrying an `IssueState` (`opened` |
 `closed`), an optional `target_item`, an `issuer`, a mutable
 `description`, and an ordered `Vec<IssueComment>` thread.
+
+Each mission also carries `MissionAgentNote`s — an agent's
+working notes, recording what the agent did on the mission and
+why it decided to do it that way. A note records the
+`invoker` (the user who called the agent, taken from the
+caller's session and never from the request payload) and a
+mutable `content`.
 
 Mission write operations (create mission, delete mission, add
 assignee, remove assignee) are gated on the caller being a
@@ -26,6 +34,15 @@ Mission-issue write operations use a finer-grained rule:
   assignee (allowed even on closed issues);
 - **append comment** — project leader OR any assignee (DEV or
   QC) on the mission.
+
+Mission agent notes use one rule for every write:
+- **create / update / delete** — project leader OR any
+  assignee (DEV or QC) on the mission.
+
+Reading a note is open to any authenticated user, like
+reading a mission or an issue. The note's content can be
+large, so listing a mission's notes returns a summary without
+the content; the content is fetched one note at a time.
 
 This crate is a business lib crate; see
 `docs/guidelines/lib-crate-development.md` for the cross-cutting
@@ -49,6 +66,8 @@ covers the issue + comment aggregate.
     │   ├── issue_state.rs                      # Opened | Closed
     │   ├── issue_comment.rs                    # IssueComment (Serialize/Deserialize for jsonb)
     │   ├── issue.rs                            # MissionIssue aggregate
+    │   ├── mission_agent_note.rs               # MissionAgentNote aggregate
+    │   ├── mission_agent_note_lookup.rs        # MissionAgentNoteRepository port
     │   ├── project_lookup.rs                   # is_leader lookup port
     │   ├── user_lookup.rs                      # get_by_code lookup port
     │   ├── mission_lookup.rs                   # MissionRepository port
@@ -63,6 +82,7 @@ covers the issue + comment aggregate.
     │   ├── error.rs                            # UsecaseError + From<DomainError>
     │   ├── mission_usecase.rs                  # MissionUsecase<R, A, P, U>
     │   ├── issue_usecase.rs                    # MissionIssueUsecase<R, A, P, I>
+    │   ├── mission_agent_note_usecase.rs       # MissionAgentNoteUsecase<M, A, P, N>
     │   └── tests.rs                            # in-memory wire-up tests
     ├── adapter.rs
     ├── adapter/
@@ -78,7 +98,8 @@ covers the issue + comment aggregate.
     │       ├── mission_repo.rs                 # MissionRepository impl
     │       ├── assignee_repo.rs                # AssigneeRepository impl (+ is_assignee)
     │       ├── issue_repo.rs                   # MissionIssueRepository impl
-    │       └── row.rs                          # MissionRow + AssigneeRow + IssueRow
+    │       ├── agent_note_repo.rs              # MissionAgentNoteRepository impl
+    │       └── row.rs                          # MissionRow + AssigneeRow + IssueRow + AgentNoteRow
     ├── service/
     │   ├── project.rs                          # MissionProjectLookupImpl
     │   └── user.rs                             # MissionUserLookupImpl
@@ -104,7 +125,7 @@ live-DB integration tests use the disposable `AEGIS_TEST_DATABASE_URL`
 ```rust
 use sqlx::postgres::PgPoolOptions;
 use mission::{
-    AssigneeRepo, IssueRepo, MissionRepo, MissionServiceImpl,
+    AgentNoteRepo, AssigneeRepo, IssueRepo, MissionRepo, MissionServiceImpl,
 };
 use mission::service::project::ProjectLookupImpl;
 use mission::service::user::UserLookupImpl;
@@ -121,7 +142,8 @@ let pool = PgPoolOptions::new()
 // ports.
 let mission_repo = Arc::new(MissionRepo::new(pool.clone()));
 let assignee_repo = Arc::new(AssigneeRepo::new(pool.clone()));
-let issue_repo = Arc::new(IssueRepo::new(pool));
+let issue_repo = Arc::new(IssueRepo::new(pool.clone()));
+let agent_note_repo = Arc::new(AgentNoteRepo::new(pool));
 let projects = Arc::new(ProjectLookupImpl::new(project_service));
 let users = Arc::new(UserLookupImpl::new(user_service));
 
@@ -161,6 +183,34 @@ to be either a project leader or a mission QC assignee; the
 comment-append method additionally accepts a mission DEV
 assignee.
 
+## Mission agent notes
+
+Each `MissionAgentNote` is an agent's working note on a mission:
+what it did on the mission, and why it decided to do it that
+way. The aggregate is hydrated from a single Postgres row; the
+`invoker` is the user who called the agent, written once at
+insert and never rewritten. Editing a note changes its `content`
+only.
+
+The five new `apis::mission::MissionService` methods are:
+
+- `list_agent_notes_by_mission({ mission_id })` — the notes on a
+  mission, as summaries **without** their content
+- `get_agent_note_by_id(note_id)` — one note, with its content
+- `create_agent_note(actor, { mission_id, content })`
+- `update_agent_note(actor, note_id, { content })`
+- `delete_agent_note(actor, note_id)` — hard delete
+
+Authorisation is enforced inside
+`MissionAgentNoteUsecase::ensure_can_manage` (see
+`usecase/mission_agent_note_usecase.rs`): every write requires
+the caller to be a project leader or an assignee of the mission
+in either mission role. Reads are open to any authenticated
+caller.
+
+The note carries no link to the agent conversation that produced
+it; see `docs/adr/0011-a-mission-agent-note-links-to-nothing.md`.
+
 ## Tests
 
 ```bash
@@ -169,8 +219,9 @@ cargo test -p mission -- --ignored --test-threads=1    # when AEGIS_TEST_DATABAS
 ```
 
 The live-DB integration tests are destructive on purpose: they
-drop the live `missions`, `assignees`, `mission_issues`, and
-`_sqlx_migrations` tables before each run.
+drop the live `missions`, `assignees`, `mission_issues`,
+`mission_agent_notes`, and `_sqlx_migrations` tables before each
+run.
 
 ## HTTP surface (aegis-server)
 

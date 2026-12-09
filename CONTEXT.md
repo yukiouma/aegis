@@ -116,6 +116,15 @@ The thing a **mission issue** is raised against inside its mission.
 _Avoid_: Subject, Target
 _Defined in_: `lib/crates/mission/src/domain/issue.rs`
 
+**Mission agent note**:
+A note an agent leaves on a mission, recording what it did on the mission
+and why it decided to do it that way. It records the **invoker** — the user
+who called the agent — not the agent's identity. Its content is editable and
+it can be deleted; only a mission assignee or the project's leader may
+change or remove it. Any authenticated user may read one.
+_Avoid_: Comment, Memo, Log, Journal entry
+_Defined in_: `lib/crates/mission/src/domain/mission_agent_note.rs`
+
 ## CRF
 
 **CRF version**:

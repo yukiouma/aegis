@@ -1,6 +1,7 @@
 //! The crate's own `MissionService` facade. `MissionServiceImpl`
 //! implements `apis::mission::MissionService` on top of
-//! `MissionUsecase` + `MissionIssueUsecase`.
+//! `MissionUsecase` + `MissionIssueUsecase` +
+//! `MissionAgentNoteUsecase`.
 
 pub mod issue_service;
 pub mod service;

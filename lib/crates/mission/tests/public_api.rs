@@ -5,16 +5,21 @@
 //! `cargo test -p mission` time.
 
 use apis::mission::{
-    Actor, AppendCommentRequest, AssigneeData, AssigneeView as ApiAssigneeView, CloseIssueRequest,
-    CreateIssueRequest, CreateMissionRequest, IssueCommentView as ApiIssueCommentView,
-    IssueState as ApiIssueState, IssueView as ApiIssueView, ListIssuesByMissionRequest,
+    Actor, AgentNoteSummaryView as ApiAgentNoteSummaryView, AgentNoteView as ApiAgentNoteView,
+    AppendCommentRequest, AssigneeData, AssigneeView as ApiAssigneeView, CloseIssueRequest,
+    CreateAgentNoteRequest, CreateIssueRequest, CreateMissionRequest,
+    IssueCommentView as ApiIssueCommentView, IssueState as ApiIssueState,
+    IssueView as ApiIssueView, ListAgentNotesByMissionRequest, ListIssuesByMissionRequest,
     MissionApiError, MissionKind as ApiMissionKind, MissionRole as ApiMissionRole, MissionService,
-    MissionView as ApiMissionView, ReopenIssueRequest, UpdateIssueDescriptionRequest,
+    MissionView as ApiMissionView, ReopenIssueRequest, UpdateAgentNoteRequest,
+    UpdateIssueDescriptionRequest,
 };
 use chrono::{TimeZone, Utc};
 use mission::{
-    Assignee, AssigneeRepo, AssigneeRepository, CreateIssue, DomainError, IssueComment, IssueRepo,
-    IssueState, Mission, MissionIssue, MissionIssueRepository, MissionIssueUsecase,
+    AgentNoteRepo, AgentNoteSummaryView, AgentNoteView, Assignee, AssigneeRepo, AssigneeRepository,
+    CreateAgentNote, CreateIssue, DomainError, IssueComment, IssueRepo, IssueState, Mission,
+    MissionAgentNote, MissionAgentNoteNew, MissionAgentNoteRepository, MissionAgentNoteUsecase,
+    MissionAgentNoteUsecaseConfig, MissionIssue, MissionIssueRepository, MissionIssueUsecase,
     MissionIssueUsecaseConfig, MissionKind, MissionRepo, MissionRepository, MissionRole,
     MissionServiceImpl, MissionUsecase, MissionUsecaseConfig, ProjectLookup, ProjectLookupImpl,
     UsecaseError, UserLookup, UserLookupImpl,
@@ -30,6 +35,7 @@ fn domain_types_are_nameable_from_crate_root() {
     fn assert_mission_kind(_: MissionKind) {}
     fn assert_mission_role(_: MissionRole) {}
     fn assert_issue_state(_: IssueState) {}
+    fn assert_mission_agent_note(_: MissionAgentNote) {}
 
     assert_mission_kind(MissionKind::Crf);
     assert_mission_kind(MissionKind::Sdtm);
@@ -43,6 +49,7 @@ fn domain_types_are_nameable_from_crate_root() {
     let _ = assert_assignee;
     let _ = assert_mission_issue;
     let _ = assert_issue_comment;
+    let _ = assert_mission_agent_note;
 }
 
 #[test]
@@ -58,6 +65,9 @@ fn domain_error_variants_are_nameable() {
     assert_dom(DomainError::EmptyIssueDescription);
     assert_dom(DomainError::EmptyIssueIssuer);
     assert_dom(DomainError::EmptyCommentContent);
+    assert_dom(DomainError::EmptyAgentNoteContent);
+    assert_dom(DomainError::EmptyAgentNoteInvoker);
+    assert_dom(DomainError::AgentNoteNotFound);
     assert_dom(DomainError::ProjectNotFound("p1".into()));
     assert_dom(DomainError::UserNotFound("u1".into()));
     assert_dom(DomainError::Repository("boom".into()));
@@ -105,7 +115,8 @@ fn repo_constructors_accept_a_pg_pool() {
     let ctor_m: fn(PgPool) -> MissionRepo = MissionRepo::new;
     let ctor_a: fn(PgPool) -> AssigneeRepo = AssigneeRepo::new;
     let ctor_i: fn(PgPool) -> IssueRepo = IssueRepo::new;
-    let _ = (ctor_m, ctor_a, ctor_i);
+    let ctor_n: fn(PgPool) -> AgentNoteRepo = AgentNoteRepo::new;
+    let _ = (ctor_m, ctor_a, ctor_i, ctor_n);
 }
 
 #[test]
@@ -113,11 +124,13 @@ fn ports_can_be_dispatched_dynamically() {
     fn assert_box_dyn_mr<R: MissionRepository + 'static>() {}
     fn assert_box_dyn_ar<R: AssigneeRepository + 'static>() {}
     fn assert_box_dyn_ir<R: MissionIssueRepository + 'static>() {}
+    fn assert_box_dyn_nr<R: MissionAgentNoteRepository + 'static>() {}
     fn assert_box_dyn_pl<P: ProjectLookup + 'static>() {}
     fn assert_box_dyn_ul<U: UserLookup + 'static>() {}
     assert_box_dyn_mr::<MissionRepo>();
     assert_box_dyn_ar::<AssigneeRepo>();
     assert_box_dyn_ir::<IssueRepo>();
+    assert_box_dyn_nr::<AgentNoteRepo>();
     assert_box_dyn_pl::<ProjectLookupImpl>();
     assert_box_dyn_ul::<UserLookupImpl>();
 }
@@ -128,6 +141,8 @@ fn api_view_dtos_are_nameable() {
     fn assert_assignee(_: ApiAssigneeView) {}
     fn assert_issue(_: ApiIssueView) {}
     fn assert_issue_comment(_: ApiIssueCommentView) {}
+    fn assert_agent_note(_: ApiAgentNoteView) {}
+    fn assert_agent_note_summary(_: ApiAgentNoteSummaryView) {}
     fn assert_kind(_: ApiMissionKind) {}
     fn assert_role(_: ApiMissionRole) {}
     fn assert_state(_: ApiIssueState) {}
@@ -167,6 +182,21 @@ fn api_view_dtos_are_nameable() {
         created_at: now,
         updated_at: now,
     });
+    assert_agent_note(ApiAgentNoteView {
+        id: 1,
+        mission_id: 1,
+        invoker: "u1".into(),
+        content: "c".into(),
+        created_at: now,
+        updated_at: now,
+    });
+    assert_agent_note_summary(ApiAgentNoteSummaryView {
+        id: 1,
+        mission_id: 1,
+        invoker: "u1".into(),
+        created_at: now,
+        updated_at: now,
+    });
     let _ = assert_issue_comment;
 }
 
@@ -177,6 +207,7 @@ fn api_error_variants_are_nameable() {
     assert_err(MissionApiError::NotFound);
     assert_err(MissionApiError::AssigneeNotFound);
     assert_err(MissionApiError::IssueNotFound);
+    assert_err(MissionApiError::AgentNoteNotFound);
     assert_err(MissionApiError::MissionNotFoundForIssue(1));
     assert_err(MissionApiError::ProjectNotFound("p1".into()));
     assert_err(MissionApiError::UserNotFound("u1".into()));
@@ -208,6 +239,14 @@ fn api_requests_have_expected_field_shape() {
             role: ApiMissionRole::Dev,
         }],
     };
+    let _create_note = CreateAgentNoteRequest {
+        mission_id: 1,
+        content: "c".into(),
+    };
+    let _update_note = UpdateAgentNoteRequest {
+        content: "c".into(),
+    };
+    let _list_notes = ListAgentNotesByMissionRequest { mission_id: 1 };
     let _actor = Actor {
         user_code: "u1".into(),
     };
@@ -231,6 +270,9 @@ fn api_requests_have_expected_field_shape() {
     // Lock the field shape of CreateIssue inside the usecase layer.
     let _uc: fn(CreateIssue) -> (i64, Option<String>, String) =
         |c| (c.mission_id, c.target_item, c.description);
+    // Lock the field shape of CreateAgentNote inside the usecase
+    // layer — the invoker is deliberately absent from it.
+    let _uc: fn(CreateAgentNote) -> (i64, String) = |c| (c.mission_id, c.content);
 }
 
 #[test]
@@ -240,7 +282,14 @@ fn mission_service_impl_is_object_safe() {
     // object-safety is checked at compile time without ever
     // constructing an instance.
     let _: fn(
-        MissionServiceImpl<MissionRepo, AssigneeRepo, ProjectLookupImpl, UserLookupImpl, IssueRepo>,
+        MissionServiceImpl<
+            MissionRepo,
+            AssigneeRepo,
+            ProjectLookupImpl,
+            UserLookupImpl,
+            IssueRepo,
+            AgentNoteRepo,
+        >,
     ) -> Box<dyn MissionService> = |s| Box::new(s);
 }
 
@@ -257,9 +306,67 @@ fn mission_usecase_can_be_built_from_config() {
 
 #[test]
 #[allow(clippy::type_complexity)]
+fn agent_note_usecase_can_be_built_from_config() {
+    let _: fn(
+        MissionAgentNoteUsecaseConfig<MissionRepo, AssigneeRepo, ProjectLookupImpl, AgentNoteRepo>,
+    ) -> MissionAgentNoteUsecase<
+        MissionRepo,
+        AssigneeRepo,
+        ProjectLookupImpl,
+        AgentNoteRepo,
+    > = |cfg| MissionAgentNoteUsecase::new(cfg);
+}
+
+#[test]
+#[allow(clippy::type_complexity)]
 fn issue_usecase_can_be_built_from_config() {
     let _: fn(
         MissionIssueUsecaseConfig<MissionRepo, AssigneeRepo, ProjectLookupImpl, IssueRepo>,
     ) -> MissionIssueUsecase<MissionRepo, AssigneeRepo, ProjectLookupImpl, IssueRepo> =
         |cfg| MissionIssueUsecase::new(cfg);
+}
+
+#[test]
+fn agent_note_new_has_expected_field_shape() {
+    // Lock the persistence-input shape: the invoker travels with
+    // the note, but it is the usecase that fills it in.
+    let _new: fn(MissionAgentNoteNew) -> (i64, String, String) =
+        |n| (n.mission_id, n.invoker, n.content);
+}
+
+#[test]
+#[allow(clippy::type_complexity)]
+fn agent_note_usecase_config_has_expected_field_shape() {
+    let _assert_config_shape: fn(
+        MissionAgentNoteUsecaseConfig<MissionRepo, AssigneeRepo, ProjectLookupImpl, AgentNoteRepo>,
+    ) = |cfg| {
+        let _: &MissionRepo = &cfg.mission_repo;
+        let _: &AssigneeRepo = &cfg.assignee_repo;
+        let _: &ProjectLookupImpl = &cfg.project_lookup;
+        let _: &AgentNoteRepo = &cfg.note_repo;
+    };
+}
+
+#[test]
+fn agent_note_usecase_views_are_nameable() {
+    // The usecase projects a note two ways: a summary without the
+    // content for the list, and the full note for the single read.
+    fn assert_summary(_: AgentNoteSummaryView) {}
+    fn assert_full(_: AgentNoteView) {}
+    let now = Utc.timestamp_opt(0, 0).unwrap();
+    assert_summary(AgentNoteSummaryView {
+        id: 1,
+        mission_id: 1,
+        invoker: "u1".into(),
+        created_at: now,
+        updated_at: now,
+    });
+    assert_full(AgentNoteView {
+        id: 1,
+        mission_id: 1,
+        invoker: "u1".into(),
+        content: "c".into(),
+        created_at: now,
+        updated_at: now,
+    });
 }

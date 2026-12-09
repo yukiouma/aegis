@@ -5,10 +5,11 @@ use chrono::{DateTime, Utc};
 use sqlx::types::Json;
 
 use crate::domain::{
-    Assignee, IssueComment, IssueState, Mission, MissionIssue, MissionKind, MissionRole,
+    Assignee, IssueComment, IssueState, Mission, MissionAgentNote, MissionIssue, MissionKind,
+    MissionRole,
 };
 
-use super::row::{AssigneeRow, IssueRow, MissionRow};
+use super::row::{AgentNoteRow, AssigneeRow, IssueRow, MissionRow};
 
 #[test]
 fn mission_row_to_domain() {
@@ -137,6 +138,38 @@ fn mission_issues_migration_has_checks_and_trigger() {
     assert!(sql.contains("mission_issues_set_updated_at"));
     assert!(sql.contains("BEFORE UPDATE ON mission_issues"));
     assert!(sql.contains("mission_issues_by_mission_state"));
+}
+
+#[test]
+fn agent_note_row_to_domain() {
+    let now = DateTime::<Utc>::from_timestamp(0, 0).unwrap();
+    let row = AgentNoteRow {
+        id: 5,
+        mission_id: 2,
+        invoker: "u1".into(),
+        content: "Fixed the AE form's date picker.".into(),
+        created_at: now,
+        updated_at: now,
+    };
+    let note = MissionAgentNote::try_from(row).unwrap();
+    assert_eq!(note.id, 5);
+    assert_eq!(note.mission_id, 2);
+    assert_eq!(note.invoker, "u1");
+    assert_eq!(note.content, "Fixed the AE form's date picker.");
+}
+
+#[test]
+fn mission_agent_notes_migration_has_checks_and_trigger() {
+    let sql = read_migration("20261209125737_create_mission_agent_notes.sql");
+    assert!(sql.contains("CREATE TABLE mission_agent_notes"));
+    assert!(sql.contains("REFERENCES missions(id) ON DELETE CASCADE"));
+    assert!(sql.contains("mission_agent_notes_invoker_nonempty"));
+    assert!(sql.contains("length(btrim(invoker)) > 0"));
+    assert!(sql.contains("mission_agent_notes_content_nonempty"));
+    assert!(sql.contains("length(btrim(content)) > 0"));
+    assert!(sql.contains("mission_agent_notes_set_updated_at"));
+    assert!(sql.contains("BEFORE UPDATE ON mission_agent_notes"));
+    assert!(sql.contains("mission_agent_notes_by_mission"));
 }
 
 fn read_migration(name: &str) -> String {
