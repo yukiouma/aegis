@@ -214,4 +214,99 @@ describe("AddCrfReferenceFormPage", () => {
       screen.queryByText("Choose a CRF version to see its forms."),
     ).not.toBeInTheDocument();
   });
+
+  it("filters the version's forms by code or name", async () => {
+    mockBackend({
+      list_crf_forms_by_version: () => ({
+        forms: [
+          form,
+          { ...form, id: 12, code: "VS", name: "Vital Signs" },
+        ],
+      }),
+    });
+
+    await renderPage(["/references/crf/add"]);
+
+    await userEvent.click(await screen.findByText("STUDY-1"));
+    await userEvent.click(await screen.findByText("Draft 1"));
+    expect(await screen.findByText("Vital Signs")).toBeInTheDocument();
+
+    await userEvent.type(
+      await screen.findByPlaceholderText("Search by code or name"),
+      "vital",
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Vital Signs")).toBeInTheDocument();
+  });
+
+  it("clears the keyword when the user picks another version", async () => {
+    mockBackend();
+
+    await renderPage(["/references/crf/add"]);
+
+    await userEvent.click(await screen.findByText("STUDY-1"));
+    await userEvent.click(await screen.findByText("Draft 1"));
+    await userEvent.type(
+      await screen.findByPlaceholderText("Search by code or name"),
+      "AE",
+    );
+    expect(
+      await screen.findByPlaceholderText("Search by code or name"),
+    ).toHaveValue("AE");
+
+    // Picking a version starts a new list, so the keyword starts clean.
+    await userEvent.click(await screen.findByText("Draft 1"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByPlaceholderText("Search by code or name"),
+      ).toHaveValue(""),
+    );
+  });
+
+  it("restores the version and the keyword when the user comes back from the form", async () => {
+    mockBackend();
+
+    const { router } = await renderPage(["/references/crf/add"]);
+
+    await userEvent.click(await screen.findByText("STUDY-1"));
+    await userEvent.click(await screen.findByText("Draft 1"));
+    await userEvent.type(
+      await screen.findByPlaceholderText("Search by code or name"),
+      "AE",
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByPlaceholderText("Search by code or name"),
+      ).toHaveValue("AE"),
+    );
+
+    await userEvent.click(await screen.findByLabelText("Open form detail"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/11"),
+    );
+
+    await userEvent.click(screen.getByLabelText("Back"));
+
+    // The page comes back to the version that was chosen, with the
+    // keyword still applied.
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/add"),
+    );
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(
+      await screen.findByPlaceholderText("Search by code or name"),
+    ).toHaveValue("AE");
+
+    // The tree is back on the project that owns the version, and says
+    // which version the list belongs to.
+    const versionNode = await screen.findByText("Draft 1");
+    expect(versionNode.closest("[role='treeitem']")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
 });

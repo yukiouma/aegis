@@ -222,7 +222,7 @@ describe("CrfReferenceFormListPage", () => {
     await renderPage(["/references/crf"]);
 
     expect(
-      await screen.findByLabelText("Remove from the reference forms"),
+      await screen.findByLabelText("Remove from the CRF reference forms"),
     ).toBeInTheDocument();
   });
 
@@ -239,7 +239,7 @@ describe("CrfReferenceFormListPage", () => {
 
     expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Remove from the reference forms"),
+      screen.queryByLabelText("Remove from the CRF reference forms"),
     ).not.toBeInTheDocument();
   });
 
@@ -267,14 +267,14 @@ describe("CrfReferenceFormListPage", () => {
     await renderPage(["/references/crf"]);
 
     await userEvent.click(
-      await screen.findByLabelText("Remove from the reference forms"),
+      await screen.findByLabelText("Remove from the CRF reference forms"),
     );
 
     // The removal is confirmed before it runs — nothing is written
     // until the confirmation is accepted.
     expect(
       await screen.findByText(
-        /Remove "AE — Adverse Events" from the reference forms\?/,
+        /Remove "AE — Adverse Events" from the CRF reference forms\?/,
       ),
     ).toBeInTheDocument();
     expect(writes).toEqual([]);
@@ -288,5 +288,93 @@ describe("CrfReferenceFormListPage", () => {
     await waitFor(() =>
       expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
     );
+  });
+
+  it("filters the rows by the form's code or name", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({
+        forms: [
+          referenceForm,
+          {
+            ...referenceForm,
+            id: 12,
+            code: "VS",
+            name: "Vital Signs",
+          },
+        ],
+      }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    await renderPage(["/references/crf"]);
+
+    expect(await screen.findByText("Vital Signs")).toBeInTheDocument();
+
+    await userEvent.type(
+      await screen.findByPlaceholderText("Search by code or name"),
+      "vital",
+    );
+
+    // The filter runs on the client, over the list already in hand.
+    await waitFor(() =>
+      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Vital Signs")).toBeInTheDocument();
+  });
+
+  it("carries the keyword to the form, so the back control restores it", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({
+        forms: [
+          referenceForm,
+          {
+            ...referenceForm,
+            id: 12,
+            code: "VS",
+            name: "Vital Signs",
+          },
+        ],
+      }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+      get_crf_form_by_id: () => referenceForm,
+      get_crf_form_details: () => ({ form: referenceForm, formAnnotations: [], items: [], domainAnnotations: [] }),
+    });
+
+    const { router } = await renderPage(["/references/crf"]);
+
+    await userEvent.type(
+      await screen.findByPlaceholderText("Search by code or name"),
+      "vital",
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    );
+
+    await userEvent.click(await screen.findByLabelText("Open form detail"));
+    // The filter left only the "Vital Signs" row, so that is the form
+    // that opens.
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/12"),
+    );
+
+    await userEvent.click(screen.getByLabelText("Back"));
+
+    // The catalogue comes back with the keyword still applied.
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf"),
+    );
+    expect(
+      await screen.findByPlaceholderText("Search by code or name"),
+    ).toHaveValue("vital");
+    await waitFor(() =>
+      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Vital Signs")).toBeInTheDocument();
   });
 });

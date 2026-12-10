@@ -17,6 +17,7 @@ import {
   CrfItemRow,
   annotationColor,
   sortByDomainAnnotationOrder,
+  sortItemDetailAnnotations,
   useCrfFormDetail,
   useGetCrfForm,
 } from "../../../crf";
@@ -35,11 +36,11 @@ export function CrfReferenceFormDetailPage() {
   const { t } = useI18n();
   const { formId } = useParams({ strict: false }) as { formId?: string };
   // The user may have opened this form from the catalogue or from the
-  // marking page. The route carries which, so the back control returns
-  // to whichever they came from.
-  const search = useSearch({ strict: false }) as {
-    from?: "/references/crf" | "/references/crf/add";
-  };
+  // marking page. The route carries which, along with the list they
+  // were looking at, so the back control returns them to it.
+  const search = useSearch({
+    from: "/_authed/_layout/references/crf/$formId",
+  });
   const navigate = useNavigate();
   const id =
     formId != null && Number.isFinite(Number(formId)) && Number(formId) > 0
@@ -63,7 +64,20 @@ export function CrfReferenceFormDetailPage() {
   const noDomainAnnotations =
     (detail?.domainAnnotations.length ?? 0) === 0;
 
-  const back = () => navigate({ to: search.from ?? "/references/crf" });
+  const back = () =>
+    navigate({
+      to: search.from === "/references/crf/add" ? "/references/crf/add" : "/references/crf",
+      // Carry the list the user was looking at: the keyword, and on
+      // the marking page the version and the project that owns it.
+      search:
+        search.from === "/references/crf/add"
+          ? {
+              q: search.q,
+              versionId: search.versionId,
+              project: search.project,
+            }
+          : { q: search.q },
+    });
 
   if (id == null) {
     return (
@@ -160,8 +174,6 @@ export function CrfReferenceFormDetailPage() {
           )}
           colorByDomainAnnotationId={colorByDomainAnnotationId}
           canEditAnnotations={false}
-          onEdit={() => {}}
-          onDelete={() => {}}
         />
       )}
 
@@ -182,33 +194,12 @@ export function CrfReferenceFormDetailPage() {
             detail.items.map((itemDetail) => (
               <CrfItemRow
                 key={itemDetail.item.id}
-                itemDetail={{
-                  ...itemDetail,
-                  annotations: sortByDomainAnnotationOrder(
-                    itemDetail.annotations,
-                    colorByDomainAnnotationId,
-                  ),
-                  options: itemDetail.options.map((opt) => ({
-                    ...opt,
-                    annotations: sortByDomainAnnotationOrder(
-                      opt.annotations,
-                      colorByDomainAnnotationId,
-                    ),
-                  })),
-                  units: itemDetail.units.map((u) => ({
-                    ...u,
-                    annotations: sortByDomainAnnotationOrder(
-                      u.annotations,
-                      colorByDomainAnnotationId,
-                    ),
-                  })),
-                }}
+                itemDetail={sortItemDetailAnnotations(
+                  itemDetail,
+                  colorByDomainAnnotationId,
+                )}
                 colorByDomainAnnotationId={colorByDomainAnnotationId}
                 canEditAnnotations={false}
-                onCreateAnnotation={() => {}}
-                onEditAnnotation={() => {}}
-                onDeleteAnnotation={() => {}}
-                onClearNotSubmitted={() => {}}
                 formNotSubmitted={Boolean(form?.notSubmitted)}
                 itemNotSubmitted={Boolean(itemDetail.item.notSubmitted)}
                 noDomainAnnotations={noDomainAnnotations}

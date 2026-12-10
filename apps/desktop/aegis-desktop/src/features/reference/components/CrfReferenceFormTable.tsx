@@ -43,14 +43,15 @@ export interface CrfReferenceFormTableProps {
    * Whether the current viewer may change a reference state. The add
    * control is offered only to a root or admin user.
    */
-  canAdd: boolean;
+  /**
+   * Whether the current viewer may change a reference state. Only a
+   * root or admin user may, so both the control that marks forms and
+   * the control that takes a form out of the catalogue are offered
+   * only to them.
+   */
+  canManage: boolean;
   /** Open the page that marks existing forms as reference material. */
   onAdd: () => void;
-  /**
-   * Whether the current viewer may take a form out of the catalogue.
-   * The control is offered only to a root or admin user.
-   */
-  canRemove: boolean;
   /** Take a form out of the catalogue. */
   onRemove: (form: CrfForm) => void;
 }
@@ -66,9 +67,8 @@ export function CrfReferenceFormTable({
   error,
   onRetry,
   onOpenDetail,
-  canAdd,
+  canManage,
   onAdd,
-  canRemove,
   onRemove,
 }: CrfReferenceFormTableProps) {
   const { t } = useI18n();
@@ -99,7 +99,7 @@ export function CrfReferenceFormTable({
               <TableCell>{t("reference.crf.table.project")}</TableCell>
               <TableCell>{t("reference.crf.table.version")}</TableCell>
               <TableCell align="right">
-                {canAdd ? (
+                {canManage ? (
                   <Tooltip title={t("reference.crf.add.open")}>
                     <IconButton
                       size="small"
@@ -130,7 +130,7 @@ export function CrfReferenceFormTable({
                       <LaunchIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  {canRemove ? (
+                  {canManage ? (
                     <Tooltip title={t("reference.crf.remove.open")}>
                       <IconButton
                         size="small"

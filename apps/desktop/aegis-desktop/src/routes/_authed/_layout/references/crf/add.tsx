@@ -1,28 +1,31 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
-import { api } from "../../../../../shared/api";
+import { requireAdminOrRoot } from "../../../../../shared/auth/requireAdminOrRoot";
 import { AddCrfReferenceFormPage } from "../../../../../features/reference";
 
-// Pathful route that gates the marking page on the current user's
-// role. Only `root` and `admin` may enter; everyone else is bounced
-// to the home page (they're authenticated, just not authorized to
-// change a reference state).
-//
-// The parent `/_authed` already confirmed the user is logged in by
-// the time this runs, so a failing `current_user` call counts as "not
-// authorized" rather than "not logged in" — we redirect home, not to
-// `/login`.
 export const Route = createFileRoute("/_authed/_layout/references/crf/add")({
+  // The chosen CRF version, the project that owns it and the search
+  // keyword the form list is filtered by. They live in the address so
+  // that a trip through the read-only form returns to the same list.
+  validateSearch: (raw): { q?: string; versionId?: number; project?: string } => ({
+    q: typeof raw.q === "string" && raw.q !== "" ? raw.q : undefined,
+    versionId:
+      typeof raw.versionId === "number"
+        ? raw.versionId
+        : typeof raw.versionId === "string" && raw.versionId !== ""
+          ? Number(raw.versionId)
+          : undefined,
+    project:
+      typeof raw.project === "string" && raw.project !== ""
+        ? raw.project
+        : undefined,
+  }),
+  // Pathful route that gates the marking page on the current user's
+  // role. Only `root` and `admin` may enter; everyone else is bounced
+  // to the home page (they're authenticated, just not authorized to
+  // change a reference state).
   beforeLoad: async () => {
-    let role: string | undefined;
-    try {
-      role = (await api.getCurrentUser()).role;
-    } catch {
-      role = undefined;
-    }
-    if (role !== "root" && role !== "admin") {
-      throw redirect({ to: "/" });
-    }
+    await requireAdminOrRoot();
   },
   component: AddCrfReferenceFormPage,
 });

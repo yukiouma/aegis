@@ -166,6 +166,7 @@ describe('reference catalog', () => {
     'reference.crf.remove.message',
     'reference.crf.remove.submit',
     'reference.crf.table.project',
+    'reference.crf.search.label',
     'reference.crf.table.version',
     'reference.crf.empty',
     'reference.crf.loadFailed',

@@ -564,12 +564,13 @@ export const en = {
   "reference.crf.add.selectVersion":
     "Choose a CRF version to see its forms.",
   "reference.crf.add.column.reference": "Reference",
-  "reference.crf.remove.open": "Remove from the reference forms",
-  "reference.crf.remove.title": "Remove from the reference forms",
+  "reference.crf.remove.open": "Remove from the CRF reference forms",
+  "reference.crf.remove.title": "Remove from the CRF reference forms",
   "reference.crf.remove.message":
-    'Remove "{code} — {name}" from the reference forms? The form itself is not deleted.',
+    'Remove "{code} — {name}" from the CRF reference forms? The form itself is not deleted.',
   "reference.crf.remove.submit": "Remove",
   "reference.crf.table.project": "Project",
+  "reference.crf.search.label": "Search by code or name",
   "reference.crf.table.version": "Version",
   "reference.crf.empty": "No CRF reference forms yet.",
   "reference.crf.loadFailed":

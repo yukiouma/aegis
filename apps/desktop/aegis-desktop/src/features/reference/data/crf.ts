@@ -50,6 +50,23 @@ export function useSetCrfFormReference() {
 }
 
 /**
+ * Whether a CRF form matches a search fragment, by its code or its
+ * name. The filter runs on the client — the list is already in hand,
+ * and the server has no fragment search over reference forms.
+ */
+export function crfFormMatchesFragment(
+  form: CrfForm,
+  fragment: string,
+): boolean {
+  const needle = fragment.trim().toLowerCase();
+  if (needle === "") return true;
+  return (
+    form.code.toLowerCase().includes(needle) ||
+    form.name.toLowerCase().includes(needle)
+  );
+}
+
+/**
  * Where a CRF version lives — the project that owns it and the
  * version's own name.
  */
@@ -82,6 +99,23 @@ export function useCrfVersionsByProject(
     if (versions) byProject.set(code, versions);
   });
   return byProject;
+}
+
+/**
+ * The project that owns a CRF version, among the versions already
+ * fetched.
+ *
+ * A version is only ever seen under its own project, so the versions
+ * the tree has loaded are enough to find its owner.
+ */
+export function projectCodeOfVersion(
+  versionsByProject: Map<string, CrfVersion[]>,
+  versionId: number,
+): string | undefined {
+  for (const [code, versions] of versionsByProject) {
+    if (versions.some((version) => version.id === versionId)) return code;
+  }
+  return undefined;
 }
 
 /**

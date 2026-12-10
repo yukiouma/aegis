@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Alert,
   Box,
@@ -23,9 +23,14 @@ import { useI18n } from "@aegis/ui/i18n";
 import { useListCrfForms } from "../../../crf";
 import { useListProjects } from "../../../project-list";
 import {
+  crfFormMatchesFragment,
+  projectCodeOfVersion,
   useCrfVersionsByProject,
   useSetCrfFormReference,
 } from "../../data/crf";
+import { CrfFormSearchField } from "../../components";
+import { errorMessage } from "../../../../shared/api/error";
+import { useDebouncedValue } from "../../../../shared/hooks/useDebouncedValue";
 
 /**
  * The tree's item ids. A project and a version are different kinds of
@@ -46,14 +51,29 @@ const versionItemId = (id: number) => `${VERSION_PREFIX}${id}`;
  * whether the form is reference material. Nothing is created and
  * nothing is destroyed — the form and everything it owns are
  * untouched.
+ *
+ * The chosen version and the search keyword live in the address, so a
+ * trip through the read-only form returns here to the same list.
  */
 export function AddCrfReferenceFormPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const [selectedVersionId, setSelectedVersionId] = useState<number | null>(
-    null,
+  const routeSearch = useSearch({
+    from: "/_authed/_layout/references/crf/add",
+  });
+  // The tree's expansion starts where the address says it should: a
+  // page reached with a version already chosen — coming back from a
+  // form's read-only view — opens on the project that owns it, so the
+  // version the list belongs to is visible in the tree.
+  const [expanded, setExpanded] = useState<string[]>(() =>
+    routeSearch.project ? [projectItemId(routeSearch.project)] : [],
   );
+  const selectedVersionId = routeSearch.versionId ?? null;
+  const [fragment, setFragment] = useState(routeSearch.q ?? "");
+  const debouncedFragment = useDebouncedValue(fragment, {
+    delayMs: 300,
+    maxWaitMs: 1000,
+  });
 
   const projects = useListProjects();
   const projectList = projects.data ?? [];
@@ -68,12 +88,34 @@ export function AddCrfReferenceFormPage() {
   const forms = useListCrfForms(selectedVersionId);
   const setReference = useSetCrfFormReference();
 
+  const rows = useMemo(
+    () =>
+      (forms.data ?? []).filter((form) =>
+        crfFormMatchesFragment(form, debouncedFragment),
+      ),
+    [forms.data, debouncedFragment],
+  );
+
   const handleItemClick = (itemId: string) => {
     // A project's node only opens and closes its versions — the form
     // list belongs to a version, so it changes only when a version is
     // chosen.
     if (!itemId.startsWith(VERSION_PREFIX)) return;
-    setSelectedVersionId(Number(itemId.slice(VERSION_PREFIX.length)));
+    const versionId = Number(itemId.slice(VERSION_PREFIX.length));
+    // A new version is a new list, so the keyword starts clean.
+    setFragment("");
+    void navigate({
+      to: "/references/crf/add",
+      search: (prev) => ({
+        ...prev,
+        versionId,
+        // The version's project travels with it, so the tree reopens
+        // on the same project when the user comes back.
+        project: projectCodeOfVersion(versionsByProject, versionId),
+        q: undefined,
+      }),
+      replace: true,
+    });
   };
 
   const back = () => navigate({ to: "/references/crf" });
@@ -102,6 +144,11 @@ export function AddCrfReferenceFormPage() {
               setExpanded([...itemIds])
             }
             onItemClick={(_event, itemId) => handleItemClick(itemId)}
+            // The chosen version is the one the form list belongs to,
+            // so the tree says which one it is.
+            selectedItems={
+              selectedVersionId == null ? null : versionItemId(selectedVersionId)
+            }
           >
             {projectList.map((project) => {
               const versions = versionsByProject.get(project.code) ?? [];
@@ -140,70 +187,84 @@ export function AddCrfReferenceFormPage() {
         <Box
           sx={{ flexGrow: 1, display: "flex", flexDirection: "column", gap: 2 }}
         >
+          {setReference.error && (
+            <Alert severity="error">{errorMessage(setReference.error)}</Alert>
+          )}
+
           {selectedVersionId == null ? (
             <Alert severity="info">
               {t("reference.crf.add.selectVersion")}
             </Alert>
           ) : (
-            <TableContainer
-              component={Paper}
-              sx={{ maxHeight: "calc(100vh - 220px)" }}
-            >
-              <Table size="small" stickyHeader>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>{t("crf.table.column.code")}</TableCell>
-                    <TableCell>{t("crf.table.column.name")}</TableCell>
-                    <TableCell>
-                      {t("reference.crf.add.column.reference")}
-                    </TableCell>
-                    <TableCell align="right">
-                      {t("crf.table.column.actions")}
-                    </TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {(forms.data ?? []).map((form) => (
-                    <TableRow key={form.id} hover>
-                      <TableCell>{form.code}</TableCell>
-                      <TableCell>{form.name}</TableCell>
+            <>
+              <CrfFormSearchField value={fragment} onChange={setFragment} />
+              <TableContainer
+                component={Paper}
+                sx={{ maxHeight: "calc(100vh - 220px)" }}
+              >
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>{t("crf.table.column.code")}</TableCell>
+                      <TableCell>{t("crf.table.column.name")}</TableCell>
                       <TableCell>
-                        <Switch
-                          size="small"
-                          checked={form.reference}
-                          disabled={setReference.isPending}
-                          onChange={(e) =>
-                            setReference.mutate({
-                              id: form.id,
-                              reference: e.target.checked,
-                            })
-                          }
-                        />
+                        {t("reference.crf.add.column.reference")}
                       </TableCell>
                       <TableCell align="right">
-                        <Tooltip title={t("crf.table.action.openDetail")}>
-                          <IconButton
-                            size="small"
-                            aria-label={t("crf.table.action.openDetail")}
-                            onClick={() =>
-                              navigate({
-                                to: "/references/crf/$formId",
-                                params: { formId: String(form.id) },
-                                // Carry where the user came from, so the
-                                // form's back control returns here.
-                                search: { from: "/references/crf/add" },
-                              })
-                            }
-                          >
-                            <LaunchIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
+                        {t("crf.table.column.actions")}
                       </TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+                  </TableHead>
+                  <TableBody>
+                    {rows.map((form) => (
+                      <TableRow key={form.id} hover>
+                        <TableCell>{form.code}</TableCell>
+                        <TableCell>{form.name}</TableCell>
+                        <TableCell>
+                          <Switch
+                            size="small"
+                            checked={form.reference}
+                            disabled={setReference.isPending}
+                            onChange={(e) =>
+                              setReference.mutate({
+                                id: form.id,
+                                reference: e.target.checked,
+                              })
+                            }
+                          />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Tooltip title={t("crf.table.action.openDetail")}>
+                            <IconButton
+                              size="small"
+                              aria-label={t("crf.table.action.openDetail")}
+                              onClick={() =>
+                                navigate({
+                                  to: "/references/crf/$formId",
+                                  params: { formId: String(form.id) },
+                                  // Carry where the user came from and
+                                  // what they were looking at, so the
+                                  // form's back control returns here to
+                                  // the same list.
+                                  search: {
+                                    from: "/references/crf/add",
+                                    q: fragment || undefined,
+                                    versionId: selectedVersionId,
+                                    project: routeSearch.project,
+                                  },
+                                })
+                              }
+                            >
+                              <LaunchIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
           )}
         </Box>
       </Box>
