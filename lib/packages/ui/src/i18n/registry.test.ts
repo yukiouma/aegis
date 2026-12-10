@@ -155,6 +155,8 @@ describe('reference catalog', () => {
     'reference.heading',
     'reference.crf.heading',
     'reference.crf.description',
+    'reference.crf.detail.title',
+    'reference.crf.detail.back',
     'reference.crf.table.project',
     'reference.crf.table.version',
     'reference.crf.empty',

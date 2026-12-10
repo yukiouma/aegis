@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { Box, Typography } from "@aegis/ui/mui";
 import { useI18n } from "@aegis/ui/i18n";
 
@@ -16,6 +17,7 @@ import {
  */
 export function CrfReferenceFormListPage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const forms = useListCrfReferenceForms();
   const locations = useCrfVersionLocations();
 
@@ -36,6 +38,12 @@ export function CrfReferenceFormListPage() {
         loading={forms.isLoading}
         error={forms.error}
         onRetry={() => void forms.refetch()}
+        onOpenDetail={(form) =>
+          navigate({
+            to: "/references/crf/$formId",
+            params: { formId: String(form.id) },
+          })
+        }
       />
     </Box>
   );

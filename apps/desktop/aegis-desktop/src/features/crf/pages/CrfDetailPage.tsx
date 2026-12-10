@@ -32,6 +32,7 @@ import {
   DeleteDomainAnnotationDialog,
   DomainAnnotationDialog,
   NotSubmittedChip,
+  sortByDomainAnnotationOrder,
 } from "../components";
 import {
   MissionIssueDialog,
@@ -124,34 +125,6 @@ function readOwnerItemCode(
   if (!detail || owner.kind !== "item") return null;
   const found = detail.items.find((i) => i.item.id === owner.id);
   return found ? found.item.code : null;
-}
-
-/**
- * Order annotations the same way the form's `domainAnnotations` list
- * is ordered — within a single owner (form / item / option / unit),
- * chips for the first domain annotation appear first, then the
- * second, and so on. Annotations whose domain annotation is not in
- * the map (orphaned, e.g. the server returned a domain annotation
- * the page hasn't seen yet) fall to the end.
- */
-function sortByDomainAnnotationOrder<
-  T extends { domainAnnotationId: number; id: number },
->(
-  annotations: T[],
-  indexByDomainAnnotationId: Map<number, number>,
-): T[] {
-  const fallback = Number.MAX_SAFE_INTEGER;
-  return [...annotations].sort((a, b) => {
-    const ai =
-      indexByDomainAnnotationId.get(a.domainAnnotationId) ?? fallback;
-    const bi =
-      indexByDomainAnnotationId.get(b.domainAnnotationId) ?? fallback;
-    if (ai !== bi) return ai - bi;
-    // Stable tie-breaker: keep insertion order within a single
-    // domain annotation. `Array.sort` is stable in modern engines,
-    // so this only matters if we later add a non-stable sort.
-    return a.id - b.id;
-  });
 }
 
 export function CrfDetailPage() {

@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   CircularProgress,
+  IconButton,
   Paper,
   Table,
   TableBody,
@@ -10,8 +11,10 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from "@aegis/ui/mui";
+import { Launch as LaunchIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 
 import type { ApiError, CrfForm } from "../../../shared/api";
@@ -34,6 +37,8 @@ export interface CrfReferenceFormTableProps {
   loading: boolean;
   error: ApiError | null;
   onRetry: () => void;
+  /** Open a reference form's read-only view. */
+  onOpenDetail: (form: CrfForm) => void;
 }
 
 /**
@@ -46,6 +51,7 @@ export function CrfReferenceFormTable({
   loading,
   error,
   onRetry,
+  onOpenDetail,
 }: CrfReferenceFormTableProps) {
   const { t } = useI18n();
 
@@ -74,6 +80,9 @@ export function CrfReferenceFormTable({
               <TableCell>{t("crf.table.column.name")}</TableCell>
               <TableCell>{t("reference.crf.table.project")}</TableCell>
               <TableCell>{t("reference.crf.table.version")}</TableCell>
+              <TableCell align="right">
+                {t("crf.table.column.actions")}
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -83,6 +92,17 @@ export function CrfReferenceFormTable({
                 <TableCell>{row.form.name}</TableCell>
                 <TableCell>{row.projectCode ?? ""}</TableCell>
                 <TableCell>{row.versionName ?? ""}</TableCell>
+                <TableCell align="right">
+                  <Tooltip title={t("crf.table.action.openDetail")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("crf.table.action.openDetail")}
+                      onClick={() => onOpenDetail(row.form)}
+                    >
+                      <LaunchIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

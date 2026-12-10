@@ -533,6 +533,8 @@ export const zhCN = {
   "reference.heading": "参考",
   "reference.crf.heading": "CRF 参考表单",
   "reference.crf.description": "作为参考材料保留的 CRF 表单。",
+  "reference.crf.detail.title": "CRF 参考表单",
+  "reference.crf.detail.back": "返回 CRF 参考表单",
   "reference.crf.table.project": "项目",
   "reference.crf.table.version": "版本",
   "reference.crf.empty": "暂无 CRF 参考表单。",

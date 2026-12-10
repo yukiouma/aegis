@@ -557,6 +557,8 @@ export const en = {
   "reference.heading": "References",
   "reference.crf.heading": "CRF reference forms",
   "reference.crf.description": "CRF forms kept as reference material.",
+  "reference.crf.detail.title": "CRF reference form",
+  "reference.crf.detail.back": "Back to the CRF reference forms",
   "reference.crf.table.project": "Project",
   "reference.crf.table.version": "Version",
   "reference.crf.empty": "No CRF reference forms yet.",
