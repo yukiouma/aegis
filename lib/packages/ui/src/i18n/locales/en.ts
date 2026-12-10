@@ -559,6 +559,11 @@ export const en = {
   "reference.crf.description": "CRF forms kept as reference material.",
   "reference.crf.detail.title": "CRF reference form",
   "reference.crf.detail.back": "Back to the CRF reference forms",
+  "reference.crf.add.heading": "Add CRF reference forms",
+  "reference.crf.add.open": "Add CRF reference forms",
+  "reference.crf.add.selectVersion":
+    "Choose a CRF version to see its forms.",
+  "reference.crf.add.column.reference": "Reference",
   "reference.crf.table.project": "Project",
   "reference.crf.table.version": "Version",
   "reference.crf.empty": "No CRF reference forms yet.",

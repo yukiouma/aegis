@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
 import { AegisThemeProvider } from "@aegis/ui/theme";
@@ -10,9 +11,8 @@ import { renderWithFullRouter } from "../../helpers/file-route-utils";
 import { mockCommands, mockInvoke } from "../../helpers/tauri-mock";
 import { TestQueryProvider } from "../../helpers/test-query-provider";
 
-function renderPage(initialEntries: string[]) {
-  return renderWithFullRouter({
-    initialEntries,
+async function renderPage(initialEntries: string[]) {
+  return renderWithFullRouter({    initialEntries,
     wrapper: ({ children }) => (
       <AegisThemeProvider>
         <TestQueryProvider>
@@ -153,5 +153,42 @@ describe("CrfReferenceFormListPage", () => {
       await screen.findByText(/Could not load the CRF reference forms/),
     ).toBeInTheDocument();
     expect(screen.queryByText("No CRF reference forms yet.")).not.toBeInTheDocument();
+  });
+
+  it("offers an admin the control that opens the marking page", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({ forms: [referenceForm] }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    const { router } = await renderPage(["/references/crf"]);
+
+    await userEvent.click(
+      await screen.findByLabelText("Add CRF reference forms"),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/add"),
+    );
+  });
+
+  it("hides that control from a general user", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => ({ ...admin, role: "general" }),
+      list_crf_reference_forms: () => ({ forms: [referenceForm] }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    await renderPage(["/references/crf"]);
+
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Add CRF reference forms"),
+    ).not.toBeInTheDocument();
   });
 });

@@ -221,6 +221,29 @@ pub async fn list_reference_forms(c: &HttpClient) -> Result<CrfFormListResponse,
     .await
 }
 
+/// Body for `POST /api/crf/forms/{id}/reference`. The id is in the
+/// path; the body carries only the desired flag value. Setting and
+/// unsetting are the same call with a different value — the server
+/// holds no separate "delete" for a reference.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCrfReferenceRequest {
+    pub reference: bool,
+}
+
+pub async fn set_reference(
+    c: &HttpClient,
+    id: i64,
+    body: SetCrfReferenceRequest,
+) -> Result<CrfFormViewResponse, ApiError> {
+    c.request(
+        reqwest::Method::POST,
+        &format!("/api/crf/forms/{id}/reference"),
+        Some(&body),
+    )
+    .await
+}
+
 // ---- detail composition ----
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -376,7 +399,7 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
     use std::sync::Arc;
-    use wiremock::matchers::{method, path, query_param};
+    use wiremock::matchers::{body_json, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::http::client::{HttpClient, MemoryStore, TokenStore};
@@ -634,5 +657,55 @@ mod tests {
             resp.forms[0].reference,
             "the reference flag must survive the wire"
         );
+    }
+
+    #[tokio::test]
+    async fn set_reference_posts_the_desired_state_to_the_form() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/forms/11/reference"))
+            .and(body_json(serde_json::json!({ "reference": true })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 11, "versionId": 7, "code": "AE", "name": "Adverse Events",
+                "order": 0, "notSubmitted": false, "approved": false, "reference": true,
+                "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+        let f = set_reference(
+            &client(&server),
+            11,
+            SetCrfReferenceRequest { reference: true },
+        )
+        .await
+        .unwrap();
+        assert_eq!(f.id, 11);
+        assert!(
+            f.reference,
+            "the form comes back carrying the state that was written"
+        );
+    }
+
+    #[tokio::test]
+    async fn set_reference_can_unset_the_state() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/forms/11/reference"))
+            .and(body_json(serde_json::json!({ "reference": false })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 11, "versionId": 7, "code": "AE", "name": "Adverse Events",
+                "order": 0, "notSubmitted": false, "approved": false, "reference": false,
+                "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+        let f = set_reference(
+            &client(&server),
+            11,
+            SetCrfReferenceRequest { reference: false },
+        )
+        .await
+        .unwrap();
+        assert!(!f.reference);
     }
 }

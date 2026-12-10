@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type ApiError, type CrfForm } from "../../../shared/api";
 import { queryKeys } from "../../../shared/query/keys";
@@ -14,6 +14,33 @@ export function useListCrfReferenceForms() {
   return useQuery<CrfForm[], ApiError>({
     queryKey: queryKeys.crf.referenceForms(),
     queryFn: () => api.listCrfReferenceForms(),
+  });
+}
+
+/**
+ * Set or unset a CRF form's reference state. Setting and unsetting
+ * are the same call with a different value — nothing is created and
+ * nothing is destroyed.
+ */
+export function useSetCrfFormReference() {
+  const qc = useQueryClient();
+  return useMutation<
+    CrfForm,
+    ApiError,
+    { id: number; reference: boolean }
+  >({
+    mutationFn: ({ id, reference }) => api.setCrfFormReference(id, reference),
+    onSuccess: (updated) => {
+      void qc.invalidateQueries({
+        queryKey: queryKeys.crf.referenceForms(),
+      });
+      void qc.invalidateQueries({
+        queryKey: queryKeys.crf.formsByVersion(updated.versionId),
+      });
+      void qc.invalidateQueries({
+        queryKey: queryKeys.crf.form(updated.id),
+      });
+    },
   });
 }
 

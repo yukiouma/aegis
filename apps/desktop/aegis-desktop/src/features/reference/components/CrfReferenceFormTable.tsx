@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "@aegis/ui/mui";
-import { Launch as LaunchIcon } from "@aegis/ui/icons";
+import { Add as AddIcon, Launch as LaunchIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 
 import type { ApiError, CrfForm } from "../../../shared/api";
@@ -39,6 +39,13 @@ export interface CrfReferenceFormTableProps {
   onRetry: () => void;
   /** Open a reference form's read-only view. */
   onOpenDetail: (form: CrfForm) => void;
+  /**
+   * Whether the current viewer may change a reference state. The add
+   * control is offered only to a root or admin user.
+   */
+  canAdd: boolean;
+  /** Open the page that marks existing forms as reference material. */
+  onAdd: () => void;
 }
 
 /**
@@ -52,6 +59,8 @@ export function CrfReferenceFormTable({
   error,
   onRetry,
   onOpenDetail,
+  canAdd,
+  onAdd,
 }: CrfReferenceFormTableProps) {
   const { t } = useI18n();
 
@@ -81,7 +90,17 @@ export function CrfReferenceFormTable({
               <TableCell>{t("reference.crf.table.project")}</TableCell>
               <TableCell>{t("reference.crf.table.version")}</TableCell>
               <TableCell align="right">
-                {t("crf.table.column.actions")}
+                {canAdd ? (
+                  <Tooltip title={t("reference.crf.add.open")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("reference.crf.add.open")}
+                      onClick={onAdd}
+                    >
+                      <AddIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                ) : null}
               </TableCell>
             </TableRow>
           </TableHead>

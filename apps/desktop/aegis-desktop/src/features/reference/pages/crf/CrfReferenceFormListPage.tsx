@@ -7,6 +7,7 @@ import {
   useCrfVersionLocations,
   useListCrfReferenceForms,
 } from "../../data/crf";
+import { useCurrentUser } from "../../../auth";
 
 /**
  * The catalogue of CRF reference forms — every CRF form that is
@@ -20,6 +21,10 @@ export function CrfReferenceFormListPage() {
   const navigate = useNavigate();
   const forms = useListCrfReferenceForms();
   const locations = useCrfVersionLocations();
+  // Only a root or admin user may change a reference state, so the
+  // control that marks forms is offered only to them.
+  const role = useCurrentUser().data?.role;
+  const canAdd = role === "root" || role === "admin";
 
   const rows = (forms.data ?? []).map((form) => {
     const location = locations.get(form.versionId);
@@ -44,6 +49,8 @@ export function CrfReferenceFormListPage() {
             params: { formId: String(form.id) },
           })
         }
+        canAdd={canAdd}
+        onAdd={() => navigate({ to: "/references/crf/add" })}
       />
     </Box>
   );
