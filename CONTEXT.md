@@ -139,11 +139,19 @@ in. A form carries its own approval state and its own reference state.
 _Avoid_: Form, Page, Case report form
 _Defined in_: `lib/crates/crf/src/domain/crf_form.rs`
 
-**Reference form**:
-A **CRF form** kept as reference material: it is offered to the user or the
-AI mapping CRF contents onto **project SDTM variables**. A form is a reference
-form once its reference state is set.
-_Avoid_: Reference CRF, Template form, Reference
+**Reference**:
+Material kept to be offered to the user or the AI that maps **CRF** contents
+onto **project SDTM variables**. A reference comes in kinds; the kind defined
+here is the **CRF reference form**. Not to be confused with **Study
+Reference**, an **SDTM domain category**.
+_Avoid_: Reference CRF, Template
+_Defined in_: `apps/desktop/aegis-desktop/src/features/reference`
+
+**CRF reference form**:
+A **CRF form** kept as a **reference**: it is offered to the user or the AI
+mapping CRF contents onto **project SDTM variables**. A form is a CRF
+reference form once its reference state is set.
+_Avoid_: Reference CRF, Template form, Reference form
 _Defined in_: `lib/crates/crf/src/domain/crf_form.rs`
 
 **CRF item**:

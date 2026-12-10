@@ -290,6 +290,7 @@ export const zhCN = {
 
   'nav.knowledgeBase': '知识库',
   'nav.metadata': '元数据',
+  'nav.references': '参考',
   'metadata.heading': '元数据',
   'metadata.block.sdtm': 'SDTM',
   'metadata.block.adam': 'ADaM',
@@ -527,6 +528,27 @@ export const zhCN = {
   "crf.missionAssign.remove": "移除",
   "crf.missionAssign.error.required": "请选择用户和角色",
   "crf.missionAssign.failure": "更新负责人失败",
+
+  // Reference — the kinds of reference material the application offers.
+  "reference.heading": "参考",
+  "reference.crf.heading": "CRF 参考表单",
+  "reference.crf.description": "作为参考材料保留的 CRF 表单。",
+  "reference.crf.detail.title": "CRF 参考表单",
+  "reference.crf.add.heading": "添加 CRF 参考表单",
+  "reference.crf.add.open": "添加 CRF 参考表单",
+  "reference.crf.add.back": "返回 CRF 参考表单",
+  "reference.crf.add.selectVersion": "选择一个 CRF 版本以查看其表单。",
+  "reference.crf.add.column.reference": "参考",
+  "reference.crf.remove.open": "从 CRF 参考表单中移除",
+  "reference.crf.remove.title": "从 CRF 参考表单中移除",
+  "reference.crf.remove.message":
+    '将 "{code} — {name}" 从 CRF 参考表单中移除？表单本身不会被删除。',
+  "reference.crf.remove.submit": "移除",
+  "reference.crf.table.project": "项目",
+  "reference.crf.search.label": "按编码或名称搜索",
+  "reference.crf.table.version": "版本",
+  "reference.crf.empty": "暂无 CRF 参考表单。",
+  "reference.crf.loadFailed": "无法加载 CRF 参考表单：{message}",
 
   // Project SDTM — the per-project copy of the SDTM model tree.
   "projectSdtm.toolbar.createVersion": "新建 SDTM 版本",

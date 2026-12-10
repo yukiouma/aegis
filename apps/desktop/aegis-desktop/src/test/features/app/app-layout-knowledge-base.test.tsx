@@ -99,4 +99,46 @@ describe("AppLayout — Knowledge Base menu entry", () => {
     expect(await screen.findByText("Knowledge Base")).toBeInTheDocument();
     expect(await screen.findByText("Settings")).toBeInTheDocument();
   });
+
+  it("lists References under Knowledge Base and opens the hub", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => ({
+        id: 1,
+        code: "alice",
+        name: "Alice",
+        role: "admin",
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      }),
+    });
+    const { router } = await renderRoot(["/"]);
+    await userEvent.click(await screen.findByText("Knowledge Base"));
+    await userEvent.click(screen.getByText("References"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references"),
+    );
+  });
+
+  it("keeps the other Knowledge Base children working", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => ({
+        id: 1,
+        code: "alice",
+        name: "Alice",
+        role: "admin",
+        active: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+      }),
+    });
+    const { router } = await renderRoot(["/"]);
+    await userEvent.click(await screen.findByText("Knowledge Base"));
+    await userEvent.click(screen.getByText("Templates"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/templates"),
+    );
+  });
 });

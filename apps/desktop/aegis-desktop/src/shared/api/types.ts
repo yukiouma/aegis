@@ -581,6 +581,12 @@ export interface CrfForm {
   order: number;
   notSubmitted: boolean;
   approved: boolean;
+  /**
+   * Whether the form is reference material. Mirrors the server's
+   * `CrfFormViewResponse.reference` — every form view carries it, so
+   * a CRF reference form is recognisable wherever a form is shown.
+   */
+  reference: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -14,8 +14,13 @@ interface Props {
    * from the same RBAC flags used by the form-name hover menu.
    */
   canEditAnnotations: boolean;
-  onEdit: (annotation: Annotation) => void;
-  onDelete: (annotation: Annotation) => void;
+  /**
+   * Optional: a read-only consumer omits them. `canEditAnnotations`
+   * already stops every chip's click, so an omitted callback is never
+   * reached.
+   */
+  onEdit?: (annotation: Annotation) => void;
+  onDelete?: (annotation: Annotation) => void;
 }
 
 /**
@@ -38,8 +43,8 @@ export function CrfAnnotationArea({
             annotation={a}
             colorIndex={colorByDomainAnnotationId.get(a.domainAnnotationId) ?? -1}
             disabled={!canEditAnnotations}
-            onEdit={() => onEdit(a)}
-            onDelete={() => onDelete(a)}
+            onEdit={() => onEdit?.(a)}
+            onDelete={() => onDelete?.(a)}
           />
         ))}
       </Stack>}

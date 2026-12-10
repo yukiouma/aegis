@@ -302,6 +302,7 @@ export const en = {
 
   'nav.knowledgeBase': 'Knowledge Base',
   'nav.metadata': 'Metadata',
+  'nav.references': 'References',
   'metadata.heading': 'Metadata',
   'metadata.block.sdtm': 'SDTM',
   'metadata.block.adam': 'ADaM',
@@ -551,6 +552,29 @@ export const en = {
   "crf.missionAssign.remove": "Remove",
   "crf.missionAssign.error.required": "User and role are required",
   "crf.missionAssign.failure": "Could not update assignees",
+
+  // Reference — the kinds of reference material the application offers.
+  "reference.heading": "References",
+  "reference.crf.heading": "CRF reference forms",
+  "reference.crf.description": "CRF forms kept as reference material.",
+  "reference.crf.detail.title": "CRF reference form",
+  "reference.crf.add.heading": "Add CRF reference forms",
+  "reference.crf.add.open": "Add CRF reference forms",
+  "reference.crf.add.back": "Back to the CRF reference forms",
+  "reference.crf.add.selectVersion":
+    "Choose a CRF version to see its forms.",
+  "reference.crf.add.column.reference": "Reference",
+  "reference.crf.remove.open": "Remove from the CRF reference forms",
+  "reference.crf.remove.title": "Remove from the CRF reference forms",
+  "reference.crf.remove.message":
+    'Remove "{code} — {name}" from the CRF reference forms? The form itself is not deleted.',
+  "reference.crf.remove.submit": "Remove",
+  "reference.crf.table.project": "Project",
+  "reference.crf.search.label": "Search by code or name",
+  "reference.crf.table.version": "Version",
+  "reference.crf.empty": "No CRF reference forms yet.",
+  "reference.crf.loadFailed":
+    "Could not load the CRF reference forms: {message}",
 
   // Project SDTM — the per-project copy of the SDTM model tree.
   "projectSdtm.toolbar.createVersion": "Create SDTM version",

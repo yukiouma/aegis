@@ -21,6 +21,7 @@ import { Route as AuthedLayoutProjectsRouteImport } from './_authed/_layout/proj
 import { Route as AuthedLayoutSettingsRouteImport } from './_authed/_layout/settings'
 import { Route as AuthedProjectProjectCodeRouteRouteImport } from './_authed/project/$projectCode/route'
 import { Route as AuthedLayoutManagementUsersRouteImport } from './_authed/_layout/management/users'
+import { Route as AuthedLayoutReferencesIndexRouteImport } from './_authed/_layout/references/index'
 import { Route as AuthedLayoutTemplatesIndexRouteImport } from './_authed/_layout/templates/index'
 import { Route as AuthedLayoutTerminologyAdamRouteImport } from './_authed/_layout/terminology/adam'
 import { Route as AuthedLayoutTerminologyImportRouteImport } from './_authed/_layout/terminology/import'
@@ -31,6 +32,9 @@ import { Route as AuthedProjectProjectCodeDashboardRouteImport } from './_authed
 import { Route as AuthedLayoutDomainModelSdtmIndexRouteImport } from './_authed/_layout/domain-model/sdtm/index'
 import { Route as AuthedLayoutDomainModelSdtmDomainIdRouteImport } from './_authed/_layout/domain-model/sdtm/$domainId'
 import { Route as AuthedLayoutManagementAgentCredentialsRouteImport } from './_authed/_layout/management/agent/credentials'
+import { Route as AuthedLayoutReferencesCrfIndexRouteImport } from './_authed/_layout/references/crf/index'
+import { Route as AuthedLayoutReferencesCrfFormIdRouteImport } from './_authed/_layout/references/crf/$formId'
+import { Route as AuthedLayoutReferencesCrfAddRouteImport } from './_authed/_layout/references/crf/add'
 import { Route as AuthedLayoutTemplatesStructureIndexRouteImport } from './_authed/_layout/templates/structure/index'
 import { Route as AuthedLayoutTemplatesStructureStructureIdRouteImport } from './_authed/_layout/templates/structure/$structureId'
 import { Route as AuthedLayoutTerminologyKindSearchRouteImport } from './_authed/_layout/terminology/$kind/search'
@@ -103,6 +107,12 @@ const AuthedLayoutManagementUsersRoute =
     path: '/users',
     getParentRoute: () => AuthedLayoutManagementRouteRoute,
   } as any)
+const AuthedLayoutReferencesIndexRoute =
+  AuthedLayoutReferencesIndexRouteImport.update({
+    id: '/references/',
+    path: '/references/',
+    getParentRoute: () => AuthedLayoutRouteRoute,
+  } as any)
 const AuthedLayoutTemplatesIndexRoute =
   AuthedLayoutTemplatesIndexRouteImport.update({
     id: '/templates/',
@@ -162,6 +172,24 @@ const AuthedLayoutManagementAgentCredentialsRoute =
     id: '/agent/credentials',
     path: '/agent/credentials',
     getParentRoute: () => AuthedLayoutManagementRouteRoute,
+  } as any)
+const AuthedLayoutReferencesCrfIndexRoute =
+  AuthedLayoutReferencesCrfIndexRouteImport.update({
+    id: '/references/crf/',
+    path: '/references/crf/',
+    getParentRoute: () => AuthedLayoutRouteRoute,
+  } as any)
+const AuthedLayoutReferencesCrfFormIdRoute =
+  AuthedLayoutReferencesCrfFormIdRouteImport.update({
+    id: '/references/crf/$formId',
+    path: '/references/crf/$formId',
+    getParentRoute: () => AuthedLayoutRouteRoute,
+  } as any)
+const AuthedLayoutReferencesCrfAddRoute =
+  AuthedLayoutReferencesCrfAddRouteImport.update({
+    id: '/references/crf/add',
+    path: '/references/crf/add',
+    getParentRoute: () => AuthedLayoutRouteRoute,
   } as any)
 const AuthedLayoutTemplatesStructureIndexRoute =
   AuthedLayoutTemplatesStructureIndexRouteImport.update({
@@ -240,16 +268,20 @@ export interface FileRoutesByFullPath {
   '/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
   '/project/$projectCode/configuration': typeof AuthedProjectProjectCodeConfigurationRoute
   '/project/$projectCode/dashboard': typeof AuthedProjectProjectCodeDashboardRoute
+  '/references/': typeof AuthedLayoutReferencesIndexRoute
   '/templates/': typeof AuthedLayoutTemplatesIndexRoute
   '/project/$projectCode/': typeof AuthedProjectProjectCodeIndexRoute
   '/domain-model/sdtm/$domainId': typeof AuthedLayoutDomainModelSdtmDomainIdRoute
   '/management/agent/credentials': typeof AuthedLayoutManagementAgentCredentialsRoute
+  '/references/crf/$formId': typeof AuthedLayoutReferencesCrfFormIdRoute
+  '/references/crf/add': typeof AuthedLayoutReferencesCrfAddRoute
   '/templates/structure/$structureId': typeof AuthedLayoutTemplatesStructureStructureIdRoute
   '/terminology/$kind/search': typeof AuthedLayoutTerminologyKindSearchRoute
   '/project/$projectCode/crf/$formId': typeof AuthedProjectProjectCodeCrfFormIdRoute
   '/project/$projectCode/crf/search': typeof AuthedProjectProjectCodeCrfSearchRoute
   '/project/$projectCode/sdtm/$domainId': typeof AuthedProjectProjectCodeSdtmDomainIdRoute
   '/domain-model/sdtm/': typeof AuthedLayoutDomainModelSdtmIndexRoute
+  '/references/crf/': typeof AuthedLayoutReferencesCrfIndexRoute
   '/templates/structure/': typeof AuthedLayoutTemplatesStructureIndexRoute
   '/project/$projectCode/crf/': typeof AuthedProjectProjectCodeCrfIndexRoute
   '/project/$projectCode/sdtm/': typeof AuthedProjectProjectCodeSdtmIndexRoute
@@ -271,16 +303,20 @@ export interface FileRoutesByTo {
   '/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
   '/project/$projectCode/configuration': typeof AuthedProjectProjectCodeConfigurationRoute
   '/project/$projectCode/dashboard': typeof AuthedProjectProjectCodeDashboardRoute
+  '/references': typeof AuthedLayoutReferencesIndexRoute
   '/templates': typeof AuthedLayoutTemplatesIndexRoute
   '/project/$projectCode': typeof AuthedProjectProjectCodeIndexRoute
   '/domain-model/sdtm/$domainId': typeof AuthedLayoutDomainModelSdtmDomainIdRoute
   '/management/agent/credentials': typeof AuthedLayoutManagementAgentCredentialsRoute
+  '/references/crf/$formId': typeof AuthedLayoutReferencesCrfFormIdRoute
+  '/references/crf/add': typeof AuthedLayoutReferencesCrfAddRoute
   '/templates/structure/$structureId': typeof AuthedLayoutTemplatesStructureStructureIdRoute
   '/terminology/$kind/search': typeof AuthedLayoutTerminologyKindSearchRoute
   '/project/$projectCode/crf/$formId': typeof AuthedProjectProjectCodeCrfFormIdRoute
   '/project/$projectCode/crf/search': typeof AuthedProjectProjectCodeCrfSearchRoute
   '/project/$projectCode/sdtm/$domainId': typeof AuthedProjectProjectCodeSdtmDomainIdRoute
   '/domain-model/sdtm': typeof AuthedLayoutDomainModelSdtmIndexRoute
+  '/references/crf': typeof AuthedLayoutReferencesCrfIndexRoute
   '/templates/structure': typeof AuthedLayoutTemplatesStructureIndexRoute
   '/project/$projectCode/crf': typeof AuthedProjectProjectCodeCrfIndexRoute
   '/project/$projectCode/sdtm': typeof AuthedProjectProjectCodeSdtmIndexRoute
@@ -306,16 +342,20 @@ export interface FileRoutesById {
   '/_authed/_layout/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
   '/_authed/project/$projectCode/configuration': typeof AuthedProjectProjectCodeConfigurationRoute
   '/_authed/project/$projectCode/dashboard': typeof AuthedProjectProjectCodeDashboardRoute
+  '/_authed/_layout/references/': typeof AuthedLayoutReferencesIndexRoute
   '/_authed/_layout/templates/': typeof AuthedLayoutTemplatesIndexRoute
   '/_authed/project/$projectCode/': typeof AuthedProjectProjectCodeIndexRoute
   '/_authed/_layout/domain-model/sdtm/$domainId': typeof AuthedLayoutDomainModelSdtmDomainIdRoute
   '/_authed/_layout/management/agent/credentials': typeof AuthedLayoutManagementAgentCredentialsRoute
+  '/_authed/_layout/references/crf/$formId': typeof AuthedLayoutReferencesCrfFormIdRoute
+  '/_authed/_layout/references/crf/add': typeof AuthedLayoutReferencesCrfAddRoute
   '/_authed/_layout/templates/structure/$structureId': typeof AuthedLayoutTemplatesStructureStructureIdRoute
   '/_authed/_layout/terminology/$kind/search': typeof AuthedLayoutTerminologyKindSearchRoute
   '/_authed/project/$projectCode/crf/$formId': typeof AuthedProjectProjectCodeCrfFormIdRoute
   '/_authed/project/$projectCode/crf/search': typeof AuthedProjectProjectCodeCrfSearchRoute
   '/_authed/project/$projectCode/sdtm/$domainId': typeof AuthedProjectProjectCodeSdtmDomainIdRoute
   '/_authed/_layout/domain-model/sdtm/': typeof AuthedLayoutDomainModelSdtmIndexRoute
+  '/_authed/_layout/references/crf/': typeof AuthedLayoutReferencesCrfIndexRoute
   '/_authed/_layout/templates/structure/': typeof AuthedLayoutTemplatesStructureIndexRoute
   '/_authed/project/$projectCode/crf/': typeof AuthedProjectProjectCodeCrfIndexRoute
   '/_authed/project/$projectCode/sdtm/': typeof AuthedProjectProjectCodeSdtmIndexRoute
@@ -340,16 +380,20 @@ export interface FileRouteTypes {
     | '/terminology/sdtm'
     | '/project/$projectCode/configuration'
     | '/project/$projectCode/dashboard'
+    | '/references/'
     | '/templates/'
     | '/project/$projectCode/'
     | '/domain-model/sdtm/$domainId'
     | '/management/agent/credentials'
+    | '/references/crf/$formId'
+    | '/references/crf/add'
     | '/templates/structure/$structureId'
     | '/terminology/$kind/search'
     | '/project/$projectCode/crf/$formId'
     | '/project/$projectCode/crf/search'
     | '/project/$projectCode/sdtm/$domainId'
     | '/domain-model/sdtm/'
+    | '/references/crf/'
     | '/templates/structure/'
     | '/project/$projectCode/crf/'
     | '/project/$projectCode/sdtm/'
@@ -371,16 +415,20 @@ export interface FileRouteTypes {
     | '/terminology/sdtm'
     | '/project/$projectCode/configuration'
     | '/project/$projectCode/dashboard'
+    | '/references'
     | '/templates'
     | '/project/$projectCode'
     | '/domain-model/sdtm/$domainId'
     | '/management/agent/credentials'
+    | '/references/crf/$formId'
+    | '/references/crf/add'
     | '/templates/structure/$structureId'
     | '/terminology/$kind/search'
     | '/project/$projectCode/crf/$formId'
     | '/project/$projectCode/crf/search'
     | '/project/$projectCode/sdtm/$domainId'
     | '/domain-model/sdtm'
+    | '/references/crf'
     | '/templates/structure'
     | '/project/$projectCode/crf'
     | '/project/$projectCode/sdtm'
@@ -405,16 +453,20 @@ export interface FileRouteTypes {
     | '/_authed/_layout/terminology/sdtm'
     | '/_authed/project/$projectCode/configuration'
     | '/_authed/project/$projectCode/dashboard'
+    | '/_authed/_layout/references/'
     | '/_authed/_layout/templates/'
     | '/_authed/project/$projectCode/'
     | '/_authed/_layout/domain-model/sdtm/$domainId'
     | '/_authed/_layout/management/agent/credentials'
+    | '/_authed/_layout/references/crf/$formId'
+    | '/_authed/_layout/references/crf/add'
     | '/_authed/_layout/templates/structure/$structureId'
     | '/_authed/_layout/terminology/$kind/search'
     | '/_authed/project/$projectCode/crf/$formId'
     | '/_authed/project/$projectCode/crf/search'
     | '/_authed/project/$projectCode/sdtm/$domainId'
     | '/_authed/_layout/domain-model/sdtm/'
+    | '/_authed/_layout/references/crf/'
     | '/_authed/_layout/templates/structure/'
     | '/_authed/project/$projectCode/crf/'
     | '/_authed/project/$projectCode/sdtm/'
@@ -515,6 +567,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedLayoutManagementUsersRouteImport
       parentRoute: typeof AuthedLayoutManagementRouteRoute
     }
+    '/_authed/_layout/references/': {
+      id: '/_authed/_layout/references/'
+      path: '/references'
+      fullPath: '/references/'
+      preLoaderRoute: typeof AuthedLayoutReferencesIndexRouteImport
+      parentRoute: typeof AuthedLayoutRouteRoute
+    }
     '/_authed/_layout/templates/': {
       id: '/_authed/_layout/templates/'
       path: '/templates'
@@ -584,6 +643,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/management/agent/credentials'
       preLoaderRoute: typeof AuthedLayoutManagementAgentCredentialsRouteImport
       parentRoute: typeof AuthedLayoutManagementRouteRoute
+    }
+    '/_authed/_layout/references/crf/': {
+      id: '/_authed/_layout/references/crf/'
+      path: '/references/crf'
+      fullPath: '/references/crf/'
+      preLoaderRoute: typeof AuthedLayoutReferencesCrfIndexRouteImport
+      parentRoute: typeof AuthedLayoutRouteRoute
+    }
+    '/_authed/_layout/references/crf/$formId': {
+      id: '/_authed/_layout/references/crf/$formId'
+      path: '/references/crf/$formId'
+      fullPath: '/references/crf/$formId'
+      preLoaderRoute: typeof AuthedLayoutReferencesCrfFormIdRouteImport
+      parentRoute: typeof AuthedLayoutRouteRoute
+    }
+    '/_authed/_layout/references/crf/add': {
+      id: '/_authed/_layout/references/crf/add'
+      path: '/references/crf/add'
+      fullPath: '/references/crf/add'
+      preLoaderRoute: typeof AuthedLayoutReferencesCrfAddRouteImport
+      parentRoute: typeof AuthedLayoutRouteRoute
     }
     '/_authed/_layout/templates/structure/': {
       id: '/_authed/_layout/templates/structure/'
@@ -684,11 +764,15 @@ interface AuthedLayoutRouteRouteChildren {
   AuthedLayoutTerminologyAdamRoute: typeof AuthedLayoutTerminologyAdamRoute
   AuthedLayoutTerminologyImportRoute: typeof AuthedLayoutTerminologyImportRoute
   AuthedLayoutTerminologySdtmRoute: typeof AuthedLayoutTerminologySdtmRoute
+  AuthedLayoutReferencesIndexRoute: typeof AuthedLayoutReferencesIndexRoute
   AuthedLayoutTemplatesIndexRoute: typeof AuthedLayoutTemplatesIndexRoute
   AuthedLayoutDomainModelSdtmDomainIdRoute: typeof AuthedLayoutDomainModelSdtmDomainIdRoute
+  AuthedLayoutReferencesCrfFormIdRoute: typeof AuthedLayoutReferencesCrfFormIdRoute
+  AuthedLayoutReferencesCrfAddRoute: typeof AuthedLayoutReferencesCrfAddRoute
   AuthedLayoutTemplatesStructureStructureIdRoute: typeof AuthedLayoutTemplatesStructureStructureIdRoute
   AuthedLayoutTerminologyKindSearchRoute: typeof AuthedLayoutTerminologyKindSearchRoute
   AuthedLayoutDomainModelSdtmIndexRoute: typeof AuthedLayoutDomainModelSdtmIndexRoute
+  AuthedLayoutReferencesCrfIndexRoute: typeof AuthedLayoutReferencesCrfIndexRoute
   AuthedLayoutTemplatesStructureIndexRoute: typeof AuthedLayoutTemplatesStructureIndexRoute
   AuthedLayoutTerminologyKindCodelistsCodelistIdRoute: typeof AuthedLayoutTerminologyKindCodelistsCodelistIdRoute
 }
@@ -703,14 +787,18 @@ const AuthedLayoutRouteRouteChildren: AuthedLayoutRouteRouteChildren = {
   AuthedLayoutTerminologyAdamRoute: AuthedLayoutTerminologyAdamRoute,
   AuthedLayoutTerminologyImportRoute: AuthedLayoutTerminologyImportRoute,
   AuthedLayoutTerminologySdtmRoute: AuthedLayoutTerminologySdtmRoute,
+  AuthedLayoutReferencesIndexRoute: AuthedLayoutReferencesIndexRoute,
   AuthedLayoutTemplatesIndexRoute: AuthedLayoutTemplatesIndexRoute,
   AuthedLayoutDomainModelSdtmDomainIdRoute:
     AuthedLayoutDomainModelSdtmDomainIdRoute,
+  AuthedLayoutReferencesCrfFormIdRoute: AuthedLayoutReferencesCrfFormIdRoute,
+  AuthedLayoutReferencesCrfAddRoute: AuthedLayoutReferencesCrfAddRoute,
   AuthedLayoutTemplatesStructureStructureIdRoute:
     AuthedLayoutTemplatesStructureStructureIdRoute,
   AuthedLayoutTerminologyKindSearchRoute:
     AuthedLayoutTerminologyKindSearchRoute,
   AuthedLayoutDomainModelSdtmIndexRoute: AuthedLayoutDomainModelSdtmIndexRoute,
+  AuthedLayoutReferencesCrfIndexRoute: AuthedLayoutReferencesCrfIndexRoute,
   AuthedLayoutTemplatesStructureIndexRoute:
     AuthedLayoutTemplatesStructureIndexRoute,
   AuthedLayoutTerminologyKindCodelistsCodelistIdRoute:

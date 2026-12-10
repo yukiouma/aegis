@@ -5,7 +5,7 @@ use tracing::Instrument;
 use crate::http::client::{HttpClient, TRACE_ID};
 use crate::http::crf::form::{
     self, CreateCrfFormRequest, CrfFormDetailResponse, CrfFormListResponse, CrfFormViewResponse,
-    SetCrfApprovedRequest, UpdateCrfFormRequest,
+    SetCrfApprovedRequest, SetCrfReferenceRequest, UpdateCrfFormRequest,
 };
 use crate::http::dto::ApiError;
 use crate::http::mission::{self, IssueState};
@@ -39,6 +39,101 @@ pub async fn list_crf_forms_by_version_impl(
         let result = TRACE_ID
             .scope(req_ctx.trace_id.clone(), async {
                 form::list_by_version(&app_state.http_client(), version_id).await
+            })
+            .await;
+        match &result {
+            Ok(_) => tracing::info!("success"),
+            Err(e) => tracing::error!(error = %e, "failed"),
+        }
+        result
+    }
+    .instrument(span)
+    .await
+}
+
+/// Every CRF form carrying the reference state — the reference
+/// material. The list spans every project and every version, so it is
+/// not scoped to a project the way the other CRF lists are.
+#[tauri::command]
+pub async fn list_crf_reference_forms(
+    app_state: tauri::State<'_, SharedAppState>,
+) -> Result<CrfFormListResponse, ApiError> {
+    let req_ctx = RequestContext {
+        trace_id: app_state.trace_id_generator().client_side(),
+        caller: Caller::User,
+    };
+    list_crf_reference_forms_impl(app_state.inner(), &req_ctx).await
+}
+
+pub async fn list_crf_reference_forms_impl(
+    app_state: &SharedAppState,
+    req_ctx: &RequestContext,
+) -> Result<CrfFormListResponse, ApiError> {
+    let span = tracing::info_span!(
+        "command",
+        trace_id = %req_ctx.trace_id,
+        caller = %req_ctx.caller,
+        command = "list_crf_reference_forms"
+    );
+    async move {
+        tracing::info!("enter");
+        let result = TRACE_ID
+            .scope(req_ctx.trace_id.clone(), async {
+                form::list_reference_forms(app_state.http_client()).await
+            })
+            .await;
+        match &result {
+            Ok(_) => tracing::info!("success"),
+            Err(e) => tracing::error!(error = %e, "failed"),
+        }
+        result
+    }
+    .instrument(span)
+    .await
+}
+
+/// Toggle the `reference` flag on a CRF form — set it or unset it.
+/// Setting and unsetting are the same call with a different value;
+/// the server holds no separate "delete" for a reference.
+///
+/// The role gate lives in the server's handler, which refuses a caller
+/// who is neither root nor admin. This layer carries no rule of its
+/// own.
+#[tauri::command]
+pub async fn set_crf_form_reference(
+    app_state: tauri::State<'_, SharedAppState>,
+    id: i64,
+    reference: bool,
+) -> Result<CrfFormViewResponse, ApiError> {
+    let req_ctx = RequestContext {
+        trace_id: app_state.trace_id_generator().client_side(),
+        caller: Caller::User,
+    };
+    set_crf_form_reference_impl(app_state.inner(), &req_ctx, id, reference).await
+}
+
+pub async fn set_crf_form_reference_impl(
+    app_state: &SharedAppState,
+    req_ctx: &RequestContext,
+    id: i64,
+    reference: bool,
+) -> Result<CrfFormViewResponse, ApiError> {
+    let span = tracing::info_span!(
+        "command",
+        trace_id = %req_ctx.trace_id,
+        caller = %req_ctx.caller,
+        command = "set_crf_form_reference"
+    );
+    async move {
+        tracing::info!("enter");
+        let result = TRACE_ID
+            .scope(req_ctx.trace_id.clone(), async {
+                form::set_reference(
+                    app_state.http_client(),
+                    id,
+                    SetCrfReferenceRequest { reference },
+                )
+                .await
             })
             .await;
         match &result {
@@ -395,7 +490,7 @@ mod tests {
     fn form_view_json(id: i64, approved: bool) -> serde_json::Value {
         serde_json::json!({
             "id": id, "versionId": 7, "code": "AE", "name": "Adverse Events",
-            "order": 0, "notSubmitted": false, "approved": approved,
+            "order": 0, "notSubmitted": false, "approved": approved, "reference": false,
             "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
         })
     }

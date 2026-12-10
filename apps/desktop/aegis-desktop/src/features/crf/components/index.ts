@@ -1,6 +1,7 @@
 export * from "./AlsDropZone";
 export * from "./AnnotationChip";
 export * from "./AnnotationDialog";
+export * from "./annotationOrder";
 export * from "./CrfAnnotationArea";
 export * from "./CrfFormDrawer";
 export * from "./CrfFormFilterDrawer";
