@@ -290,6 +290,7 @@ export const zhCN = {
 
   'nav.knowledgeBase': '知识库',
   'nav.metadata': '元数据',
+  'nav.references': '参考',
   'metadata.heading': '元数据',
   'metadata.block.sdtm': 'SDTM',
   'metadata.block.adam': 'ADaM',
@@ -531,6 +532,7 @@ export const zhCN = {
   // Reference — the kinds of reference material the application offers.
   "reference.heading": "参考",
   "reference.crf.heading": "CRF 参考表单",
+  "reference.crf.description": "作为参考材料保留的 CRF 表单。",
   "reference.crf.table.project": "项目",
   "reference.crf.table.version": "版本",
   "reference.crf.empty": "暂无 CRF 参考表单。",

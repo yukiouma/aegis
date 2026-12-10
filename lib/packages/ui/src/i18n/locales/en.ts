@@ -302,6 +302,7 @@ export const en = {
 
   'nav.knowledgeBase': 'Knowledge Base',
   'nav.metadata': 'Metadata',
+  'nav.references': 'References',
   'metadata.heading': 'Metadata',
   'metadata.block.sdtm': 'SDTM',
   'metadata.block.adam': 'ADaM',
@@ -555,6 +556,7 @@ export const en = {
   // Reference — the kinds of reference material the application offers.
   "reference.heading": "References",
   "reference.crf.heading": "CRF reference forms",
+  "reference.crf.description": "CRF forms kept as reference material.",
   "reference.crf.table.project": "Project",
   "reference.crf.table.version": "Version",
   "reference.crf.empty": "No CRF reference forms yet.",

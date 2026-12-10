@@ -5,6 +5,7 @@ import { Sidebar, type MenuItem, type SidebarProps } from "@aegis/ui";
 import {
   AccountTree as AccountTreeIcon,
   AdminPanelSettings as AdminPanelSettingsIcon,
+  Bookmark as BookmarkIcon,
   Description as DescriptionIcon,
   Home as HomeIcon,
   Key as KeyIcon,
@@ -27,6 +28,7 @@ const AgentCredentialsMenuIcon = () => <KeyIcon />;
 const KnowledgeBaseMenuIcon = () => <LibraryBooksIcon />;
 const MetadataMenuIcon = () => <DescriptionIcon />;
 const TemplatesMenuIcon = () => <AccountTreeIcon />;
+const ReferencesMenuIcon = () => <BookmarkIcon />;
 
 /**
  * Authenticated app shell: the `Sidebar` plus the active child route.
@@ -75,6 +77,11 @@ export function AppLayout() {
         link: "/templates",
         title: t("nav.templates"),
         icon: TemplatesMenuIcon,
+      },
+      {
+        link: "/references",
+        title: t("nav.references"),
+        icon: ReferencesMenuIcon,
       },
     ],
   };

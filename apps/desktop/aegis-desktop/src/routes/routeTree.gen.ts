@@ -21,6 +21,7 @@ import { Route as AuthedLayoutProjectsRouteImport } from './_authed/_layout/proj
 import { Route as AuthedLayoutSettingsRouteImport } from './_authed/_layout/settings'
 import { Route as AuthedProjectProjectCodeRouteRouteImport } from './_authed/project/$projectCode/route'
 import { Route as AuthedLayoutManagementUsersRouteImport } from './_authed/_layout/management/users'
+import { Route as AuthedLayoutReferencesIndexRouteImport } from './_authed/_layout/references/index'
 import { Route as AuthedLayoutTemplatesIndexRouteImport } from './_authed/_layout/templates/index'
 import { Route as AuthedLayoutTerminologyAdamRouteImport } from './_authed/_layout/terminology/adam'
 import { Route as AuthedLayoutTerminologyImportRouteImport } from './_authed/_layout/terminology/import'
@@ -103,6 +104,12 @@ const AuthedLayoutManagementUsersRoute =
     id: '/users',
     path: '/users',
     getParentRoute: () => AuthedLayoutManagementRouteRoute,
+  } as any)
+const AuthedLayoutReferencesIndexRoute =
+  AuthedLayoutReferencesIndexRouteImport.update({
+    id: '/references/',
+    path: '/references/',
+    getParentRoute: () => AuthedLayoutRouteRoute,
   } as any)
 const AuthedLayoutTemplatesIndexRoute =
   AuthedLayoutTemplatesIndexRouteImport.update({
@@ -247,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
   '/project/$projectCode/configuration': typeof AuthedProjectProjectCodeConfigurationRoute
   '/project/$projectCode/dashboard': typeof AuthedProjectProjectCodeDashboardRoute
+  '/references/': typeof AuthedLayoutReferencesIndexRoute
   '/templates/': typeof AuthedLayoutTemplatesIndexRoute
   '/project/$projectCode/': typeof AuthedProjectProjectCodeIndexRoute
   '/domain-model/sdtm/$domainId': typeof AuthedLayoutDomainModelSdtmDomainIdRoute
@@ -279,6 +287,7 @@ export interface FileRoutesByTo {
   '/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
   '/project/$projectCode/configuration': typeof AuthedProjectProjectCodeConfigurationRoute
   '/project/$projectCode/dashboard': typeof AuthedProjectProjectCodeDashboardRoute
+  '/references': typeof AuthedLayoutReferencesIndexRoute
   '/templates': typeof AuthedLayoutTemplatesIndexRoute
   '/project/$projectCode': typeof AuthedProjectProjectCodeIndexRoute
   '/domain-model/sdtm/$domainId': typeof AuthedLayoutDomainModelSdtmDomainIdRoute
@@ -315,6 +324,7 @@ export interface FileRoutesById {
   '/_authed/_layout/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
   '/_authed/project/$projectCode/configuration': typeof AuthedProjectProjectCodeConfigurationRoute
   '/_authed/project/$projectCode/dashboard': typeof AuthedProjectProjectCodeDashboardRoute
+  '/_authed/_layout/references/': typeof AuthedLayoutReferencesIndexRoute
   '/_authed/_layout/templates/': typeof AuthedLayoutTemplatesIndexRoute
   '/_authed/project/$projectCode/': typeof AuthedProjectProjectCodeIndexRoute
   '/_authed/_layout/domain-model/sdtm/$domainId': typeof AuthedLayoutDomainModelSdtmDomainIdRoute
@@ -350,6 +360,7 @@ export interface FileRouteTypes {
     | '/terminology/sdtm'
     | '/project/$projectCode/configuration'
     | '/project/$projectCode/dashboard'
+    | '/references/'
     | '/templates/'
     | '/project/$projectCode/'
     | '/domain-model/sdtm/$domainId'
@@ -382,6 +393,7 @@ export interface FileRouteTypes {
     | '/terminology/sdtm'
     | '/project/$projectCode/configuration'
     | '/project/$projectCode/dashboard'
+    | '/references'
     | '/templates'
     | '/project/$projectCode'
     | '/domain-model/sdtm/$domainId'
@@ -417,6 +429,7 @@ export interface FileRouteTypes {
     | '/_authed/_layout/terminology/sdtm'
     | '/_authed/project/$projectCode/configuration'
     | '/_authed/project/$projectCode/dashboard'
+    | '/_authed/_layout/references/'
     | '/_authed/_layout/templates/'
     | '/_authed/project/$projectCode/'
     | '/_authed/_layout/domain-model/sdtm/$domainId'
@@ -527,6 +540,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/management/users'
       preLoaderRoute: typeof AuthedLayoutManagementUsersRouteImport
       parentRoute: typeof AuthedLayoutManagementRouteRoute
+    }
+    '/_authed/_layout/references/': {
+      id: '/_authed/_layout/references/'
+      path: '/references'
+      fullPath: '/references/'
+      preLoaderRoute: typeof AuthedLayoutReferencesIndexRouteImport
+      parentRoute: typeof AuthedLayoutRouteRoute
     }
     '/_authed/_layout/templates/': {
       id: '/_authed/_layout/templates/'
@@ -704,6 +724,7 @@ interface AuthedLayoutRouteRouteChildren {
   AuthedLayoutTerminologyAdamRoute: typeof AuthedLayoutTerminologyAdamRoute
   AuthedLayoutTerminologyImportRoute: typeof AuthedLayoutTerminologyImportRoute
   AuthedLayoutTerminologySdtmRoute: typeof AuthedLayoutTerminologySdtmRoute
+  AuthedLayoutReferencesIndexRoute: typeof AuthedLayoutReferencesIndexRoute
   AuthedLayoutTemplatesIndexRoute: typeof AuthedLayoutTemplatesIndexRoute
   AuthedLayoutDomainModelSdtmDomainIdRoute: typeof AuthedLayoutDomainModelSdtmDomainIdRoute
   AuthedLayoutTemplatesStructureStructureIdRoute: typeof AuthedLayoutTemplatesStructureStructureIdRoute
@@ -724,6 +745,7 @@ const AuthedLayoutRouteRouteChildren: AuthedLayoutRouteRouteChildren = {
   AuthedLayoutTerminologyAdamRoute: AuthedLayoutTerminologyAdamRoute,
   AuthedLayoutTerminologyImportRoute: AuthedLayoutTerminologyImportRoute,
   AuthedLayoutTerminologySdtmRoute: AuthedLayoutTerminologySdtmRoute,
+  AuthedLayoutReferencesIndexRoute: AuthedLayoutReferencesIndexRoute,
   AuthedLayoutTemplatesIndexRoute: AuthedLayoutTemplatesIndexRoute,
   AuthedLayoutDomainModelSdtmDomainIdRoute:
     AuthedLayoutDomainModelSdtmDomainIdRoute,

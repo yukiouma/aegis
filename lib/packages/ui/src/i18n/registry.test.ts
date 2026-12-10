@@ -154,6 +154,7 @@ describe('reference catalog', () => {
   const keys = [
     'reference.heading',
     'reference.crf.heading',
+    'reference.crf.description',
     'reference.crf.table.project',
     'reference.crf.table.version',
     'reference.crf.empty',
