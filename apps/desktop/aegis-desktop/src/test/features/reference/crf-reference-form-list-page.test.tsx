@@ -131,6 +131,24 @@ describe("CrfReferenceFormListPage", () => {
     expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument();
   });
 
+  it("shows a spinner while it loads, so an empty list is never mistaken for an empty catalogue", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      // A read that never settles leaves the page in its loading state.
+      list_crf_reference_forms: () => new Promise(() => {}),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    await renderPage(["/references/crf"]);
+
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(
+      screen.queryByText("No CRF reference forms yet."),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows an error instead of an empty list when the fetch fails", async () => {
     mockCommands({
       is_logged_in: () => true,

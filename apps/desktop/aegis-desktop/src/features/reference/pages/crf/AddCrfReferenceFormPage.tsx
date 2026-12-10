@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQueries } from "@tanstack/react-query";
 import {
   Alert,
   Box,
@@ -21,11 +20,12 @@ import { Launch as LaunchIcon } from "@aegis/ui/icons";
 import { SimpleTreeView, TreeItem } from "@aegis/ui/tree-view";
 import { useI18n } from "@aegis/ui/i18n";
 
-import { api, type CrfVersion } from "../../../../shared/api";
-import { queryKeys } from "../../../../shared/query/keys";
 import { useListCrfForms } from "../../../crf";
 import { useListProjects } from "../../../project-list";
-import { useSetCrfFormReference } from "../../data/crf";
+import {
+  useCrfVersionsByProject,
+  useSetCrfFormReference,
+} from "../../data/crf";
 
 /**
  * The tree's item ids. A project and a version are different kinds of
@@ -58,29 +58,12 @@ export function AddCrfReferenceFormPage() {
   const projects = useListProjects();
   const projectList = projects.data ?? [];
 
-  const versionsQueries = useQueries({
-    queries: projectList.map((project) => ({
-      queryKey: queryKeys.crf.versionsByProject(project.code),
-      queryFn: () => api.listCrfVersions(project.code),
-      // A project's versions are fetched when its node is expanded —
-      // not before.
-      enabled: expanded.includes(projectItemId(project.code)),
-    })),
-  });
-
-  const versionsByProject = new Map<string, CrfVersion[]>();
-  const loadedProjects = new Set<string>();
-  projectList.forEach((project, index) => {
-    const query = versionsQueries[index];
-    const versions = query?.data;
-    if (versions) versionsByProject.set(project.code, versions);
-    // A query that has not run — because the project has not been
-    // expanded — has not loaded. MUI treats an item with no children
-    // as not expandable, so an unloaded project keeps a placeholder
-    // child: the tree renders an item's children only once it is
-    // expanded, so the placeholder stays invisible until then.
-    if (query?.isSuccess) loadedProjects.add(project.code);
-  });
+  // Only the projects whose node is expanded are fetched — the tree
+  // does not know a project's versions until its node is opened.
+  const expandedCodes = expanded
+    .filter((id) => id.startsWith(PROJECT_PREFIX))
+    .map((id) => id.slice(PROJECT_PREFIX.length));
+  const versionsByProject = useCrfVersionsByProject(expandedCodes);
 
   const forms = useListCrfForms(selectedVersionId);
   const setReference = useSetCrfFormReference();
@@ -117,7 +100,12 @@ export function AddCrfReferenceFormPage() {
           >
             {projectList.map((project) => {
               const versions = versionsByProject.get(project.code) ?? [];
-              const loaded = loadedProjects.has(project.code);
+              // MUI treats an item with no children as not expandable,
+              // so a project that has not loaded its versions yet keeps
+              // a placeholder child: the tree renders an item's
+              // children only once it is expanded, so the placeholder
+              // stays invisible until then.
+              const loaded = versionsByProject.has(project.code);
               return (
                 <TreeItem
                   key={project.code}

@@ -1,6 +1,11 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, type ApiError, type CrfForm } from "../../../shared/api";
+import {
+  api,
+  type ApiError,
+  type CrfForm,
+  type CrfVersion,
+} from "../../../shared/api";
 import { queryKeys } from "../../../shared/query/keys";
 import { useListProjects } from "../../project-list";
 
@@ -54,28 +59,49 @@ export interface CrfVersionLocation {
 }
 
 /**
- * Every CRF version, keyed by its id, together with the project it
- * belongs to.
+ * The CRF versions of each project, keyed by the project's code.
  *
- * A form on the wire carries only its owning version's id, so the
- * project code and the version name have to be resolved from the
- * projects and their versions. A version's name is only unique within
- * its project, which is why both are carried.
+ * Only the projects whose codes are passed are fetched. The tree
+ * passes the projects whose node is expanded; the catalogue passes
+ * every project, because a form on the wire carries only its owning
+ * version's id.
  */
-export function useCrfVersionLocations(): Map<number, CrfVersionLocation> {
-  const projects = useListProjects();
-  const versions = useQueries({
-    queries: (projects.data ?? []).map((project) => ({
-      queryKey: queryKeys.crf.versionsByProject(project.code),
-      queryFn: () => api.listCrfVersions(project.code),
+export function useCrfVersionsByProject(
+  projectCodes: string[],
+): Map<string, CrfVersion[]> {
+  const queries = useQueries({
+    queries: projectCodes.map((code) => ({
+      queryKey: queryKeys.crf.versionsByProject(code),
+      queryFn: () => api.listCrfVersions(code),
     })),
   });
 
+  const byProject = new Map<string, CrfVersion[]>();
+  projectCodes.forEach((code, index) => {
+    const versions = queries[index]?.data;
+    if (versions) byProject.set(code, versions);
+  });
+  return byProject;
+}
+
+/**
+ * Every CRF version, keyed by its id, together with the project it
+ * belongs to.
+ *
+ * A version's name is only unique within its project, which is why
+ * both are carried.
+ */
+export function useCrfVersionLocations(): Map<number, CrfVersionLocation> {
+  const projects = useListProjects();
+  const byProject = useCrfVersionsByProject(
+    (projects.data ?? []).map((project) => project.code),
+  );
+
   const locations = new Map<number, CrfVersionLocation>();
-  (projects.data ?? []).forEach((project, index) => {
-    for (const version of versions[index]?.data ?? []) {
+  byProject.forEach((versions, projectCode) => {
+    for (const version of versions) {
       locations.set(version.id, {
-        projectCode: project.code,
+        projectCode,
         versionName: version.name,
       });
     }

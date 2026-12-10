@@ -145,7 +145,7 @@ onto **project SDTM variables**. A reference comes in kinds; the kind defined
 here is the **CRF reference form**. Not to be confused with **Study
 Reference**, an **SDTM domain category**.
 _Avoid_: Reference CRF, Template
-_Defined in_: `lib/crates/crf/src/domain/crf_form.rs`
+_Defined in_: `apps/desktop/aegis-desktop/src/features/reference`
 
 **CRF reference form**:
 A **CRF form** kept as a **reference**: it is offered to the user or the AI
