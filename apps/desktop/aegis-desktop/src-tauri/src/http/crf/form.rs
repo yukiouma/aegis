@@ -17,6 +17,10 @@ pub struct CrfFormViewResponse {
     pub order: i32,
     pub not_submitted: bool,
     pub approved: bool,
+    /// Whether the form is reference material. Mirrors the server's
+    /// `CrfFormViewResponse.reference` — every form view carries it,
+    /// so a reference form is recognisable wherever a form is shown.
+    pub reference: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -206,6 +210,17 @@ pub async fn get_by_id(c: &HttpClient, id: i64) -> Result<CrfFormViewResponse, A
     .await
 }
 
+/// Every CRF form carrying the reference state — the reference
+/// material. The list spans every project and every version.
+pub async fn list_reference_forms(c: &HttpClient) -> Result<CrfFormListResponse, ApiError> {
+    c.request(
+        reqwest::Method::GET,
+        "/api/crf/reference-forms",
+        None::<&()>,
+    )
+    .await
+}
+
 // ---- detail composition ----
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -382,6 +397,7 @@ mod tests {
             "order": 0,
             "notSubmitted": false,
             "approved": false,
+            "reference": false,
             "createdAt": "2026-01-01T00:00:00Z",
             "updatedAt": "2026-01-02T00:00:00Z"
         })
@@ -491,6 +507,9 @@ mod tests {
         let f = get_by_id(&client(&server), 11).await.unwrap();
         assert_eq!(f.id, 11);
         assert_eq!(f.code, "AE");
+        // Every form view carries the reference flag, not just the
+        // reference-form list.
+        assert!(!f.reference);
     }
 
     #[test]
@@ -589,6 +608,31 @@ mod tests {
         assert!(
             !f.approved,
             "fixture helper defaults to false; mock body matches"
+        );
+    }
+
+    #[tokio::test]
+    async fn list_reference_forms_returns_forms_carrying_the_reference_flag() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/crf/reference-forms"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "forms": [{
+                    "id": 11, "versionId": 7, "code": "AE", "name": "Adverse Events",
+                    "order": 0, "notSubmitted": false, "approved": false, "reference": true,
+                    "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
+                }]
+            })))
+            .mount(&server)
+            .await;
+        let resp = list_reference_forms(&client(&server)).await.unwrap();
+        assert_eq!(resp.forms.len(), 1);
+        assert_eq!(resp.forms[0].id, 11);
+        assert_eq!(resp.forms[0].version_id, 7);
+        assert_eq!(resp.forms[0].code, "AE");
+        assert!(
+            resp.forms[0].reference,
+            "the reference flag must survive the wire"
         );
     }
 }

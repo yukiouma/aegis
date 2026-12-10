@@ -51,6 +51,47 @@ pub async fn list_crf_forms_by_version_impl(
     .await
 }
 
+/// Every CRF form carrying the reference state — the reference
+/// material. The list spans every project and every version, so it is
+/// not scoped to a project the way the other CRF lists are.
+#[tauri::command]
+pub async fn list_crf_reference_forms(
+    app_state: tauri::State<'_, SharedAppState>,
+) -> Result<CrfFormListResponse, ApiError> {
+    let req_ctx = RequestContext {
+        trace_id: app_state.trace_id_generator().client_side(),
+        caller: Caller::User,
+    };
+    list_crf_reference_forms_impl(app_state.inner(), &req_ctx).await
+}
+
+pub async fn list_crf_reference_forms_impl(
+    app_state: &SharedAppState,
+    req_ctx: &RequestContext,
+) -> Result<CrfFormListResponse, ApiError> {
+    let span = tracing::info_span!(
+        "command",
+        trace_id = %req_ctx.trace_id,
+        caller = %req_ctx.caller,
+        command = "list_crf_reference_forms"
+    );
+    async move {
+        tracing::info!("enter");
+        let result = TRACE_ID
+            .scope(req_ctx.trace_id.clone(), async {
+                form::list_reference_forms(app_state.http_client()).await
+            })
+            .await;
+        match &result {
+            Ok(_) => tracing::info!("success"),
+            Err(e) => tracing::error!(error = %e, "failed"),
+        }
+        result
+    }
+    .instrument(span)
+    .await
+}
+
 #[tauri::command]
 pub async fn create_crf_form(
     app_state: tauri::State<'_, SharedAppState>,
@@ -395,7 +436,7 @@ mod tests {
     fn form_view_json(id: i64, approved: bool) -> serde_json::Value {
         serde_json::json!({
             "id": id, "versionId": 7, "code": "AE", "name": "Adverse Events",
-            "order": 0, "notSubmitted": false, "approved": approved,
+            "order": 0, "notSubmitted": false, "approved": approved, "reference": false,
             "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-02T00:00:00Z"
         })
     }

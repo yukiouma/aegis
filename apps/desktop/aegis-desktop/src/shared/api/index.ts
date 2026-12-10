@@ -422,6 +422,12 @@ export const api = {
     );
     return resp.forms;
   },
+  listCrfReferenceForms: async (): Promise<CrfForm[]> => {
+    const resp = await call<CrfFormListResponse>(
+      "list_crf_reference_forms",
+    );
+    return resp.forms;
+  },
   getCrfFormById: (id: number): Promise<CrfForm> =>
     call<CrfForm>("get_crf_form_by_id", { id }),
   createCrfForm: (

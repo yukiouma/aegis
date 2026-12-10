@@ -1,0 +1,157 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AegisI18nProvider } from "@aegis/ui/i18n";
+import { AegisThemeProvider } from "@aegis/ui/theme";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+
+import { renderWithFullRouter } from "../../helpers/file-route-utils";
+import { mockCommands, mockInvoke } from "../../helpers/tauri-mock";
+import { TestQueryProvider } from "../../helpers/test-query-provider";
+
+function renderPage(initialEntries: string[]) {
+  return renderWithFullRouter({
+    initialEntries,
+    wrapper: ({ children }) => (
+      <AegisThemeProvider>
+        <TestQueryProvider>
+          <AegisI18nProvider>{children}</AegisI18nProvider>
+        </TestQueryProvider>
+      </AegisThemeProvider>
+    ),
+  });
+}
+
+const admin = {
+  id: 1,
+  code: "u",
+  name: "U",
+  role: "admin",
+  active: true,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+const project = {
+  id: 1,
+  code: "STUDY-1",
+  description: "",
+  members: { leaders: [], workers: [] },
+  unblindMembers: { leaders: [], workers: [] },
+  tags: [],
+  active: true,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+const referenceForm = {
+  id: 11,
+  versionId: 7,
+  code: "AE",
+  name: "Adverse Events",
+  order: 0,
+  notSubmitted: false,
+  approved: false,
+  reference: true,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+beforeEach(() => {
+  mockInvoke.mockReset();
+});
+afterEach(() => {
+  cleanup();
+  mockInvoke.mockReset();
+});
+
+describe("CrfReferenceFormListPage", () => {
+  it("renders one reference form row with its project and version", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({ forms: [referenceForm] }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({
+        versions: [
+          {
+            id: 7,
+            projectCode: "STUDY-1",
+            name: "Draft 1",
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      }),
+    });
+
+    renderPage(["/references/crf"]);
+
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(screen.getByText("AE")).toBeInTheDocument();
+    // The project and the version the form was taken from — without
+    // them two forms sharing a code cannot be told apart. They come
+    // from a second query, so wait for them rather than racing them.
+    expect(await screen.findByText("STUDY-1")).toBeInTheDocument();
+    expect(await screen.findByText("Draft 1")).toBeInTheDocument();
+  });
+
+  it("renders the row even when the form's version cannot be resolved", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({
+        forms: [{ ...referenceForm, versionId: 999 }],
+      }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    renderPage(["/references/crf"]);
+
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(screen.getByText("AE")).toBeInTheDocument();
+  });
+
+  it("shows an empty state when nothing is reference material", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({ forms: [] }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    renderPage(["/references/crf"]);
+
+    expect(
+      await screen.findByText("No CRF reference forms yet."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument();
+  });
+
+  it("shows an error instead of an empty list when the fetch fails", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => {
+        throw {
+          kind: "http",
+          status: 500,
+          code: "repository_error",
+          message: "boom",
+        };
+      },
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    renderPage(["/references/crf"]);
+
+    expect(
+      await screen.findByText(/Could not load the CRF reference forms/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No CRF reference forms yet.")).not.toBeInTheDocument();
+  });
+});

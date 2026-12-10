@@ -62,6 +62,7 @@ export const queryKeys = {
       ["crf", "versionsByProject", projectCode] as const,
     formsByVersion: (versionId: number) =>
       ["crf", "formsByVersion", versionId] as const,
+    referenceForms: () => ["crf", "referenceForms"] as const,
     form: (id: number) =>
       ["crf", "form", id] as const,
     formDetail: (id: number) =>

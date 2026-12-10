@@ -31,6 +31,7 @@ const row: CrfForm = {
   order: 1,
   notSubmitted: false,
   approved: false,
+  reference: false,
   createdAt: "",
   updatedAt: "",
 };

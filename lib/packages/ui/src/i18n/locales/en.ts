@@ -552,6 +552,15 @@ export const en = {
   "crf.missionAssign.error.required": "User and role are required",
   "crf.missionAssign.failure": "Could not update assignees",
 
+  // Reference — the kinds of reference material the application offers.
+  "reference.heading": "References",
+  "reference.crf.heading": "CRF reference forms",
+  "reference.crf.table.project": "Project",
+  "reference.crf.table.version": "Version",
+  "reference.crf.empty": "No CRF reference forms yet.",
+  "reference.crf.loadFailed":
+    "Could not load the CRF reference forms: {message}",
+
   // Project SDTM — the per-project copy of the SDTM model tree.
   "projectSdtm.toolbar.createVersion": "Create SDTM version",
   "projectSdtm.version.label": "SDTM Version",

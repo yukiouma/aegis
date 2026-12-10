@@ -1,0 +1,42 @@
+import { Box, Typography } from "@aegis/ui/mui";
+import { useI18n } from "@aegis/ui/i18n";
+
+import { CrfReferenceFormTable } from "../../components/CrfReferenceFormTable";
+import {
+  useCrfVersionLocations,
+  useListCrfReferenceForms,
+} from "../../data/crf";
+
+/**
+ * The catalogue of CRF reference forms — every CRF form that is
+ * reference material, across every project and every version.
+ *
+ * The project and the CRF version are shown beside each form because
+ * two forms from different studies can share a code.
+ */
+export function CrfReferenceFormListPage() {
+  const { t } = useI18n();
+  const forms = useListCrfReferenceForms();
+  const locations = useCrfVersionLocations();
+
+  const rows = (forms.data ?? []).map((form) => {
+    const location = locations.get(form.versionId);
+    return {
+      form,
+      projectCode: location?.projectCode ?? null,
+      versionName: location?.versionName ?? null,
+    };
+  });
+
+  return (
+    <Box sx={{ p: 4, display: "flex", flexDirection: "column", gap: 3 }}>
+      <Typography variant="h4">{t("reference.crf.heading")}</Typography>
+      <CrfReferenceFormTable
+        rows={rows}
+        loading={forms.isLoading}
+        error={forms.error}
+        onRetry={() => void forms.refetch()}
+      />
+    </Box>
+  );
+}
