@@ -23,17 +23,21 @@ interface Props {
    * Open the new-annotation dialog for the given owner. The page
    * holds the dialog state so the caller's owner kind/id stays in
    * one place.
+   *
+   * Optional: a read-only consumer omits it. The row's own guards
+   * stop every editing entry point when `canEditAnnotations` is
+   * false, so an omitted callback is never reached.
    */
-  onCreateAnnotation: (owner: Annotation["owner"]) => void;
-  onEditAnnotation: (annotation: Annotation) => void;
-  onDeleteAnnotation: (annotation: Annotation) => void;
+  onCreateAnnotation?: (owner: Annotation["owner"]) => void;
+  onEditAnnotation?: (annotation: Annotation) => void;
+  onDeleteAnnotation?: (annotation: Annotation) => void;
   /**
    * Clear the owner-level `notSubmitted` flag back to `false`.
    * Wired by the page to `useUpdateOwnerNotSubmitted`. No
    * cascade — only the `false → true` transition deletes
    * annotations; going back to `false` just lifts the flag.
    */
-  onClearNotSubmitted: (owner: AnnotationOwner) => void;
+  onClearNotSubmitted?: (owner: AnnotationOwner) => void;
   /**
    * The owning form's `notSubmitted` flag. While the form is
    * marked not-submitted the create-annotation entry points (the
@@ -74,7 +78,7 @@ interface Props {
    * Open the mission-issue dialog scoped to this item. Wired by
    * the page to `setIssueDialog({ scope: { kind: "item", ... } })`.
    */
-  onOpenIssues: () => void;
+  onOpenIssues?: () => void;
   /**
    * Whether a mission exists for the owning form. When false the
    * code chip is disabled with a tooltip — there's no scope to open
@@ -138,7 +142,7 @@ export function CrfItemRow({
   // short-circuits under a single readable guard instead of
   // repeating the conditions at every call site.
   const createFor = (owner: AnnotationOwner) => {
-    if (rowBlocked) return;
+    if (rowBlocked || !onCreateAnnotation) return;
     onCreateAnnotation(owner);
   };
   // Match MUI's disabled-MenuItem look: drop the pointer cursor and
@@ -216,7 +220,7 @@ export function CrfItemRow({
         {item.notSubmitted && (
           <NotSubmittedChip
             onDelete={
-              canClearNotSubmitted
+              canClearNotSubmitted && onClearNotSubmitted
                 ? () => onClearNotSubmitted({ kind: "item", id: item.id })
                 : undefined
             }
@@ -235,8 +239,8 @@ export function CrfItemRow({
                 colorByDomainAnnotationId.get(a.domainAnnotationId) ?? -1
               }
               disabled={!canEditAnnotations}
-              onEdit={() => onEditAnnotation(a)}
-              onDelete={() => onDeleteAnnotation(a)}
+              onEdit={() => onEditAnnotation?.(a)}
+              onDelete={() => onDeleteAnnotation?.(a)}
             />
           ))}
         </Stack>
@@ -255,8 +259,8 @@ export function CrfItemRow({
                     colorByDomainAnnotationId.get(a.domainAnnotationId) ?? -1
                   }
                   disabled={!canEditAnnotations}
-                  onEdit={() => onEditAnnotation(a)}
-                  onDelete={() => onDeleteAnnotation(a)}
+                  onEdit={() => onEditAnnotation?.(a)}
+                  onDelete={() => onDeleteAnnotation?.(a)}
                 />
               ))}
             </Stack>
@@ -271,7 +275,7 @@ export function CrfItemRow({
             {u.unit.notSubmitted && (
               <NotSubmittedChip
                 onDelete={
-                  canClearNotSubmitted
+                  canClearNotSubmitted && onClearNotSubmitted
                     ? () => onClearNotSubmitted({ kind: "unit", id: u.unit.id })
                     : undefined
                 }
@@ -299,7 +303,7 @@ export function CrfItemRow({
               {o.option.notSubmitted && (
                 <NotSubmittedChip
                   onDelete={
-                    canClearNotSubmitted
+                    canClearNotSubmitted && onClearNotSubmitted
                       ? () =>
                           onClearNotSubmitted({
                             kind: "option",
@@ -318,8 +322,8 @@ export function CrfItemRow({
                       colorByDomainAnnotationId.get(a.domainAnnotationId) ?? -1
                     }
                     disabled={!canEditAnnotations}
-                    onEdit={() => onEditAnnotation(a)}
-                    onDelete={() => onDeleteAnnotation(a)}
+                    onEdit={() => onEditAnnotation?.(a)}
+                    onDelete={() => onDeleteAnnotation?.(a)}
                   />
                 ))}
               </Stack>

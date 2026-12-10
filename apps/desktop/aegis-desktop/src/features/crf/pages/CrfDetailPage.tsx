@@ -33,6 +33,7 @@ import {
   DomainAnnotationDialog,
   NotSubmittedChip,
   sortByDomainAnnotationOrder,
+  sortItemDetailAnnotations,
 } from "../components";
 import {
   MissionIssueDialog,
@@ -669,27 +670,10 @@ export function CrfDetailPage() {
             detail.items.map((itemDetail) => (
               <CrfItemRow
                 key={itemDetail.item.id}
-                itemDetail={{
-                  ...itemDetail,
-                  annotations: sortByDomainAnnotationOrder(
-                    itemDetail.annotations,
-                    colorByDomainAnnotationId,
-                  ),
-                  options: itemDetail.options.map((opt) => ({
-                    ...opt,
-                    annotations: sortByDomainAnnotationOrder(
-                      opt.annotations,
-                      colorByDomainAnnotationId,
-                    ),
-                  })),
-                  units: itemDetail.units.map((u) => ({
-                    ...u,
-                    annotations: sortByDomainAnnotationOrder(
-                      u.annotations,
-                      colorByDomainAnnotationId,
-                    ),
-                  })),
-                }}
+                itemDetail={sortItemDetailAnnotations(
+                  itemDetail,
+                  colorByDomainAnnotationId,
+                )}
                 colorByDomainAnnotationId={colorByDomainAnnotationId}
                 canEditAnnotations={canEditAnnotations}
                 onCreateAnnotation={openCreateAnnotation}

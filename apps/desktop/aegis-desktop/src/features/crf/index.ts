@@ -13,4 +13,5 @@ export {
   CrfItemRow,
   annotationColor,
   sortByDomainAnnotationOrder,
+  sortItemDetailAnnotations,
 } from "./components";
