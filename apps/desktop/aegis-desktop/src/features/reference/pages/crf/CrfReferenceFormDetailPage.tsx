@@ -46,6 +46,8 @@ export function CrfReferenceFormDetailPage() {
     formId != null && Number.isFinite(Number(formId)) && Number(formId) > 0
       ? Number(formId)
       : null;
+  // Where the form was opened from — the catalogue or the marking page.
+  const fromMarkingPage = search.from === "/references/crf/add";
 
   const formQuery = useGetCrfForm(id);
   const detailQuery = useCrfFormDetail(id);
@@ -66,17 +68,16 @@ export function CrfReferenceFormDetailPage() {
 
   const back = () =>
     navigate({
-      to: search.from === "/references/crf/add" ? "/references/crf/add" : "/references/crf",
+      to: fromMarkingPage ? "/references/crf/add" : "/references/crf",
       // Carry the list the user was looking at: the keyword, and on
       // the marking page the version and the project that owns it.
-      search:
-        search.from === "/references/crf/add"
-          ? {
-              q: search.q,
-              versionId: search.versionId,
-              project: search.project,
-            }
-          : { q: search.q },
+      search: fromMarkingPage
+        ? {
+            q: search.q,
+            versionId: search.versionId,
+            project: search.project,
+          }
+        : { q: search.q },
     });
 
   if (id == null) {
@@ -204,7 +205,6 @@ export function CrfReferenceFormDetailPage() {
                 itemNotSubmitted={Boolean(itemDetail.item.notSubmitted)}
                 noDomainAnnotations={noDomainAnnotations}
                 openIssueCount={0}
-                onOpenIssues={() => {}}
                 missionExists={false}
                 canOpenEmptyIssueDialog={false}
                 canClearNotSubmitted={false}

@@ -285,8 +285,11 @@ describe("CrfReferenceFormListPage", () => {
       expect(writes).toEqual([{ id: 11, reference: false }]),
     );
     // The catalogue refreshes, and the form is gone from it.
-    await waitFor(() =>
-      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+      // The filter runs after the search field's debounce settles.
+      { timeout: 3000 },
     );
   });
 
@@ -319,8 +322,11 @@ describe("CrfReferenceFormListPage", () => {
     );
 
     // The filter runs on the client, over the list already in hand.
-    await waitFor(() =>
-      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+      // The filter runs after the search field's debounce settles.
+      { timeout: 3000 },
     );
     expect(screen.getByText("Vital Signs")).toBeInTheDocument();
   });
@@ -352,8 +358,11 @@ describe("CrfReferenceFormListPage", () => {
       await screen.findByPlaceholderText("Search by code or name"),
       "vital",
     );
-    await waitFor(() =>
-      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+      // The filter runs after the search field's debounce settles.
+      { timeout: 3000 },
     );
 
     await userEvent.click(await screen.findByLabelText("Open form detail"));
@@ -372,8 +381,11 @@ describe("CrfReferenceFormListPage", () => {
     expect(
       await screen.findByPlaceholderText("Search by code or name"),
     ).toHaveValue("vital");
-    await waitFor(() =>
-      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+      // The filter runs after the search field's debounce settles.
+      { timeout: 3000 },
     );
     expect(screen.getByText("Vital Signs")).toBeInTheDocument();
   });

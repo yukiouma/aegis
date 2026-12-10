@@ -40,10 +40,6 @@ export interface CrfReferenceFormTableProps {
   /** Open a reference form's read-only view. */
   onOpenDetail: (form: CrfForm) => void;
   /**
-   * Whether the current viewer may change a reference state. The add
-   * control is offered only to a root or admin user.
-   */
-  /**
    * Whether the current viewer may change a reference state. Only a
    * root or admin user may, so both the control that marks forms and
    * the control that takes a form out of the catalogue are offered

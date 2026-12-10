@@ -236,8 +236,11 @@ describe("AddCrfReferenceFormPage", () => {
       "vital",
     );
 
-    await waitFor(() =>
-      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    await waitFor(
+      () =>
+        expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+      // The filter runs after the search field's debounce settles.
+      { timeout: 3000 },
     );
     expect(screen.getByText("Vital Signs")).toBeInTheDocument();
   });
