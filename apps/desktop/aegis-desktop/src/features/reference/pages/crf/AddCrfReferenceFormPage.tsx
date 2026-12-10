@@ -16,7 +16,7 @@ import {
   Tooltip,
   Typography,
 } from "@aegis/ui/mui";
-import { Launch as LaunchIcon } from "@aegis/ui/icons";
+import { ArrowBack as ArrowBackIcon, Launch as LaunchIcon } from "@aegis/ui/icons";
 import { SimpleTreeView, TreeItem } from "@aegis/ui/tree-view";
 import { useI18n } from "@aegis/ui/i18n";
 
@@ -69,18 +69,23 @@ export function AddCrfReferenceFormPage() {
   const setReference = useSetCrfFormReference();
 
   const handleItemClick = (itemId: string) => {
-    if (itemId.startsWith(VERSION_PREFIX)) {
-      setSelectedVersionId(Number(itemId.slice(VERSION_PREFIX.length)));
-      return;
-    }
-    // A project owns versions, not forms — selecting one leaves the
-    // form list empty until a version is chosen.
-    setSelectedVersionId(null);
+    // A project's node only opens and closes its versions — the form
+    // list belongs to a version, so it changes only when a version is
+    // chosen.
+    if (!itemId.startsWith(VERSION_PREFIX)) return;
+    setSelectedVersionId(Number(itemId.slice(VERSION_PREFIX.length)));
   };
+
+  const back = () => navigate({ to: "/references/crf" });
 
   return (
     <Box sx={{ p: 4, display: "flex", flexDirection: "column", gap: 3 }}>
-      <Typography variant="h4">{t("reference.crf.add.heading")}</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+        <IconButton aria-label={t("reference.crf.add.back")} onClick={back}>
+          <ArrowBackIcon />
+        </IconButton>
+        <Typography variant="h4">{t("reference.crf.add.heading")}</Typography>
+      </Box>
 
       <Box sx={{ display: "flex", gap: 3, alignItems: "flex-start" }}>
         <Paper
@@ -184,6 +189,9 @@ export function AddCrfReferenceFormPage() {
                               navigate({
                                 to: "/references/crf/$formId",
                                 params: { formId: String(form.id) },
+                                // Carry where the user came from, so the
+                                // form's back control returns here.
+                                search: { from: "/references/crf/add" },
                               })
                             }
                           >

@@ -10,7 +10,7 @@ import {
 } from "@aegis/ui/mui";
 import { ArrowBack as ArrowBackIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import {
   CrfAnnotationArea,
@@ -21,7 +21,6 @@ import {
   useGetCrfForm,
 } from "../../../crf";
 import { errorMessage } from "../../../../shared/api/error";
-import { useCrfVersionLocations } from "../../data/crf";
 
 /**
  * A CRF reference form, read-only.
@@ -35,6 +34,12 @@ import { useCrfVersionLocations } from "../../data/crf";
 export function CrfReferenceFormDetailPage() {
   const { t } = useI18n();
   const { formId } = useParams({ strict: false }) as { formId?: string };
+  // The user may have opened this form from the catalogue or from the
+  // marking page. The route carries which, so the back control returns
+  // to whichever they came from.
+  const search = useSearch({ strict: false }) as {
+    from?: "/references/crf" | "/references/crf/add";
+  };
   const navigate = useNavigate();
   const id =
     formId != null && Number.isFinite(Number(formId)) && Number(formId) > 0
@@ -43,11 +48,9 @@ export function CrfReferenceFormDetailPage() {
 
   const formQuery = useGetCrfForm(id);
   const detailQuery = useCrfFormDetail(id);
-  const locations = useCrfVersionLocations();
 
   const form = formQuery.data;
   const detail = detailQuery.data;
-  const location = id != null ? locations.get(form?.versionId ?? -1) : undefined;
 
   const colorByDomainAnnotationId = useMemo(() => {
     const map = new Map<number, number>();
@@ -60,13 +63,13 @@ export function CrfReferenceFormDetailPage() {
   const noDomainAnnotations =
     (detail?.domainAnnotations.length ?? 0) === 0;
 
-  const back = () => navigate({ to: "/references/crf" });
+  const back = () => navigate({ to: search.from ?? "/references/crf" });
 
   if (id == null) {
     return (
       <Box sx={{ p: 4, display: "flex", flexDirection: "column", gap: 2 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-          <IconButton aria-label={t("reference.crf.detail.back")} onClick={back}>
+          <IconButton aria-label={t("common.back")} onClick={back}>
             <ArrowBackIcon />
           </IconButton>
           <Typography variant="h4">{t("reference.crf.detail.title")}</Typography>
@@ -87,7 +90,7 @@ export function CrfReferenceFormDetailPage() {
           gap: 2,
         }}
       >
-        <IconButton aria-label={t("reference.crf.detail.back")} onClick={back}>
+        <IconButton aria-label={t("common.back")} onClick={back}>
           <ArrowBackIcon />
         </IconButton>
         {form?.code && (
@@ -105,22 +108,6 @@ export function CrfReferenceFormDetailPage() {
         >
           {form?.name ?? t("reference.crf.detail.title")}
         </Typography>
-        {/* Where the material came from — a reference form can belong
-            to any project. */}
-        <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-          <Chip
-            size="small"
-            variant="outlined"
-            label={location?.projectCode ?? ""}
-            data-testid="crf-reference-form-project"
-          />
-          <Chip
-            size="small"
-            variant="outlined"
-            label={location?.versionName ?? ""}
-            data-testid="crf-reference-form-version"
-          />
-        </Stack>
         {/* The domain annotations, coloured by their position in the
             form's own list — the same order the project's form view
             colours them in. */}

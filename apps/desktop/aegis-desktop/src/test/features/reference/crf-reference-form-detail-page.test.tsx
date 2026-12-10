@@ -117,8 +117,10 @@ function mockBackend(overrides: Record<string, unknown> = {}) {
     get_crf_form_by_id: () => referenceForm,
     get_crf_form_details: () => detail,
     list_crf_reference_forms: () => ({ forms: [referenceForm] }),
+    list_crf_forms_by_version: () => ({ forms: [referenceForm] }),
     list_projects: () => [project],
     list_crf_versions: () => ({ versions: [version] }),
+    set_crf_form_reference: () => referenceForm,
     ...overrides,
   });
 }
@@ -132,15 +134,17 @@ afterEach(() => {
 });
 
 describe("CrfReferenceFormDetailPage", () => {
-  it("renders the form with the project and version it came from", async () => {
+  it("renders the form without its project and version", async () => {
     mockBackend();
 
     await renderPage(["/references/crf/11"]);
 
     expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
     expect(screen.getByText("AE")).toBeInTheDocument();
-    expect(await screen.findByText("STUDY-1")).toBeInTheDocument();
-    expect(await screen.findByText("Draft 1")).toBeInTheDocument();
+    // The project and the version are the catalogue's columns, not
+    // the form's own.
+    expect(screen.queryByText("STUDY-1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Draft 1")).not.toBeInTheDocument();
   });
 
   it("renders the form's items and its domain annotations", async () => {
@@ -186,6 +190,40 @@ describe("CrfReferenceFormDetailPage", () => {
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/references/crf/11"),
+    );
+  });
+
+  it("returns to the catalogue when the user came from there", async () => {
+    mockBackend();
+
+    const { router } = await renderPage(["/references/crf"]);
+
+    await userEvent.click(await screen.findByLabelText("Open form detail"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/11"),
+    );
+
+    await userEvent.click(screen.getByLabelText("Back"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf"),
+    );
+  });
+
+  it("returns to the marking page when the user came from there", async () => {
+    mockBackend();
+
+    const { router } = await renderPage(["/references/crf/add"]);
+
+    await userEvent.click(await screen.findByText("STUDY-1"));
+    await userEvent.click(await screen.findByText("Draft 1"));
+    await userEvent.click(await screen.findByLabelText("Open form detail"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/11"),
+    );
+
+    await userEvent.click(screen.getByLabelText("Back"));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf/add"),
     );
   });
 });

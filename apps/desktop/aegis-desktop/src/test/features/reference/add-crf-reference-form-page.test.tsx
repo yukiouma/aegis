@@ -181,4 +181,37 @@ describe("AddCrfReferenceFormPage", () => {
       expect(router.state.location.pathname).toBe("/"),
     );
   });
+
+  it("offers a back control that returns to the catalogue", async () => {
+    mockBackend();
+
+    const { router } = await renderPage(["/references/crf/add"]);
+
+    await userEvent.click(
+      await screen.findByLabelText("Back to the CRF reference forms"),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/references/crf"),
+    );
+  });
+
+  it("leaves the form list alone when a project's node is opened", async () => {
+    mockBackend();
+
+    await renderPage(["/references/crf/add"]);
+
+    await userEvent.click(await screen.findByText("STUDY-1"));
+    await userEvent.click(await screen.findByText("Draft 1"));
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+
+    // Opening a project opens and closes its versions. The form list
+    // belongs to the version that was chosen, so it does not change.
+    await userEvent.click(await screen.findByText("STUDY-1"));
+
+    expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Choose a CRF version to see its forms."),
+    ).not.toBeInTheDocument();
+  });
 });
