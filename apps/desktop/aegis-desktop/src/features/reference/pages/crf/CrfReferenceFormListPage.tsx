@@ -1,13 +1,19 @@
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Box, Typography } from "@aegis/ui/mui";
 import { useI18n } from "@aegis/ui/i18n";
 
-import { CrfReferenceFormTable } from "../../components/CrfReferenceFormTable";
+import {
+  CrfReferenceFormTable,
+  RemoveCrfReferenceFormDialog,
+} from "../../components";
 import {
   useCrfVersionLocations,
   useListCrfReferenceForms,
+  useSetCrfFormReference,
 } from "../../data/crf";
 import { useCurrentUser } from "../../../auth";
+import type { CrfForm } from "../../../../shared/api";
 
 /**
  * The catalogue of CRF reference forms — every CRF form that is
@@ -25,6 +31,8 @@ export function CrfReferenceFormListPage() {
   // control that marks forms is offered only to them.
   const role = useCurrentUser().data?.role;
   const canAdd = role === "root" || role === "admin";
+  const setReference = useSetCrfFormReference();
+  const [removing, setRemoving] = useState<CrfForm | null>(null);
 
   const rows = (forms.data ?? []).map((form) => {
     const location = locations.get(form.versionId);
@@ -51,6 +59,22 @@ export function CrfReferenceFormListPage() {
         }
         canAdd={canAdd}
         onAdd={() => navigate({ to: "/references/crf/add" })}
+        canRemove={canAdd}
+        onRemove={(form) => setRemoving(form)}
+      />
+
+      <RemoveCrfReferenceFormDialog
+        open={removing != null}
+        row={removing}
+        onClose={() => setRemoving(null)}
+        onConfirm={(form) =>
+          setReference.mutate(
+            { id: form.id, reference: false },
+            { onSuccess: () => setRemoving(null) },
+          )
+        }
+        mutationError={setReference.error}
+        mutationPending={setReference.isPending}
       />
     </Box>
   );

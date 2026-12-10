@@ -191,4 +191,84 @@ describe("CrfReferenceFormListPage", () => {
       screen.queryByLabelText("Add CRF reference forms"),
     ).not.toBeInTheDocument();
   });
+
+  it("offers an admin the control that removes a form from the catalogue", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({ forms: [referenceForm] }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    await renderPage(["/references/crf"]);
+
+    expect(
+      await screen.findByLabelText("Remove from the reference forms"),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the remove control from a general user", async () => {
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => ({ ...admin, role: "general" }),
+      list_crf_reference_forms: () => ({ forms: [referenceForm] }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+    });
+
+    await renderPage(["/references/crf"]);
+
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Remove from the reference forms"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks for confirmation before it removes a form, then unsets the state", async () => {
+    const writes: unknown[] = [];
+    let current = { ...referenceForm };
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => admin,
+      list_crf_reference_forms: () => ({
+        forms: current.reference ? [current] : [],
+      }),
+      list_projects: () => [project],
+      list_crf_versions: () => ({ versions: [] }),
+      set_crf_form_reference: (args: unknown) => {
+        writes.push(args);
+        current = {
+          ...referenceForm,
+          reference: (args as { reference: boolean }).reference,
+        };
+        return current;
+      },
+    });
+
+    await renderPage(["/references/crf"]);
+
+    await userEvent.click(
+      await screen.findByLabelText("Remove from the reference forms"),
+    );
+
+    // The removal is confirmed before it runs — nothing is written
+    // until the confirmation is accepted.
+    expect(
+      await screen.findByText(
+        /Remove "AE — Adverse Events" from the reference forms\?/,
+      ),
+    ).toBeInTheDocument();
+    expect(writes).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+
+    await waitFor(() =>
+      expect(writes).toEqual([{ id: 11, reference: false }]),
+    );
+    // The catalogue refreshes, and the form is gone from it.
+    await waitFor(() =>
+      expect(screen.queryByText("Adverse Events")).not.toBeInTheDocument(),
+    );
+  });
 });

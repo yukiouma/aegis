@@ -14,7 +14,7 @@ import {
   Tooltip,
   Typography,
 } from "@aegis/ui/mui";
-import { Add as AddIcon, Launch as LaunchIcon } from "@aegis/ui/icons";
+import { Add as AddIcon, Delete as DeleteIcon, Launch as LaunchIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 
 import type { ApiError, CrfForm } from "../../../shared/api";
@@ -46,6 +46,13 @@ export interface CrfReferenceFormTableProps {
   canAdd: boolean;
   /** Open the page that marks existing forms as reference material. */
   onAdd: () => void;
+  /**
+   * Whether the current viewer may take a form out of the catalogue.
+   * The control is offered only to a root or admin user.
+   */
+  canRemove: boolean;
+  /** Take a form out of the catalogue. */
+  onRemove: (form: CrfForm) => void;
 }
 
 /**
@@ -61,6 +68,8 @@ export function CrfReferenceFormTable({
   onOpenDetail,
   canAdd,
   onAdd,
+  canRemove,
+  onRemove,
 }: CrfReferenceFormTableProps) {
   const { t } = useI18n();
 
@@ -121,6 +130,18 @@ export function CrfReferenceFormTable({
                       <LaunchIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
+                  {canRemove ? (
+                    <Tooltip title={t("reference.crf.remove.open")}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        aria-label={t("reference.crf.remove.open")}
+                        onClick={() => onRemove(row.form)}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}

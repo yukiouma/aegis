@@ -539,6 +539,11 @@ export const zhCN = {
   "reference.crf.add.open": "添加 CRF 参考表单",
   "reference.crf.add.selectVersion": "选择一个 CRF 版本以查看其表单。",
   "reference.crf.add.column.reference": "参考",
+  "reference.crf.remove.open": "从参考表单中移除",
+  "reference.crf.remove.title": "从参考表单中移除",
+  "reference.crf.remove.message":
+    '将 "{code} — {name}" 从参考表单中移除？表单本身不会被删除。',
+  "reference.crf.remove.submit": "移除",
   "reference.crf.table.project": "项目",
   "reference.crf.table.version": "版本",
   "reference.crf.empty": "暂无 CRF 参考表单。",
