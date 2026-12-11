@@ -4,10 +4,13 @@ import { cleanup, screen } from "@testing-library/react";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
 import { AegisThemeProvider } from "@aegis/ui/theme";
 import { renderInRouter } from "../../../test/helpers/file-route-utils";
+import { TestQueryProvider } from "../../../test/helpers/test-query-provider";
 import { HomePage } from "../../../features/home/pages/HomePage";
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
+  invoke: vi.fn((command: string) =>
+    Promise.resolve(command === "list_agent_conversations" ? [] : {}),
+  ),
 }));
 
 function createMemoryStorage(): Storage {
@@ -48,7 +51,9 @@ function renderHome(defaultLocale: "en" | "zh-CN" = "en") {
   return renderInRouter(
     <AegisThemeProvider>
       <AegisI18nProvider defaultLocale={defaultLocale}>
-        <HomePage />
+        <TestQueryProvider>
+          <HomePage />
+        </TestQueryProvider>
       </AegisI18nProvider>
     </AegisThemeProvider>,
   );

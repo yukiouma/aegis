@@ -86,7 +86,16 @@ tauri-plugin-updater = "2.14.1"
 
 [dev-dependencies]
 wiremock = "0.6"
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+# `net` and `io-util` are for the turn's test: it stands a provider that
+# streams an answer and then holds the connection open, so that a
+# stopped turn can be seen to close the request it made.
+tokio = { workspace = true, features = [
+    "macros",
+    "rt-multi-thread",
+    "time",
+    "net",
+    "io-util",
+] }
 # `tempfile::tempdir()` scopes a per-test temp directory so
 # `tracing_init` and `trace_id_setup` tests don't touch the repo
 # working tree.

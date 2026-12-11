@@ -34,7 +34,10 @@
 //! ([`summarize`]), the run itself ([`run`]), and what a run produced
 //! ([`RunOutcome`], [`RunResult`], [`RunPart`]).
 
-use futures::{Stream, StreamExt};
+use std::future::Future;
+use std::pin::Pin;
+
+use futures::{FutureExt, Stream, StreamExt};
 use rig::agent::{AgentBuilder, MultiTurnStreamItem, PromptResponse};
 use rig::completion::{CompletionRequest, PromptError};
 use rig::memory::{SUMMARIZATION_SYSTEM_PROMPT, serialize_conversation};
@@ -237,7 +240,24 @@ pub enum RunOutcome {
         /// its text — what the model had said when it failed.
         partial: RunResult,
     },
+    /// The turn was stopped.
+    ///
+    /// A stop is not a failure: something asked the run to stop, and
+    /// the run stopped. What it had produced is kept, so the caller
+    /// can persist the answer that had arrived.
+    Cancelled {
+        /// What the turn had produced before it was stopped: its parts,
+        /// and its text — what the model had said when it was stopped.
+        partial: RunResult,
+    },
 }
+
+/// The future that resolves when the run is asked to stop.
+///
+/// The runner does not know what a cancellation is: it is told that
+/// something asked the run to stop, and it stops. The caller owns what
+/// that something is — a signal, a channel, a flag.
+pub type Cancellation = Pin<Box<dyn Future<Output = ()> + Send>>;
 
 /// Why a run could not be made.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -312,6 +332,7 @@ pub async fn run<S>(
     tools: Vec<ToolSpec>,
     turn_id: &str,
     sink: S,
+    cancel: Cancellation,
 ) -> Result<RunOutcome, RunError>
 where
     S: FnMut(AgentEvent) -> Result<(), String> + Send,
@@ -337,7 +358,7 @@ where
         .without_preamble()
         .stream();
 
-    drive(stream, turn_id, sink).await
+    drive(stream, turn_id, sink, cancel).await
 }
 
 /// The run's stream, consumed.
@@ -347,21 +368,45 @@ where
 /// transcript does not exist until the final response, so a run that
 /// fails before it would otherwise lose what the model had already
 /// said.
+///
+/// The run stops when the cancellation resolves. What it had produced
+/// is kept, and the run says that it was cancelled rather than that it
+/// failed: a stop is something that was asked for.
 async fn drive<S>(
     stream: impl Stream<Item = Result<MultiTurnStreamItem, PromptError>>,
     turn_id: &str,
     mut sink: S,
+    cancel: Cancellation,
 ) -> Result<RunOutcome, RunError>
 where
     S: FnMut(AgentEvent) -> Result<(), String> + Send,
 {
     futures::pin_mut!(stream);
+    // The cancellation is a future the caller owns. It is fused so
+    // that the loop below can poll it beside the model's stream.
+    let cancel = cancel.fuse();
+    futures::pin_mut!(cancel);
 
     let mut parts = Parts::default();
     let mut result = RunResult::default();
     let mut answered = false;
 
-    while let Some(item) = stream.next().await {
+    loop {
+        let item = futures::select! {
+            item = stream.next().fuse() => item,
+            _ = &mut cancel => {
+                sink(AgentEvent::Cancelled {
+                    turn_id: turn_id.to_owned(),
+                })
+                .map_err(RunError::Sink)?;
+                return Ok(RunOutcome::Cancelled {
+                    partial: parts.into_result(),
+                });
+            }
+        };
+        let Some(item) = item else {
+            break;
+        };
         let item = match item {
             Ok(item) => item,
             Err(error) => {
@@ -675,6 +720,7 @@ async fn write_summary(config: &ModelConfig, messages: &[Message]) -> Result<Str
 
 #[cfg(test)]
 mod tests {
+    use futures::StreamExt;
     use futures::executor::block_on;
     use futures::stream;
     use rig::agent::{MultiTurnStreamItem, PromptResponse};
@@ -753,6 +799,11 @@ mod tests {
             part: Part::new(part),
             text: text.to_owned(),
         }))
+    }
+
+    /// A cancellation that never fires: the run goes on as it would.
+    fn never_cancelled() -> super::Cancellation {
+        Box::pin(std::future::pending())
     }
 
     /// The call the model makes, and the result that answers it.
@@ -911,6 +962,7 @@ mod tests {
             Vec::new(),
             "turn-1",
             |_event: AgentEvent| Ok::<(), String>(()),
+            never_cancelled(),
         );
 
         assert_send(future);
@@ -1202,6 +1254,7 @@ mod tests {
             stream::iter(items),
             "turn-1",
             |_event: AgentEvent| Ok::<(), String>(()),
+            never_cancelled(),
         ))
         .expect("the run did not fail");
 
@@ -1246,6 +1299,7 @@ mod tests {
             stream::iter(items),
             "turn-1",
             |_event: AgentEvent| Ok::<(), String>(()),
+            never_cancelled(),
         ))
         .expect("the run did not fail");
 
@@ -1263,6 +1317,69 @@ mod tests {
                     text: "looking".to_owned(),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_run_that_is_stopped_keeps_what_it_had_produced_and_says_it_was_cancelled() {
+        // The model is still answering: the stream never ends.
+        let items = vec![
+            Ok(reasoning_delta(0, "thinking")),
+            Ok(text_delta(1, "looking")),
+        ];
+        let stream = stream::iter(items).chain(stream::pending());
+
+        // The run is stopped as soon as the model has said something.
+        let (stop, stopped) = futures::channel::oneshot::channel::<()>();
+        let mut stop = Some(stop);
+        let cancel: super::Cancellation = Box::pin(async move {
+            let _ = stopped.await;
+        });
+
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let collected = std::sync::Arc::clone(&events);
+        let sink = move |event: AgentEvent| {
+            collected.lock().unwrap().push(event.clone());
+            if matches!(event, AgentEvent::TextDelta { .. })
+                && let Some(stop) = stop.take()
+            {
+                let _ = stop.send(());
+            }
+            Ok::<(), String>(())
+        };
+
+        let outcome =
+            block_on(super::drive(stream, "turn-1", sink, cancel)).expect("the run was stopped");
+
+        // A stop is not a failure: the run says that it was cancelled.
+        let RunOutcome::Cancelled { partial } = outcome else {
+            panic!("the run was not cancelled");
+        };
+        assert_eq!(partial.text, "looking");
+        assert_eq!(
+            partial.parts,
+            vec![
+                RunPart::Reasoning {
+                    text: "thinking".to_owned(),
+                },
+                RunPart::Text {
+                    text: "looking".to_owned(),
+                },
+            ]
+        );
+
+        let events = events.lock().unwrap().clone();
+        assert!(
+            events.iter().any(
+                |event| matches!(event, AgentEvent::Cancelled { turn_id } if turn_id == "turn-1")
+            ),
+            "the cancellation was not reported: {events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, AgentEvent::Failed { .. })),
+            "a stop is not a failure: {events:?}"
         );
     }
 

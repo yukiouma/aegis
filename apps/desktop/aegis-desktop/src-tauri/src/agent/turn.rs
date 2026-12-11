@@ -37,7 +37,8 @@
 use std::sync::Arc;
 
 use agent_runner::{
-    AgentEvent, ModelConfig, ModelHistory, RunOutcome, RunPart, RunResult, Summarization,
+    AgentEvent, Cancellation, ModelConfig, ModelHistory, RunOutcome, RunPart, RunResult,
+    Summarization,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -51,6 +52,7 @@ use crate::http::agent::credential::{self, CredentialViewResponse};
 use crate::http::dto::ApiError;
 use crate::state::SharedAppState;
 
+use super::cancellation::{watch_cancel, TurnGuard};
 use super::history::{model_history, ToolCallData, ToolResultData};
 use super::tools;
 use super::view::{AgentView, BranchSummary};
@@ -94,6 +96,14 @@ pub async fn run<S>(
 where
     S: FnMut(AgentEvent) -> Result<(), String> + Send,
 {
+    // The turn's stop. The registry holds it while the turn runs, so a
+    // stop from the frontend can be routed to this turn — and the turn
+    // is named by the id of the message that began it, which the
+    // frontend knows before the turn starts.
+    let cancel = app_state.turns().register(request.turn_id);
+    let _turn = TurnGuard::new(app_state.turns().clone(), request.turn_id);
+    let cancellation: Cancellation = Box::pin(watch_cancel(cancel.clone()));
+
     let conversation_id = match request.conversation_id {
         Some(id) => id,
         None => create_conversation(app_state).await?,
@@ -161,6 +171,19 @@ where
         message,
     })?;
 
+    // The turn was stopped before the model ran. It ends as cancelled,
+    // and nothing is recorded: the model said nothing, and an empty
+    // reply would be a turn the model never took.
+    if *cancel.borrow() {
+        let _ = sink(AgentEvent::Cancelled {
+            turn_id: turn_id_text.clone(),
+        });
+        return Ok(TurnOutcome {
+            conversation_id,
+            turn_id,
+        });
+    }
+
     // The tools own a share of the state: their handlers live for the
     // length of the turn, so they cannot borrow it.
     let shared = Arc::new(app_state.clone());
@@ -169,7 +192,15 @@ where
         tools::list_missions_by_project(shared),
     ];
 
-    let outcome = match agent_runner::run(&config, &history, tools, &turn_id_text, &mut sink).await
+    let outcome = match agent_runner::run(
+        &config,
+        &history,
+        tools,
+        &turn_id_text,
+        &mut sink,
+        cancellation,
+    )
+    .await
     {
         Ok(outcome) => outcome,
         Err(error) => {
@@ -195,7 +226,21 @@ where
             parts.push(error_part(&message));
             parts
         }
+        RunOutcome::Cancelled { partial } => {
+            // A stop is not a failure: what the model had said stays in
+            // the transcript, and no error is recorded beside it.
+            reply_parts(&partial.parts)?
+        }
     };
+
+    // A turn that was stopped before the model said anything records
+    // nothing.
+    if parts.is_empty() {
+        return Ok(TurnOutcome {
+            conversation_id,
+            turn_id,
+        });
+    }
 
     conversation::record_reply(
         app_state.http_client(),
@@ -383,6 +428,7 @@ fn payload<T: Serialize>(value: T) -> Result<Value, ApiError> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
 
     use agent_runner::RunPart;
@@ -390,6 +436,8 @@ mod tests {
     use logging_utils::{LogSubmitter, LogSubmitterConfig, LoggingConfig, TraceIdGenerator};
     use serde_json::{json, Value};
     use tauri::ipc::{Channel, InvokeResponseBody};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
     use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
@@ -1486,5 +1534,263 @@ mod tests {
         let events = events.lock().unwrap().clone();
         assert_eq!(kinds(&events), vec!["started", "textDelta", "completed"]);
         assert_eq!(events[2]["turnId"], outcome.turn_id.to_string());
+    }
+
+    // -- the stop ------------------------------------------------------------
+
+    /// A provider that streams an answer and then waits for the client.
+    ///
+    /// The connection is held open after the last frame, so the turn is
+    /// still running when the answer has arrived — and the provider
+    /// notices when the client closes the request, which is what a stop
+    /// does.
+    struct SlowProvider {
+        /// The base url the credential points at.
+        base_url: String,
+        /// Whether the client closed the request.
+        closed: Arc<AtomicBool>,
+    }
+
+    impl SlowProvider {
+        /// Start the provider, streaming the given frames.
+        async fn start(frames: Vec<Value>) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("the provider listens");
+            let address = listener.local_addr().expect("the provider has an address");
+            let closed = Arc::new(AtomicBool::new(false));
+            let seen = Arc::clone(&closed);
+
+            tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.expect("the provider accepts");
+                read_request(&mut socket).await;
+                let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n{}",
+                sse(&frames)
+            );
+                if socket.write_all(response.as_bytes()).await.is_err() {
+                    return;
+                }
+                let _ = socket.flush().await;
+                // The model is still answering: the connection stays open
+                // until the client closes it.
+                let mut chunk = [0u8; 1024];
+                loop {
+                    match socket.read(&mut chunk).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {}
+                    }
+                }
+                seen.store(true, Ordering::SeqCst);
+            });
+
+            Self {
+                base_url: format!("http://{address}"),
+                closed,
+            }
+        }
+
+        /// Whether the client closed the request, waiting a moment for it.
+        async fn closed(&self) -> bool {
+            for _ in 0..100 {
+                if self.closed.load(Ordering::SeqCst) {
+                    return true;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            false
+        }
+    }
+
+    /// Read the request: the headers, and the body they announce.
+    async fn read_request(socket: &mut TcpStream) {
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 4096];
+        loop {
+            let Ok(read) = socket.read(&mut chunk).await else {
+                return;
+            };
+            if read == 0 {
+                return;
+            }
+            buffer.extend_from_slice(&chunk[..read]);
+            let Some(end) = buffer.windows(4).position(|window| window == b"\r\n\r\n") else {
+                continue;
+            };
+            let headers = String::from_utf8_lossy(&buffer[..end]).to_lowercase();
+            let length = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|value| value.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if buffer.len() >= end + 4 + length {
+                return;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stopped_turn_keeps_the_answer_that_had_arrived_and_closes_the_request() {
+        // The provider: it streams an answer and then waits, so the turn
+        // is still running when the answer has arrived.
+        let provider = SlowProvider::start(vec![
+            message_start(),
+            json!({"type": "content_block_start", "index": 0,
+               "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 0,
+               "delta": {"type": "text_delta", "text": "looking"}}),
+        ])
+        .await;
+
+        // The server: the conversation endpoints and the credential.
+        let server = MockServer::start().await;
+        mount_server(
+            &server,
+            conversation_body(),
+            credential_body(&provider.base_url, 32_000),
+            USER_1,
+            "hello",
+        )
+        .await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = app_state(&server.uri(), &temp);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let collected = Arc::clone(&events);
+        // The stop: the turn is stopped as soon as the answer arrives.
+        let turns = state.turns().clone();
+
+        let outcome = super::run(
+            &state,
+            &TurnRequest {
+                conversation_id: None,
+                turn_id: uuid(USER_1),
+                text: "hello".to_owned(),
+            },
+            move |event| {
+                collected.lock().unwrap().push(event.clone());
+                if matches!(event, AgentEvent::TextDelta { .. }) {
+                    turns.stop(uuid(USER_1));
+                }
+                Ok(())
+            },
+        )
+        .await
+        .expect("the turn ran");
+
+        // The turn ends as cancelled, and not as a failure: the user asked
+        // for it.
+        let events = events.lock().unwrap().clone();
+        assert_eq!(events.len(), 3, "the turn's events: {events:?}");
+        assert!(matches!(events[0], AgentEvent::Started { .. }));
+        assert!(matches!(events[1], AgentEvent::TextDelta { .. }));
+        let AgentEvent::Cancelled { turn_id } = &events[2] else {
+            panic!("the turn did not end as cancelled: {:?}", events[2]);
+        };
+        assert_eq!(turn_id, &outcome.turn_id.to_string());
+
+        // The answer that had arrived is in the transcript, and no error is
+        // recorded beside it.
+        let requests = server
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        let reply = requests
+            .iter()
+            .find(|request| request.url.path().ends_with("/replies"))
+            .expect("the reply was persisted");
+        let body: Value = serde_json::from_slice(&reply.body).expect("the body is json");
+        assert_eq!(body["turnId"], outcome.turn_id.to_string());
+        let parts = body["parts"].as_array().expect("the reply has parts");
+        assert_eq!(
+            parts.len(),
+            1,
+            "the reply carries more than the answer: {body}"
+        );
+        assert_eq!(parts[0]["kind"], "text");
+        assert_eq!(parts[0]["text"], "looking");
+
+        // And the provider's request was closed: the model stopped working.
+        assert!(
+            provider.closed().await,
+            "the request to the provider was not closed"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_turn_stopped_before_the_model_ran_ends_as_cancelled_and_records_nothing() {
+        // The provider: it would answer, but the turn never reaches it.
+        let provider = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/messages"))
+            .respond_with(ResponseTemplate::new(500).set_body_string("boom"))
+            .mount(&provider)
+            .await;
+
+        // The server: the conversation endpoints and the credential.
+        let server = MockServer::start().await;
+        mount_server(
+            &server,
+            conversation_body(),
+            credential_body(&provider.uri(), 32_000),
+            USER_1,
+            "hello",
+        )
+        .await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = app_state(&server.uri(), &temp);
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let collected = Arc::clone(&events);
+        // The stop: the turn is stopped as soon as it starts.
+        let turns = state.turns().clone();
+
+        let outcome = super::run(
+            &state,
+            &TurnRequest {
+                conversation_id: None,
+                turn_id: uuid(USER_1),
+                text: "hello".to_owned(),
+            },
+            move |event| {
+                collected.lock().unwrap().push(event.clone());
+                if matches!(event, AgentEvent::Started { .. }) {
+                    turns.stop(uuid(USER_1));
+                }
+                Ok(())
+            },
+        )
+        .await
+        .expect("the turn ran");
+
+        // The turn ends as cancelled.
+        let events = events.lock().unwrap().clone();
+        assert_eq!(events.len(), 2, "the turn's events: {events:?}");
+        assert!(matches!(events[0], AgentEvent::Started { .. }));
+        let AgentEvent::Cancelled { turn_id } = &events[1] else {
+            panic!("the turn did not end as cancelled: {:?}", events[1]);
+        };
+        assert_eq!(turn_id, &outcome.turn_id.to_string());
+
+        // The model was never asked, and nothing was recorded: it said
+        // nothing.
+        let provider_requests = provider
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        assert!(
+            provider_requests.is_empty(),
+            "the model was asked: {provider_requests:?}"
+        );
+        let requests = server
+            .received_requests()
+            .await
+            .expect("the requests are recorded");
+        assert!(
+            !requests
+                .iter()
+                .any(|request| request.url.path().ends_with("/replies")),
+            "a reply was recorded: {requests:?}"
+        );
     }
 }

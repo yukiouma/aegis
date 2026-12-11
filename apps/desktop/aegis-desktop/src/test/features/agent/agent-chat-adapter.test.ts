@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The real `Channel` asks the Tauri runtime to register a callback, so
@@ -23,7 +24,7 @@ import {
   type ChatAdapter,
 } from "../../../features/agent";
 import type { AgentChatEvent } from "../../../shared/api";
-import { mockInvoke } from "../../helpers/tauri-mock";
+import { mockCommands, mockInvoke } from "../../helpers/tauri-mock";
 
 /** The id the runtime minted for the user's message. */
 const TURN_ID = "3f6c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
@@ -31,12 +32,42 @@ const TURN_ID = "3f6c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
 const CONVERSATION_ID = "6f0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
 /** The id the desktop gave the reply's turn. */
 const REPLY_TURN_ID = "7a0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
+/** The id of the system turn that roots the conversation's tree. */
+const SYSTEM_TURN_ID = "11111111-1111-4111-8111-111111111111";
+/** The id of the user's turn on the active branch. */
+const USER_TURN_ID = "22222222-2222-4222-8222-222222222222";
+/** The id of the agent's turn on the active branch. */
+const AGENT_TURN_ID = "33333333-3333-4333-8333-333333333333";
 
 type SendInput = Parameters<ChatAdapter["sendMessage"]>[0];
 type MockChannel = { onmessage: (event: AgentChatEvent) => void };
 
-function sendInput(text: string, signal?: AbortSignal): SendInput {
+/**
+ * The query client the adapter reads a conversation's tree through.
+ *
+ * It is a fresh one per test, so that one test's conversation does not
+ * answer another's.
+ */
+function makeQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+}
+
+function makeAdapter(): ChatAdapter {
+  return createAgentChatAdapter({
+    queryClient: makeQueryClient(),
+    fallbackErrorMessage: () => "the turn failed",
+  });
+}
+
+function sendInput(
+  text: string,
+  signal?: AbortSignal,
+  conversationId?: string,
+): SendInput {
   return {
+    ...(conversationId === undefined ? {} : { conversationId }),
     message: {
       id: TURN_ID,
       role: "user",
@@ -73,6 +104,84 @@ async function readAll(
   return chunks;
 }
 
+/**
+ * A conversation as the server sends it back: the system turn that
+ * roots the tree, the user's turn below it, and the agent's reply.
+ */
+function conversationBody() {
+  return {
+    id: CONVERSATION_ID,
+    ownerCode: "u1",
+    title: "hello",
+    currentLeafTurnId: AGENT_TURN_ID,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:02:00Z",
+    turns: [
+      {
+        id: SYSTEM_TURN_ID,
+        parentTurnId: null,
+        role: "system",
+        createdAt: "2026-01-01T00:00:00Z",
+        parts: [
+          {
+            id: "44444444-4444-4444-8444-444444444444",
+            ordinal: 0,
+            kind: "text",
+            text: "Be brief.",
+            data: null,
+          },
+        ],
+      },
+      {
+        id: USER_TURN_ID,
+        parentTurnId: SYSTEM_TURN_ID,
+        role: "user",
+        createdAt: "2026-01-01T00:01:00Z",
+        parts: [
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            ordinal: 0,
+            kind: "text",
+            text: "hello",
+            data: null,
+          },
+        ],
+      },
+      {
+        id: AGENT_TURN_ID,
+        parentTurnId: USER_TURN_ID,
+        role: "agent",
+        createdAt: "2026-01-01T00:02:00Z",
+        parts: [
+          {
+            id: "66666666-6666-4666-8666-666666666666",
+            ordinal: 0,
+            kind: "text",
+            text: "the answer",
+            data: null,
+          },
+          {
+            id: "77777777-7777-4777-8777-777777777777",
+            ordinal: 1,
+            kind: "tool_call",
+            text: null,
+            data: { callId: "call-1", name: "list_projects", arguments: {} },
+          },
+          {
+            id: "88888888-8888-4888-8888-888888888888",
+            ordinal: 2,
+            kind: "tool_result",
+            text: null,
+            data: { callId: "call-1", name: "list_projects", output: "[]" },
+          },
+        ],
+      },
+    ],
+    activePath: [SYSTEM_TURN_ID, USER_TURN_ID, AGENT_TURN_ID],
+    summaries: [],
+  };
+}
+
 beforeEach(() => {
   mockInvoke.mockReset();
   // The turn is still running: the command resolves when it ends.
@@ -81,9 +190,7 @@ beforeEach(() => {
 
 describe("the agent's chat adapter", () => {
   it("sends the user's text with the runtime's own message id as the turn id", () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     startTurn(adapter, "hello");
 
     expect(mockInvoke).toHaveBeenCalledWith(
@@ -98,10 +205,19 @@ describe("the agent's chat adapter", () => {
     expect(args.conversationId).toBeUndefined();
   });
 
+  it("sends into the conversation the runtime hands it", () => {
+    const adapter = makeAdapter();
+    const promise = adapter.sendMessage(
+      sendInput("again", undefined, CONVERSATION_ID),
+    );
+    const args = mockInvoke.mock.calls[0][1] as Record<string, unknown>;
+
+    expect(args.conversationId).toBe(CONVERSATION_ID);
+    void promise;
+  });
+
   it("turns the started event into the runtime's start chunk, first in the stream", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     const { promise, channel } = startTurn(adapter);
 
     channel.onmessage({
@@ -121,9 +237,7 @@ describe("the agent's chat adapter", () => {
   });
 
   it("turns the text deltas into the runtime's text chunks, in order", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     const { promise, channel } = startTurn(adapter);
 
     channel.onmessage({
@@ -150,9 +264,7 @@ describe("the agent's chat adapter", () => {
   });
 
   it("turns the reasoning deltas into the runtime's reasoning chunks", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     const { promise, channel } = startTurn(adapter);
 
     channel.onmessage({
@@ -176,9 +288,7 @@ describe("the agent's chat adapter", () => {
   });
 
   it("turns a tool call into the runtime's tool chunks, and its result into the output", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     const { promise, channel } = startTurn(adapter);
 
     channel.onmessage({
@@ -227,9 +337,7 @@ describe("the agent's chat adapter", () => {
   });
 
   it("fails the stream when the turn reports a failure", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     const { promise, channel } = startTurn(adapter);
 
     channel.onmessage({
@@ -243,30 +351,121 @@ describe("the agent's chat adapter", () => {
     await expect(readAll(stream)).rejects.toThrow("the model gave up");
   });
 
-  it("carries the conversation's id into the next turn", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
-    const first = startTurn(adapter);
-    first.channel.onmessage({
+  it("turns the cancelled event into the runtime's abort chunk", async () => {
+    const adapter = makeAdapter();
+    const { promise, channel } = startTurn(adapter);
+
+    channel.onmessage({
       type: "started",
       conversationId: CONVERSATION_ID,
       turnId: REPLY_TURN_ID,
     });
-    await first.promise;
+    const stream = await promise;
+    channel.onmessage({ type: "cancelled", turnId: REPLY_TURN_ID });
+    const chunks = await readAll(stream);
 
-    const second = startTurn(adapter, "again");
+    // A stop is not a failure: the reply ends as cancelled.
+    expect(chunks.map((chunk) => chunk.type)).toEqual(["start", "abort"]);
+    expect(chunks[1]).toMatchObject({ messageId: REPLY_TURN_ID });
+  });
 
-    expect(second.args?.conversationId).toBe(CONVERSATION_ID);
+  it("asks the desktop to cancel the turn when the runtime stops", () => {
+    const adapter = makeAdapter();
+    startTurn(adapter);
+
+    adapter.stop?.();
+
+    expect(mockInvoke).toHaveBeenCalledWith("agent_cancel_turn", {
+      turnId: TURN_ID,
+    });
+  });
+
+  it("does not ask the desktop to cancel when no turn is running", () => {
+    const adapter = makeAdapter();
+
+    adapter.stop?.();
+
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "agent_cancel_turn",
+      expect.anything(),
+    );
+  });
+
+  it("reads a conversation's turns as the runtime's messages", async () => {
+    mockCommands({
+      get_agent_conversation: () => conversationBody(),
+    });
+    const adapter = makeAdapter();
+
+    const result = await adapter.listMessages?.({
+      conversationId: CONVERSATION_ID,
+    });
+
+    expect(result?.messages).toHaveLength(2);
+    // The system turn holds the instructions, not something that was
+    // said: it is not a message.
+    expect(result?.messages[0]).toMatchObject({
+      id: USER_TURN_ID,
+      role: "user",
+      conversationId: CONVERSATION_ID,
+    });
+    expect(result?.messages[1]).toMatchObject({
+      id: AGENT_TURN_ID,
+      role: "assistant",
+    });
+    // The agent's reply keeps its parts: the text it said and the tool
+    // it called, with the tool's result.
+    expect(result?.messages[1].parts).toEqual([
+      { type: "text", text: "the answer", state: "done" },
+      {
+        type: "dynamic-tool",
+        toolInvocation: {
+          toolCallId: "call-1",
+          toolName: "list_projects",
+          state: "output-available",
+          input: "{}",
+          output: "[]",
+        },
+      },
+    ]);
+  });
+
+  it("leaves the branches the conversation does not point at out", async () => {
+    const body = conversationBody();
+    // A second branch: a sibling of the agent's turn, off the user's.
+    body.turns.push({
+      id: "99999999-9999-4999-8999-999999999999",
+      parentTurnId: USER_TURN_ID,
+      role: "agent",
+      createdAt: "2026-01-01T00:03:00Z",
+      parts: [
+        {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          ordinal: 0,
+          kind: "text",
+          text: "the other answer",
+          data: null,
+        },
+      ],
+    });
+    mockCommands({ get_agent_conversation: () => body });
+    const adapter = makeAdapter();
+
+    const result = await adapter.listMessages?.({
+      conversationId: CONVERSATION_ID,
+    });
+
+    expect(result?.messages.map((message) => message.id)).toEqual([
+      USER_TURN_ID,
+      AGENT_TURN_ID,
+    ]);
   });
 
   it("rejects the send when the turn fails before it produced anything", async () => {
     mockInvoke.mockReturnValue(
       Promise.reject(new Error("no active credential")),
     );
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
 
     await expect(adapter.sendMessage(sendInput("hello"))).rejects.toThrow(
       "no active credential",
@@ -274,9 +473,7 @@ describe("the agent's chat adapter", () => {
   });
 
   it("stops enqueuing once the runtime has aborted the turn", async () => {
-    const adapter = createAgentChatAdapter({
-      fallbackErrorMessage: () => "the turn failed",
-    });
+    const adapter = makeAdapter();
     const controller = new AbortController();
     const promise = adapter.sendMessage(sendInput("hello", controller.signal));
     const channel = mockInvoke.mock.calls[0][1].channel as MockChannel;

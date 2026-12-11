@@ -411,8 +411,16 @@ The agent is the LLM the application talks to. It runs in the desktop app;
 the server holds its state and the rules about who may read and write what.
 
 **Conversation**:
-A named, owned tree of turns. One entry in a sidebar.
+A named, owned tree of turns. One entry in a sidebar. It is named by the
+first thing said in it.
 _Avoid_: Chat, Thread, Session
+_Defined in_: `lib/crates/agent/src/domain/conversation.rs`
+
+**Conversation title**:
+The name a conversation carries: the first thing said in it, shortened. It is
+what the conversation list shows, and it is not a name the user chooses.
+_Avoid_: Preview — a preview is the last thing said in a conversation, not
+its name
 _Defined in_: `lib/crates/agent/src/domain/conversation.rs`
 
 **Turn**:

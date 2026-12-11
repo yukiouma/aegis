@@ -245,6 +245,7 @@ export const zhCN = {
   'agent.chat.composer.placeholder': '输入消息',
   'agent.chat.composer.ariaLabel': '消息',
   'agent.chat.composer.send': '发送消息',
+  'agent.chat.composer.stop': '停止回复',
   'agent.chat.composer.landmark': '消息输入框',
   'agent.chat.thread.landmark': '对话',
   'agent.chat.thread.empty': '暂无消息',
@@ -276,6 +277,15 @@ export const zhCN = {
   'agent.chat.error.generic': '出错了',
   'agent.chat.loading': '加载中…',
   'agent.chat.scrollToBottom': '滚动到底部',
+
+  'agent.conversations.new': '新建对话',
+  'agent.conversations.list': '对话列表',
+  'agent.conversations.empty': '暂无对话',
+  'agent.conversations.remove': '删除对话',
+  'agent.conversations.remove.title': '删除对话',
+  'agent.conversations.remove.confirm':
+    '确定删除“{name}”及其中的全部内容吗？此操作无法撤销。',
+  'agent.conversations.remove.failed': '删除对话失败：{message}',
 
   'workspace.menu.dashboard': '仪表板',
   'workspace.menu.configuration': '配置',

@@ -12,7 +12,8 @@
     "./i18n": "./src/i18n/index.ts",
     "./charts": "./src/charts/index.ts",
     "./tree-view": "./src/tree-view/index.ts",
-    "./chat": "./src/chat/index.ts"
+    "./chat": "./src/chat/index.ts",
+    "./chat/core": "./src/chat/core/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
