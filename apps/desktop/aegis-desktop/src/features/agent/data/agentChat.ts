@@ -1,7 +1,11 @@
 import { Channel } from "@tauri-apps/api/core";
+import type { QueryClient } from "@tanstack/react-query";
 import type { ChatBoxProps } from "@aegis/ui/chat";
 
 import { api, type AgentChatEvent } from "../../../shared/api";
+import { queryKeys } from "../../../shared/query";
+
+import { toChatMessages } from "./conversations";
 
 // The adapter the chat runtime drives.
 //
@@ -39,8 +43,9 @@ export interface AgentChatAdapterOptions {
   /**
    * Called with the conversation's id as soon as the server names it.
    *
-   * The conversation is fresh: the first message of a session creates it,
-   * so the id only exists once the turn has started.
+   * The conversation is the runtime's: the id it hands the adapter is
+   * the one the turn belongs to, and the id the server names comes
+   * back in the turn's first event.
    */
   onConversationId?: (conversationId: string) => void;
   /**
@@ -52,6 +57,12 @@ export interface AgentChatAdapterOptions {
    * is translated.
    */
   fallbackErrorMessage: () => string;
+  /**
+   * The query client the conversation's tree is read through, so that
+   * the tree is fetched once and the removal of a conversation takes
+   * its cached copy with it.
+   */
+  queryClient: QueryClient;
 }
 
 /**
@@ -64,11 +75,22 @@ export interface AgentChatAdapterOptions {
 export function createAgentChatAdapter(
   options: AgentChatAdapterOptions,
 ): ChatAdapter {
-  // The conversation is fresh: the server creates it with the first
-  // message, and its id comes back in the `started` event.
-  let conversationId: string | undefined;
+  // The conversation the turn runs in.
+  //
+  // The runtime owns the conversation: the id it hands the adapter says
+  // which conversation the turn belongs to, and the id the server names
+  // comes back in the turn's first event.
+  let currentConversationId: string | undefined;
 
   return {
+    async listMessages({ conversationId }) {
+      const conversation = await options.queryClient.fetchQuery({
+        queryKey: queryKeys.agent.conversation(conversationId),
+        queryFn: () => api.getAgentConversation(conversationId),
+      });
+      return { messages: toChatMessages(conversation) };
+    },
+
     async sendMessage(input) {
       // The runtime mints the message id with `crypto.randomUUID()`, so
       // it is already a UUID and can be sent straight through as the
@@ -76,6 +98,10 @@ export function createAgentChatAdapter(
       // persisted turn are one row.
       const turnId = input.message.id;
       const text = messageText(input.message);
+      // The conversation the turn belongs to. The runtime hands it over
+      // as the active conversation; absent means "create one", and the
+      // server names it in the turn's first event.
+      const conversationId = input.conversationId;
 
       let controller: ReadableStreamDefaultController<ChatChunk>;
       let closed = false;
@@ -161,7 +187,7 @@ export function createAgentChatAdapter(
       const handleEvent = (event: AgentChatEvent): void => {
         switch (event.type) {
           case "started":
-            conversationId = event.conversationId;
+            currentConversationId = event.conversationId;
             options.onConversationId?.(event.conversationId);
             enqueue({
               type: "start",
@@ -245,6 +271,22 @@ export function createAgentChatAdapter(
 
       const channel = new Channel<AgentChatEvent>(handleEvent);
 
+      /**
+       * The turn is over.
+       *
+       * The turn added to the transcript, so the conversation's cached
+       * tree is stale and is read again next time it is opened.
+       */
+      const forgetTurn = (): void => {
+        const conversation = currentConversationId;
+        currentConversationId = undefined;
+        if (conversation !== undefined) {
+          void options.queryClient.invalidateQueries({
+            queryKey: queryKeys.agent.conversation(conversation),
+          });
+        }
+      };
+
       void api
         .sendAgentMessage({
           ...(conversationId === undefined ? {} : { conversationId }),
@@ -257,9 +299,11 @@ export function createAgentChatAdapter(
             // The turn is over. The `completed` event has closed the
             // stream; releasing `ready` only unblocks a caller that is
             // still waiting for the reply to start.
+            forgetTurn();
             resolveReady();
           },
           (error: unknown) => {
+            forgetTurn();
             const failure = toError(error, options);
             if (opened) {
               fail(failure);

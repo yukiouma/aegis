@@ -289,6 +289,16 @@ export const en = {
   'agent.chat.loading': 'Loading…',
   'agent.chat.scrollToBottom': 'Scroll to bottom',
 
+  'agent.conversations.new': 'New conversation',
+  'agent.conversations.list': 'Conversations',
+  'agent.conversations.empty': 'No conversations yet',
+  'agent.conversations.remove': 'Remove conversation',
+  'agent.conversations.remove.title': 'Remove conversation',
+  'agent.conversations.remove.confirm':
+    'Remove “{name}” and everything said in it? This cannot be undone.',
+  'agent.conversations.remove.failed':
+    'The conversation could not be removed: {message}',
+
   'workspace.menu.dashboard': 'Dashboard',
   'workspace.menu.configuration': 'Configuration',
   'workspace.dashboard.heading': 'Dashboard — {projectCode}',

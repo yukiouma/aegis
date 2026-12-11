@@ -23,6 +23,7 @@ vi.mock("@tauri-apps/api/core", () => {
 import { AgentChat } from "../../../features/agent";
 import type { AgentChatEvent } from "../../../shared/api";
 import { mockInvoke } from "../../helpers/tauri-mock";
+import { TestQueryProvider } from "../../helpers/test-query-provider";
 
 const CONVERSATION_ID = "6f0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
 const REPLY_TURN_ID = "7a0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
@@ -120,7 +121,9 @@ async function frames(count = 4): Promise<void> {
 
 beforeEach(() => {
   mockInvoke.mockReset();
-  mockInvoke.mockImplementation(() => Promise.resolve({}));
+  mockInvoke.mockImplementation((command: string) =>
+    Promise.resolve(command === "list_agent_conversations" ? [] : {}),
+  );
   TestResizeObserver.instances.length = 0;
   vi.stubGlobal("ResizeObserver", TestResizeObserver);
 });
@@ -157,7 +160,9 @@ function renderChat() {
   return (
     <AegisThemeProvider>
       <AegisI18nProvider>
-        <AgentChat />
+        <TestQueryProvider>
+          <AgentChat />
+        </TestQueryProvider>
       </AegisI18nProvider>
     </AegisThemeProvider>
   );

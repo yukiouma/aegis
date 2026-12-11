@@ -277,6 +277,15 @@ export const zhCN = {
   'agent.chat.loading': '加载中…',
   'agent.chat.scrollToBottom': '滚动到底部',
 
+  'agent.conversations.new': '新建对话',
+  'agent.conversations.list': '对话列表',
+  'agent.conversations.empty': '暂无对话',
+  'agent.conversations.remove': '删除对话',
+  'agent.conversations.remove.title': '删除对话',
+  'agent.conversations.remove.confirm':
+    '确定删除“{name}”及其中的全部内容吗？此操作无法撤销。',
+  'agent.conversations.remove.failed': '删除对话失败：{message}',
+
   'workspace.menu.dashboard': '仪表板',
   'workspace.menu.configuration': '配置',
   'workspace.dashboard.heading': '仪表板 — {projectCode}',

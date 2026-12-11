@@ -14,6 +14,8 @@ import type {
   CodeItemView,
   CodeListListQuery,
   CodeListView,
+  ConversationSummary,
+  ConversationView,
   CreateAnnotationInput,
   CreateCodeItemInput,
   CreateCodeListInput,
@@ -168,6 +170,18 @@ export const api = {
       text: input.text,
       channel: input.channel,
     }),
+
+  // agent conversations
+  //
+  // The conversation list and the conversation itself. A conversation is
+  // named by the first thing said in it, and the server owns that name:
+  // the desktop reads the title rather than computing one.
+  listAgentConversations: (): Promise<ConversationSummary[]> =>
+    call<ConversationSummary[]>("list_agent_conversations"),
+  getAgentConversation: (conversationId: string): Promise<ConversationView> =>
+    call<ConversationView>("get_agent_conversation", { conversationId }),
+  deleteAgentConversation: (conversationId: string): Promise<void> =>
+    call<void>("delete_agent_conversation", { conversationId }),
 
   // identity
   getDomainUserInfo: (): Promise<Identity> =>
@@ -745,6 +759,7 @@ export type {
   CodeListListQuery,
   CodeListListResponse,
   CodeListView,
+  ConversationSummary,
   ConversationView,
   CreateAnnotationInput,
   CreateCodeItemInput,

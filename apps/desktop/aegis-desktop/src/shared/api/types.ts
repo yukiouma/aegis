@@ -1052,6 +1052,22 @@ export interface ConversationView {
   summaries: SummaryView[];
 }
 
+/**
+ * Mirrors `http::agent::conversation::ConversationSummaryViewResponse`.
+ *
+ * A conversation as the list shows it: its **title** — the first thing
+ * said in it — and the preview of its most recent turn. The list shows
+ * the title; the preview is not read.
+ */
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  preview: string | null;
+  currentLeafTurnId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ---- the agent's turn --------------------------------------------------
 
 /**

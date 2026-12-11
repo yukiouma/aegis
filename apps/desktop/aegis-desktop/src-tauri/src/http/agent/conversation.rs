@@ -98,6 +98,31 @@ pub struct ConversationViewResponse {
     pub summaries: Vec<SummaryViewResponse>,
 }
 
+/// A conversation as the list shows it. Mirrors the server's
+/// `dto::ConversationSummaryViewResponse`.
+///
+/// The **title** is the conversation's name — the first thing said in
+/// it — and the preview is the most recent thing said on its active
+/// branch. The list shows the title; the preview is not read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationSummaryViewResponse {
+    pub id: Uuid,
+    pub title: String,
+    pub preview: Option<String>,
+    pub current_leaf_turn_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// The caller's conversations. Mirrors the server's
+/// `dto::ConversationListResponse`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationListResponse {
+    pub conversations: Vec<ConversationSummaryViewResponse>,
+}
+
 /// Create a conversation. Mirrors the server's
 /// `dto::CreateConversationRequest`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +153,35 @@ pub async fn get_by_id(c: &HttpClient, id: Uuid) -> Result<ConversationViewRespo
         None::<&()>,
     )
     .await
+}
+
+/// List the caller's conversations, most recently used first.
+///
+/// The server answers with the list envelope; the envelope is unwrapped
+/// here, so the caller gets the conversations themselves.
+pub async fn list(c: &HttpClient) -> Result<Vec<ConversationSummaryViewResponse>, ApiError> {
+    let response: ConversationListResponse = c
+        .request(
+            reqwest::Method::GET,
+            "/api/agent/conversations",
+            None::<&()>,
+        )
+        .await?;
+    Ok(response.conversations)
+}
+
+/// Remove a conversation, with its turns, its parts and its summaries.
+pub async fn delete(c: &HttpClient, id: Uuid) -> Result<(), ApiError> {
+    // Use `request_bytes` so we don't try to deserialize an empty 204
+    // body into a typed TResp.
+    let _ = c
+        .request_bytes(
+            reqwest::Method::DELETE,
+            &format!("/api/agent/conversations/{id}"),
+            None::<&()>,
+        )
+        .await?;
+    Ok(())
 }
 
 /// Send a user message. Mirrors the server's `dto::SendMessageRequest`.
@@ -366,6 +420,64 @@ mod tests {
             Uuid::parse_str(USER_TURN_ID).unwrap()
         );
         assert_eq!(conversation.summaries[0].text, "the gist");
+    }
+
+    /// The list the server sends back: one conversation, with the
+    /// title that names it and the preview of its latest turn.
+    fn conversation_list_body() -> serde_json::Value {
+        serde_json::json!({
+            "conversations": [
+                {
+                    "id": CONVERSATION_ID,
+                    "title": "how do I model a trial?",
+                    "preview": "the gist",
+                    "currentLeafTurnId": USER_TURN_ID,
+                    "createdAt": "2026-01-01T00:00:00Z",
+                    "updatedAt": "2026-01-02T00:00:00Z"
+                }
+            ]
+        })
+    }
+
+    #[tokio::test]
+    async fn list_returns_the_callers_conversations_with_their_titles() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/agent/conversations"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(conversation_list_body()))
+            .mount(&server)
+            .await;
+
+        let conversations = list(&client(&server).await).await.unwrap();
+
+        assert_eq!(conversations.len(), 1);
+        assert_eq!(
+            conversations[0].id,
+            Uuid::parse_str(CONVERSATION_ID).unwrap()
+        );
+        // The title is the conversation's name: the first thing said in
+        // it. The list shows it.
+        assert_eq!(conversations[0].title, "how do I model a trial?");
+        assert_eq!(conversations[0].preview.as_deref(), Some("the gist"));
+    }
+
+    #[tokio::test]
+    async fn delete_asks_the_server_to_remove_the_conversation() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path(format!("/api/agent/conversations/{CONVERSATION_ID}")))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+
+        delete(
+            &client(&server).await,
+            Uuid::parse_str(CONVERSATION_ID).unwrap(),
+        )
+        .await
+        .unwrap();
+
+        server.verify().await;
     }
 
     /// The user's turn as the server sends it back.

@@ -26,6 +26,7 @@ vi.mock("@tauri-apps/api/core", () => {
 import { AgentChat } from "../../../features/agent";
 import type { AgentChatEvent } from "../../../shared/api";
 import { mockInvoke } from "../../helpers/tauri-mock";
+import { TestQueryProvider } from "../../helpers/test-query-provider";
 
 /** The id the server gave the conversation it created. */
 const CONVERSATION_ID = "6f0c1a3e-2f4b-4c8a-9d1e-5a7b3c9d2e11";
@@ -36,7 +37,9 @@ type MockChannel = { onmessage: (event: AgentChatEvent) => void };
 
 beforeEach(() => {
   mockInvoke.mockReset();
-  mockInvoke.mockImplementation(() => Promise.resolve({}));
+  mockInvoke.mockImplementation((command: string) =>
+    Promise.resolve(command === "list_agent_conversations" ? [] : {}),
+  );
 });
 
 afterEach(() => cleanup());
@@ -79,7 +82,9 @@ function renderChat() {
   return (
     <AegisThemeProvider>
       <AegisI18nProvider>
-        <AgentChat />
+        <TestQueryProvider>
+          <AgentChat />
+        </TestQueryProvider>
       </AegisI18nProvider>
     </AegisThemeProvider>
   );

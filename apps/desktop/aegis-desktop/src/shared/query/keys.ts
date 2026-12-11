@@ -9,6 +9,9 @@ export const queryKeys = {
   agent: {
     credentials: () => ["agent", "credentials"] as const,
     credential: (id: string) => ["agent", "credential", id] as const,
+    // The conversation list, and one conversation's tree.
+    conversations: () => ["agent", "conversations"] as const,
+    conversation: (id: string) => ["agent", "conversation", id] as const,
   },
   auth: {
     loginStatus: () => ["auth", "loginStatus"] as const,
