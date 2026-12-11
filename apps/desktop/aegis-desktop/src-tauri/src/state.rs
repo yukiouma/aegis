@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::agent::cancellation::TurnRegistry;
 use crate::http::client::HttpClient;
 // `LogGuard`, `LogSubmitter`, `TraceIdGenerator` all live in the
 // `logging_utils` workspace crate (Cargo name `logging-utils`, reached
@@ -46,6 +47,12 @@ pub struct SharedAppState {
     trace_id_generator: TraceIdGenerator,
     log_submitter: Arc<LogSubmitter>,
     log_guard: Arc<LogGuard>,
+    /// The turns that are running, and how to stop them.
+    ///
+    /// The channel between the desktop and the webview runs one way, so
+    /// a stop cannot be a closed channel: it is a command, and this is
+    /// what makes it routable.
+    turns: TurnRegistry,
 }
 
 impl SharedAppState {
@@ -60,6 +67,7 @@ impl SharedAppState {
             trace_id_generator,
             log_submitter: Arc::new(log_submitter),
             log_guard: Arc::new(log_guard),
+            turns: TurnRegistry::default(),
         }
     }
 
@@ -73,6 +81,11 @@ impl SharedAppState {
 
     pub fn log_submitter(&self) -> &LogSubmitter {
         &self.log_submitter
+    }
+
+    /// The turns that are running, and how to stop them.
+    pub fn turns(&self) -> &TurnRegistry {
+        &self.turns
     }
 }
 

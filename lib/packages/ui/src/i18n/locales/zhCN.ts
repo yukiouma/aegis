@@ -245,6 +245,7 @@ export const zhCN = {
   'agent.chat.composer.placeholder': '输入消息',
   'agent.chat.composer.ariaLabel': '消息',
   'agent.chat.composer.send': '发送消息',
+  'agent.chat.composer.stop': '停止回复',
   'agent.chat.composer.landmark': '消息输入框',
   'agent.chat.thread.landmark': '对话',
   'agent.chat.thread.empty': '暂无消息',

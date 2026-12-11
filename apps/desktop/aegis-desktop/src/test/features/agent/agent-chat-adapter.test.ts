@@ -351,6 +351,46 @@ describe("the agent's chat adapter", () => {
     await expect(readAll(stream)).rejects.toThrow("the model gave up");
   });
 
+  it("turns the cancelled event into the runtime's abort chunk", async () => {
+    const adapter = makeAdapter();
+    const { promise, channel } = startTurn(adapter);
+
+    channel.onmessage({
+      type: "started",
+      conversationId: CONVERSATION_ID,
+      turnId: REPLY_TURN_ID,
+    });
+    const stream = await promise;
+    channel.onmessage({ type: "cancelled", turnId: REPLY_TURN_ID });
+    const chunks = await readAll(stream);
+
+    // A stop is not a failure: the reply ends as cancelled.
+    expect(chunks.map((chunk) => chunk.type)).toEqual(["start", "abort"]);
+    expect(chunks[1]).toMatchObject({ messageId: REPLY_TURN_ID });
+  });
+
+  it("asks the desktop to cancel the turn when the runtime stops", () => {
+    const adapter = makeAdapter();
+    startTurn(adapter);
+
+    adapter.stop?.();
+
+    expect(mockInvoke).toHaveBeenCalledWith("agent_cancel_turn", {
+      turnId: TURN_ID,
+    });
+  });
+
+  it("does not ask the desktop to cancel when no turn is running", () => {
+    const adapter = makeAdapter();
+
+    adapter.stop?.();
+
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "agent_cancel_turn",
+      expect.anything(),
+    );
+  });
+
   it("reads a conversation's turns as the runtime's messages", async () => {
     mockCommands({
       get_agent_conversation: () => conversationBody(),

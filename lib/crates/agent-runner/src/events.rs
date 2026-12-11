@@ -1,6 +1,6 @@
 //! The event type that crosses the Tauri channel while a turn runs.
 //!
-//! The event type is an enum with **seven** members, tagged so that the
+//! The event type is an enum with **eight** members, tagged so that the
 //! wire carries the member's name alongside its payload:
 //!
 //! | Member | Carries |
@@ -11,6 +11,7 @@
 //! | tool call started | the call's id, the tool's name and the arguments |
 //! | tool call finished | the call's id, the tool's name and its output |
 //! | completed | the reply's turn id |
+//! | cancelled | the reply's turn id |
 //! | failed | a message |
 //!
 //! **Every turn begins with the `started` event, and it is always the
@@ -110,6 +111,16 @@ pub enum AgentEvent {
         /// What went wrong.
         message: String,
     },
+
+    /// The turn was stopped.
+    ///
+    /// A stop is not a failure: the user asked for it. The reply ends
+    /// as cancelled rather than errored, and the answer that had
+    /// arrived stays in the transcript.
+    Cancelled {
+        /// The reply's own turn id.
+        turn_id: String,
+    },
 }
 
 #[cfg(test)]
@@ -204,6 +215,17 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_turn_carries_the_turn_id() {
+        assert_eq!(
+            serde_json::to_value(AgentEvent::Cancelled {
+                turn_id: "turn-1".to_owned(),
+            })
+            .unwrap(),
+            json!({"type": "cancelled", "turnId": "turn-1"})
+        );
+    }
+
+    #[test]
     fn every_member_is_tagged_with_its_own_name() {
         let events = [
             AgentEvent::Started {
@@ -232,6 +254,9 @@ mod tests {
             AgentEvent::Failed {
                 message: "m".to_owned(),
             },
+            AgentEvent::Cancelled {
+                turn_id: "t".to_owned(),
+            },
         ];
         let tags: Vec<String> = events
             .iter()
@@ -253,6 +278,7 @@ mod tests {
                 "toolCallFinished",
                 "completed",
                 "failed",
+                "cancelled",
             ]
         );
     }

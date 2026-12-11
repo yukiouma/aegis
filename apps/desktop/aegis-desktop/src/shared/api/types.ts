@@ -1100,6 +1100,14 @@ export type AgentChatEvent =
     }
   | { type: "toolCallFinished"; callId: string; name: string; output: string }
   | { type: "completed"; turnId: string }
+  /**
+   * The turn was stopped.
+   *
+   * A stop is not a failure: the user asked for it, so the reply is
+   * marked cancelled rather than errored, and the answer that had
+   * arrived stays in the transcript.
+   */
+  | { type: "cancelled"; turnId: string }
   | { type: "failed"; message: string };
 
 /** What the `agent_send_message` command resolves with. */

@@ -183,6 +183,14 @@ export const api = {
   deleteAgentConversation: (conversationId: string): Promise<void> =>
     call<void>("delete_agent_conversation", { conversationId }),
 
+  // Stop the turn that is running.
+  //
+  // The turn is named by the id of the message that began it — the id
+  // the frontend minted and sent — so that a stop can be routed even
+  // before the model has produced anything.
+  cancelAgentTurn: (turnId: string): Promise<void> =>
+    call<void>("agent_cancel_turn", { turnId }),
+
   // identity
   getDomainUserInfo: (): Promise<Identity> =>
     call<Identity>("get_domain_user_info"),

@@ -257,6 +257,7 @@ export const en = {
   'agent.chat.composer.placeholder': 'Type a message',
   'agent.chat.composer.ariaLabel': 'Message',
   'agent.chat.composer.send': 'Send message',
+  'agent.chat.composer.stop': 'Stop the reply',
   'agent.chat.composer.landmark': 'Message composer',
   'agent.chat.thread.landmark': 'Conversation',
   'agent.chat.thread.empty': 'No messages yet',

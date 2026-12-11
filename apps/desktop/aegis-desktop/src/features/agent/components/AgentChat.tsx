@@ -9,6 +9,7 @@ import { createAgentChatAdapter } from "../data/agentChat";
 import { toChatConversation, useListConversations } from "../data/conversations";
 
 import { AgentConversations, StreamingConversationContext } from "./AgentConversations";
+import { AgentSendButton } from "./AgentSendButton";
 
 /**
  * The chat runtime labels a message's status and a tool call's state
@@ -162,6 +163,10 @@ export function AgentChat() {
   const slots = useMemo(
     () => ({
       conversationList: conversationsPane,
+      // The runtime ships no stop control, so the composer's button is
+      // the desktop's own: it sends, and it stops while a reply is
+      // streaming.
+      composerSendButton: AgentSendButton,
     }),
     [conversationsPane],
   );

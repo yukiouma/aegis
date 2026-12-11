@@ -75,11 +75,12 @@ export interface AgentChatAdapterOptions {
 export function createAgentChatAdapter(
   options: AgentChatAdapterOptions,
 ): ChatAdapter {
-  // The conversation the turn runs in.
+  // The turn that is running, and the conversation it runs in.
   //
   // The runtime owns the conversation: the id it hands the adapter says
   // which conversation the turn belongs to, and the id the server names
   // comes back in the turn's first event.
+  let currentTurnId: string | undefined;
   let currentConversationId: string | undefined;
 
   return {
@@ -102,6 +103,7 @@ export function createAgentChatAdapter(
       // as the active conversation; absent means "create one", and the
       // server names it in the turn's first event.
       const conversationId = input.conversationId;
+      currentTurnId = turnId;
 
       let controller: ReadableStreamDefaultController<ChatChunk>;
       let closed = false;
@@ -261,6 +263,14 @@ export function createAgentChatAdapter(
             enqueue({ type: "finish", messageId: event.turnId });
             close();
             break;
+          case "cancelled":
+            // A stop is not a failure: the reply ends as cancelled, and
+            // the answer that had arrived stays in the transcript.
+            closeTextRun();
+            closeReasoningRun();
+            enqueue({ type: "abort", messageId: event.turnId });
+            close();
+            break;
           case "failed":
             closeTextRun();
             closeReasoningRun();
@@ -278,6 +288,7 @@ export function createAgentChatAdapter(
        * tree is stale and is read again next time it is opened.
        */
       const forgetTurn = (): void => {
+        currentTurnId = undefined;
         const conversation = currentConversationId;
         currentConversationId = undefined;
         if (conversation !== undefined) {
@@ -330,6 +341,14 @@ export function createAgentChatAdapter(
 
       await ready;
       return stream;
+    },
+
+    stop() {
+      // The turn is named by the id of the message that began it — the
+      // id the runtime minted and the desktop sent — so that a stop can
+      // be routed even before the model has produced anything.
+      if (currentTurnId === undefined) return;
+      void api.cancelAgentTurn(currentTurnId).catch(() => undefined);
     },
   };
 }

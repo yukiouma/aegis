@@ -45,8 +45,8 @@ pub use events::AgentEvent;
 pub use history::{Cut, HistoryBuilder, HistoryError, ModelHistory};
 pub use model::ModelConfig;
 pub use runner::{
-    DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, REPLY_RESERVE_TOKENS, RunError, RunOutcome, RunPart,
-    RunResult, Summarization, context_window, cut_for, fits, reply_reserve, run, summarize,
-    summary_reserve,
+    Cancellation, DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, REPLY_RESERVE_TOKENS, RunError,
+    RunOutcome, RunPart, RunResult, Summarization, context_window, cut_for, fits, reply_reserve,
+    run, summarize, summary_reserve,
 };
 pub use tools::{ToolError, ToolFailure, ToolHandler, ToolSpec};

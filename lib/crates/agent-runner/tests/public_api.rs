@@ -16,10 +16,10 @@
 use std::path::Path;
 
 use agent_runner::{
-    AgentEvent, Cut, DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, HistoryBuilder, HistoryError,
-    ModelConfig, ModelHistory, REPLY_RESERVE_TOKENS, RunError, RunOutcome, RunPart, RunResult,
-    Summarization, ToolError, ToolFailure, ToolHandler, ToolSpec, context_window, cut_for, fits,
-    reply_reserve, run, summarize, summary_reserve,
+    AgentEvent, Cancellation, Cut, DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TURNS, HistoryBuilder,
+    HistoryError, ModelConfig, ModelHistory, REPLY_RESERVE_TOKENS, RunError, RunOutcome, RunPart,
+    RunResult, Summarization, ToolError, ToolFailure, ToolHandler, ToolSpec, context_window,
+    cut_for, fits, reply_reserve, run, summarize, summary_reserve,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -141,9 +141,9 @@ fn the_window_arithmetic_is_pinned() {
 /// The run, as the desktop calls it.
 ///
 /// The signature is the contract: the configuration, the history, the
-/// tools, the turn id and the sink, in that order — and the outcome
-/// the run hands back. The body never runs; the test only pins the
-/// shape.
+/// tools, the turn id, the sink and the cancellation, in that order —
+/// and the outcome the run hands back. The body never runs; the test
+/// only pins the shape.
 #[allow(dead_code)]
 async fn _the_run_is_called_this_way(
     config: &ModelConfig,
@@ -151,10 +151,23 @@ async fn _the_run_is_called_this_way(
     tools: Vec<ToolSpec>,
     turn_id: &str,
 ) -> Result<RunOutcome, RunError> {
-    run(config, history, tools, turn_id, |_event: AgentEvent| {
-        Ok::<(), String>(())
-    })
+    run(
+        config,
+        history,
+        tools,
+        turn_id,
+        |_event: AgentEvent| Ok::<(), String>(()),
+        never_cancelled(),
+    )
     .await
+}
+
+/// A cancellation that never fires.
+///
+/// The desktop owns what a cancellation is; the runner only knows that
+/// something asked the run to stop.
+fn never_cancelled() -> Cancellation {
+    Box::pin(std::future::pending())
 }
 
 /// The summarization, as the desktop calls it.
@@ -212,6 +225,7 @@ fn the_run_can_be_driven_from_a_spawned_task() {
         Vec::new(),
         "turn-1",
         |_event: AgentEvent| Ok::<(), String>(()),
+        never_cancelled(),
     );
     assert_send(future);
 }
@@ -248,6 +262,9 @@ fn the_event_keeps_its_members() {
     };
     let _failed = AgentEvent::Failed {
         message: "the provider refused".to_owned(),
+    };
+    let _cancelled = AgentEvent::Cancelled {
+        turn_id: "turn-1".to_owned(),
     };
 }
 
@@ -383,6 +400,7 @@ fn the_crate_root_exports_exactly_the_provider_shaped_items() {
         exported,
         vec![
             "AgentEvent",
+            "Cancellation",
             "Cut",
             "DEFAULT_CONTEXT_WINDOW",
             "DEFAULT_MAX_TURNS",

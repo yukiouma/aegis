@@ -116,6 +116,48 @@ where
     .await
 }
 
+/// Stop the turn that is running.
+///
+/// The turn is named by the id of the message that began it — the id
+/// the frontend minted and sent — so that a stop can be routed even
+/// before the model has produced anything.
+///
+/// A stop that arrives after the turn has ended has nothing to do, and
+/// that is not a failure: the command answers.
+#[tauri::command]
+pub async fn agent_cancel_turn(
+    app_state: tauri::State<'_, SharedAppState>,
+    turn_id: Uuid,
+) -> Result<(), ApiError> {
+    let req_ctx = RequestContext {
+        trace_id: app_state.trace_id_generator().client_side(),
+        caller: Caller::User,
+    };
+    agent_cancel_turn_impl(app_state.inner(), &req_ctx, turn_id).await
+}
+
+/// The stop itself, without the Tauri runtime.
+pub async fn agent_cancel_turn_impl(
+    app_state: &SharedAppState,
+    req_ctx: &RequestContext,
+    turn_id: Uuid,
+) -> Result<(), ApiError> {
+    let span = tracing::info_span!(
+        "command",
+        trace_id = %req_ctx.trace_id,
+        caller = %req_ctx.caller,
+        command = "agent_cancel_turn"
+    );
+    async move {
+        tracing::info!("enter");
+        let stopped = app_state.turns().stop(turn_id);
+        tracing::info!(stopped, "the turn was stopped");
+        Ok(())
+    }
+    .instrument(span)
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use uuid::Uuid;
@@ -130,10 +172,13 @@ mod tests {
     /// resolver looks that key up in the payload with no whole-payload
     /// fallback. So a wrapper that sends the wrong key is rejected at
     /// runtime with "missing required key turnId", not at compile time.
-    const EXPECTED_INVOKE_KEYS: &[(&str, &[&str])] = &[(
-        "agent_send_message",
-        &["conversationId", "turnId", "text", "channel"],
-    )];
+    const EXPECTED_INVOKE_KEYS: &[(&str, &[&str])] = &[
+        (
+            "agent_send_message",
+            &["conversationId", "turnId", "text", "channel"],
+        ),
+        ("agent_cancel_turn", &["turnId"]),
+    ];
 
     /// This test extracts the parameter names from the command signatures
     /// in this very file and checks them against
