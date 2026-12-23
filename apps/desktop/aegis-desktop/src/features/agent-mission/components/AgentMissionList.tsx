@@ -23,6 +23,14 @@ export interface AgentMissionListProps {
   rows: AgentMissionRow[];
   /** Whether the list is being read. */
   loading: boolean;
+  /**
+   * Whether the read failed.
+   *
+   * The absence of rows is not the answer then: the page says what
+   * went wrong, and an empty list beside it would read as "there is
+   * none".
+   */
+  failed?: boolean;
   /** The mission that is selected, if one is. */
   selectedId?: string | null;
   /** The mission was selected. */
@@ -52,6 +60,7 @@ export interface AgentMissionListProps {
 export function AgentMissionList({
   rows,
   loading,
+  failed,
   selectedId,
   onSelect,
   onStart,
@@ -68,6 +77,12 @@ export function AgentMissionList({
   }
 
   if (rows.length === 0) {
+    // The read failed, so there are no rows because nothing was read —
+    // not because there is no work. The page says what went wrong, and
+    // an empty list beside it would say the opposite.
+    if (failed) {
+      return null;
+    }
     return (
       <Typography color="text.secondary">
         {t("agentMission.list.empty")}

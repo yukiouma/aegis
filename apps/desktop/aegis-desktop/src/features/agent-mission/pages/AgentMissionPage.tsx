@@ -235,6 +235,7 @@ export function AgentMissionPage() {
           <AgentMissionList
             rows={missions}
             loading={missionsQuery.isFetching}
+            failed={missionsQuery.isError}
             selectedId={selectedId}
             onSelect={(mission) => setSelectedId(mission.id)}
             onStart={(mission) => {

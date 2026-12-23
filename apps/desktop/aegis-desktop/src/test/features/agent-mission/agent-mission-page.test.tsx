@@ -339,6 +339,25 @@ describe("AgentMissionPage", () => {
     });
   });
 
+  it("never says there are no missions for a read that failed", async () => {
+    mockSignedIn({
+      list_agent_missions: () => {
+        throw httpError(0, "agent_mission_no_agent", "the agent does not work on this kind of mission yet");
+      },
+    });
+
+    await renderPage();
+
+    // The page says what went wrong…
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "the agent does not work on this kind of mission yet",
+      );
+    });
+    // …and does not say there is no work.
+    expect(screen.queryByText("No missions yet")).not.toBeInTheDocument();
+  });
+
   it("offers a control that takes the reader back to the CRF form list", async () => {
     mockSignedIn({
       list_agent_missions: () => [],
