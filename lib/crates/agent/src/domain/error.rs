@@ -112,6 +112,16 @@ pub enum DomainError {
     #[error("unknown agent mission kind: {0}")]
     UnknownAgentMissionKind(String),
 
+    /// The code of an assignment agent mission named no mission kind.
+    ///
+    /// An assignment names the kind of missions whose assignees it
+    /// edits, and that kind is one of the mission crate's four. The
+    /// message names them, so the caller can fix the code without
+    /// looking them up elsewhere — and the domain builds it, so that
+    /// the message and the list of the kinds cannot drift apart.
+    #[error("{0}")]
+    UnknownAssignmentMissionKind(String),
+
     #[error("agent mission not found")]
     AgentMissionNotFound,
 

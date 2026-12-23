@@ -295,11 +295,16 @@ pub struct RegisteredToolList {
 
 /// The kind of work an agent mission covers.
 ///
-/// The kinds are finer than the kinds a *mission* covers: writing a
-/// specification and writing the programs that follow it are different
-/// work, done from different prompts, and the agent is set to one of
-/// them at a time. There is no plain "sdtm" agent mission and no plain
-/// "adam" one.
+/// Most of the kinds name a subject area, and they are finer than the
+/// kinds a *mission* covers: writing a specification and writing the
+/// programs that follow it are different work, done from different
+/// prompts, and the agent is set to one of them at a time. There is no
+/// plain "sdtm" agent mission and no plain "adam" one.
+///
+/// The seventh kind, **Assignment**, is the odd one out: it names the
+/// work of editing who is assigned to the missions of one kind in a
+/// project, so it acts on the subject areas rather than sitting beside
+/// them.
 ///
 /// Mirrors `agent::domain::AgentMissionKind`. The two enums are kept
 /// in sync layer by layer — adapter implementations convert losslessly
@@ -312,6 +317,7 @@ pub enum AgentMissionKind {
     AdamSpec,
     AdamProgramming,
     Tfl,
+    Assignment,
 }
 
 impl AgentMissionKind {
@@ -325,6 +331,7 @@ impl AgentMissionKind {
             AgentMissionKind::AdamSpec => "adam_spec",
             AgentMissionKind::AdamProgramming => "adam_programming",
             AgentMissionKind::Tfl => "tfl",
+            AgentMissionKind::Assignment => "assignment",
         }
     }
 }
@@ -346,6 +353,7 @@ impl FromStr for AgentMissionKind {
             "adam_spec" => Ok(AgentMissionKind::AdamSpec),
             "adam_programming" => Ok(AgentMissionKind::AdamProgramming),
             "tfl" => Ok(AgentMissionKind::Tfl),
+            "assignment" => Ok(AgentMissionKind::Assignment),
             other => Err(AgentApiError::Validation(format!(
                 "unknown agent mission kind: {}",
                 other

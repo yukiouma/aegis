@@ -65,6 +65,19 @@ fn table_block(sql: &str, table: &str) -> String {
     rest[..end].to_string()
 }
 
+/// The body of the constraint of a name that the schema last declares.
+///
+/// A constraint may be declared once and widened by a later migration.
+/// The one that holds is the last declaration of it.
+fn constraint_block(sql: &str, name: &str) -> String {
+    let start = sql
+        .rfind(&format!("CONSTRAINT {name}"))
+        .unwrap_or_else(|| panic!("the schema should declare {name}"));
+    let rest = &sql[start..];
+    let end = rest.find(");").expect("the constraint should be closed");
+    rest[..end].to_string()
+}
+
 #[test]
 fn the_schema_declares_the_agent_tables() {
     let sql = migration_sql();
@@ -585,9 +598,11 @@ fn the_schema_keeps_the_agent_mission_project_free_of_a_foreign_key() {
 }
 
 #[test]
-fn the_schema_checks_an_agent_mission_kind_against_the_six_the_domain_knows() {
+fn the_schema_checks_an_agent_mission_kind_against_the_kinds_the_domain_knows() {
     let sql = migration_sql();
-    let block = table_block(&sql, "agent_missions");
+    // The constraint is widened by a later migration, so the one that
+    // holds is the last declaration of it.
+    let block = constraint_block(&sql, "agent_missions_kind_check");
 
     assert!(block.contains("CHECK (mission_kind IN ("));
     for kind in [
@@ -597,10 +612,28 @@ fn the_schema_checks_an_agent_mission_kind_against_the_six_the_domain_knows() {
         "'adam_spec'",
         "'adam_programming'",
         "'tfl'",
+        "'assignment'",
     ] {
         assert!(
             block.contains(kind),
             "the kind {kind} should be one the domain knows"
+        );
+    }
+}
+
+#[test]
+fn the_schema_does_not_check_a_kind_the_domain_does_not_know() {
+    let sql = migration_sql();
+    let block = constraint_block(&sql, "agent_missions_kind_check");
+
+    // The mission crate's kinds are coarser than the agent's, and the
+    // check must not name them: "sdtm" and "adam" are not agent
+    // mission kinds, and a schema that accepted them would hold rows
+    // the domain cannot read.
+    for kind in ["'sdtm'", "'adam'"] {
+        assert!(
+            !block.contains(kind),
+            "the kind {kind} is not one the domain knows"
         );
     }
 }

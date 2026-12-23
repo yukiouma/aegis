@@ -1167,6 +1167,7 @@ async fn the_agent_missions_of_a_project_are_readable_and_narrowable_by_kind() {
             (AgentMissionKind::Crf, "DEMOG"),
             (AgentMissionKind::SdtmSpec, "DM"),
             (AgentMissionKind::SdtmProgramming, "DM"),
+            (AgentMissionKind::Assignment, "crf"),
         ] {
             repo.create(NewAgentMission {
                 id: Uuid::new_v4(),
@@ -1184,7 +1185,7 @@ async fn the_agent_missions_of_a_project_are_readable_and_narrowable_by_kind() {
             .list_by_project(&project_code, None)
             .await
             .expect("list the project's agent missions");
-        assert_eq!(all.len(), 3);
+        assert_eq!(all.len(), 4);
 
         let narrowed = repo
             .list_by_project(&project_code, Some(AgentMissionKind::SdtmProgramming))
@@ -1199,6 +1200,15 @@ async fn the_agent_missions_of_a_project_are_readable_and_narrowable_by_kind() {
             .expect("read the agent mission by its natural key");
         assert_eq!(found.mission_kind, AgentMissionKind::SdtmSpec);
         assert_eq!(found.mission_code, "DM");
+
+        // The assignment is a row of its own, and the schema's check
+        // let it in.
+        let assignment = repo
+            .find_by_natural_key(&project_code, AgentMissionKind::Assignment, "crf")
+            .await
+            .expect("read the assignment by its natural key");
+        assert_eq!(assignment.mission_kind, AgentMissionKind::Assignment);
+        assert_eq!(assignment.mission_code, "crf");
     })
     .await;
 }

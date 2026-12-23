@@ -584,6 +584,10 @@ mod tests {
             parse_agent_mission_kind("tfl").unwrap(),
             AgentMissionKind::Tfl
         );
+        assert_eq!(
+            parse_agent_mission_kind("assignment").unwrap(),
+            AgentMissionKind::Assignment
+        );
     }
 
     /// A kind the agent mission does not hold is a parse failure, not a

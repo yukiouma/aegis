@@ -497,11 +497,19 @@ mod tests {
             req: CreateAgentMissionRequest,
         ) -> Result<AgentMissionView, AgentApiError> {
             *self.last_actor.lock().unwrap() = Some(actor.user_code.clone());
+            // The mock creates what it was asked for, so that the kind
+            // and the code a caller sent are the ones that come back.
+            let kind = req.mission_kind;
+            let code = req.mission_code.clone();
             *self.last_create.lock().unwrap() = Some(req);
             if let Some(err) = self.create_err.clone() {
                 return Err(err);
             }
-            Ok(sample_agent_mission())
+            Ok(AgentMissionView {
+                mission_kind: kind,
+                mission_code: code,
+                ..sample_agent_mission()
+            })
         }
 
         async fn get_agent_mission(
@@ -1232,6 +1240,113 @@ mod tests {
 
         let req = service.last_list.lock().unwrap().clone().unwrap();
         assert_eq!(req.mission_kind, None);
+    }
+
+    #[tokio::test]
+    async fn an_assignment_agent_mission_can_be_created_and_read_back() {
+        let service = MockAgentMissionService::default();
+        let app = app(test_state(service.clone()));
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/agent/agent-missions",
+                Some(serde_json::json!({
+                    "projectCode": "AEGIS-1",
+                    "missionKind": "assignment",
+                    "missionCode": "crf"
+                })),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(body["missionKind"], "assignment");
+        assert_eq!(body["missionCode"], "crf");
+
+        // The server passed the assignment on as the assignment, and
+        // not as one of the subject areas.
+        let req = service.last_create.lock().unwrap().clone().unwrap();
+        assert_eq!(req.mission_kind, AgentMissionKind::Assignment);
+    }
+
+    #[tokio::test]
+    async fn an_assignment_that_names_no_mission_kind_is_refused_over_http() {
+        // The agent crate refuses the code, and the refusal is a
+        // validation failure that names the kinds that are allowed.
+        let service = MockAgentMissionService {
+            create_err: Some(AgentApiError::Validation(
+                "an assignment agent mission names one of the mission kinds (crf, sdtm, adam, tfl), not DEMOG"
+                    .into(),
+            )),
+            ..Default::default()
+        };
+        let app = app(test_state(service));
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/agent/agent-missions",
+                Some(serde_json::json!({
+                    "projectCode": "AEGIS-1",
+                    "missionKind": "assignment",
+                    "missionCode": "DEMOG"
+                })),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
+        // The caller is told which kinds it may name, so it can fix the
+        // code without looking them up elsewhere.
+        assert!(
+            body["message"]
+                .as_str()
+                .unwrap()
+                .contains("crf, sdtm, adam, tfl"),
+            "the refusal does not name the kinds that are allowed: {body}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_list_can_be_narrowed_to_the_assignments() {
+        let service = MockAgentMissionService::default();
+        let app = app(test_state(service.clone()));
+
+        let _ = app
+            .oneshot(authed(
+                "GET",
+                "/api/agent/agent-missions/by-project/AEGIS-1?kind=assignment",
+                None,
+            ))
+            .await
+            .unwrap();
+
+        let req = service.last_list.lock().unwrap().clone().unwrap();
+        assert_eq!(req.mission_kind, Some(AgentMissionKind::Assignment));
+    }
+
+    #[tokio::test]
+    async fn an_assignment_can_be_found_by_its_natural_key() {
+        let app = app(test_state(MockAgentMissionService::default()));
+
+        let response = app
+            .oneshot(authed(
+                "GET",
+                "/api/agent/agent-missions/by-natural-key/AEGIS-1/assignment/crf",
+                None,
+            ))
+            .await
+            .unwrap();
+
+        // The kind in the path was read as the assignment, so the
+        // route found the work rather than refusing the kind.
+        assert_eq!(response.status(), AxStatus::OK);
     }
 
     #[tokio::test]

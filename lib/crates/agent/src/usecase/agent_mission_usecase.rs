@@ -180,6 +180,11 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
                     },
                 ));
             }
+            // The batch is checked the same way the single create is:
+            // the kind says what the code may be.
+            cmd.mission_kind
+                .validate_mission_code(code)
+                .map_err(UsecaseError::Validation)?;
         }
 
         // The whole batch was made at one moment, so they all carry
@@ -453,5 +458,10 @@ fn validate_create(cmd: &CreateAgentMission) -> Result<(), UsecaseError> {
     if cmd.mission_code.trim().is_empty() {
         return Err(UsecaseError::Validation(DomainError::EmptyMissionCode));
     }
+    // The kind says what the code may be: for an assignment it names
+    // the kind of missions the assignment covers.
+    cmd.mission_kind
+        .validate_mission_code(&cmd.mission_code)
+        .map_err(UsecaseError::Validation)?;
     Ok(())
 }

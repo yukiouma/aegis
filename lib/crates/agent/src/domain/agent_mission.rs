@@ -59,6 +59,9 @@ impl AgentMission {
         if mission_code.trim().is_empty() {
             return Err(DomainError::EmptyMissionCode);
         }
+        // The kind says what the code may be: for an assignment it names
+        // the kind of missions the assignment covers.
+        mission_kind.validate_mission_code(&mission_code)?;
         if let Some(ref summary) = mission_summary
             && summary.trim().is_empty()
         {

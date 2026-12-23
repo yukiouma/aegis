@@ -521,6 +521,7 @@ fn agent_mission_kind_round_trips_through_its_wire_code() {
         AgentMissionKind::AdamSpec,
         AgentMissionKind::AdamProgramming,
         AgentMissionKind::Tfl,
+        AgentMissionKind::Assignment,
     ] {
         assert_eq!(AgentMissionKind::try_from(kind.as_str()).unwrap(), kind);
     }
@@ -532,11 +533,25 @@ fn agent_mission_kind_rejects_an_unknown_code() {
 }
 
 #[test]
-fn the_agent_mission_kinds_are_finer_than_the_mission_kinds() {
+fn the_subject_area_kinds_are_finer_than_the_mission_kinds() {
     // There is no plain "sdtm" and no plain "adam": writing the
     // specification and writing the programs are two kinds of work.
     assert!(AgentMissionKind::try_from("sdtm").is_err());
     assert!(AgentMissionKind::try_from("adam").is_err());
+}
+
+#[test]
+fn the_assignment_sorts_after_the_subject_areas() {
+    // A project's agent missions are listed in the order of their
+    // kinds, so where the assignment sits decides where it appears in
+    // that list. It is last: the kinds people work on come first, and
+    // the six subject areas stay one readable block.
+    assert!(AgentMissionKind::Assignment > AgentMissionKind::Tfl);
+    assert!(AgentMissionKind::Tfl > AgentMissionKind::AdamProgramming);
+    assert!(AgentMissionKind::AdamProgramming > AgentMissionKind::AdamSpec);
+    assert!(AgentMissionKind::AdamSpec > AgentMissionKind::SdtmProgramming);
+    assert!(AgentMissionKind::SdtmProgramming > AgentMissionKind::SdtmSpec);
+    assert!(AgentMissionKind::SdtmSpec > AgentMissionKind::Crf);
 }
 
 // ---- agent missions ----

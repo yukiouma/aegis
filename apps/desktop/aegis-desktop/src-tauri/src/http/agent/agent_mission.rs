@@ -27,10 +27,16 @@ use crate::http::path::percent_encode_segment;
 
 /// The kind of work an agent mission covers.
 ///
-/// The kinds are finer than the mission crate's kinds: writing a
-/// specification and writing the programs that follow it are different
-/// work, and the agent is set to one of them at a time. There is no
-/// plain "sdtm" and no plain "adam".
+/// Most of the kinds name a subject area, and they are finer than the
+/// mission crate's kinds: writing a specification and writing the
+/// programs that follow it are different work, and the agent is set to
+/// one of them at a time. There is no plain "sdtm" and no plain
+/// "adam".
+///
+/// The seventh kind, **Assignment**, is the odd one out: it names the
+/// work of editing who is assigned to the missions of one kind in a
+/// project, so it acts on the subject areas rather than sitting beside
+/// them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentMissionKind {
@@ -40,6 +46,7 @@ pub enum AgentMissionKind {
     AdamSpec,
     AdamProgramming,
     Tfl,
+    Assignment,
 }
 
 impl AgentMissionKind {
@@ -55,6 +62,7 @@ impl AgentMissionKind {
             AgentMissionKind::AdamSpec => "adam_spec",
             AgentMissionKind::AdamProgramming => "adam_programming",
             AgentMissionKind::Tfl => "tfl",
+            AgentMissionKind::Assignment => "assignment",
         }
     }
 }

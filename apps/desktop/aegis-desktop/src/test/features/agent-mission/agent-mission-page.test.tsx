@@ -30,11 +30,12 @@ import {
   httpError,
 } from "../../helpers/tauri-mock";
 import { TestQueryProvider } from "../../helpers/test-query-provider";
-import type { AgentSubscriptionEvent } from "../../../shared/api";
+import type { AgentMissionKind, AgentSubscriptionEvent } from "../../../shared/api";
 
-async function renderPage() {
+async function renderPage(kind?: AgentMissionKind) {
+  const search = kind ? `?kind=${kind}` : "";
   return renderWithFullRouter({
-    initialEntries: ["/project/AEGIS-1/agent-missions"],
+    initialEntries: [`/project/AEGIS-1/agent-missions${search}`],
     wrapper: ({ children }) => (
       <AegisThemeProvider>
         <TestQueryProvider>
@@ -280,6 +281,35 @@ describe("AgentMissionPage", () => {
     expect(window.getComputedStyle(failed).color).not.toBe(
       window.getComputedStyle(done).color,
     );
+  });
+
+  it("names the assignment kind and says the agent does not work on it yet", async () => {
+    mockSignedIn({
+      list_agent_missions: () => {
+        // The desktop has no agent for the assignment, so it refuses
+        // the kind rather than showing a list it cannot work on.
+        throw httpError(
+          0,
+          "agent_mission_no_agent",
+          "the agent does not work on this kind of mission yet",
+        );
+      },
+    });
+
+    await renderPage("assignment");
+
+    // The chip says which kind the page is showing, in the reader's
+    // own language.
+    await waitFor(() => {
+      expect(screen.getByText("Assignment")).toBeInTheDocument();
+    });
+
+    // The refusal is shown.
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "the agent does not work on this kind of mission yet",
+      );
+    });
   });
 
   it("asks the desktop for the project's missions of the kind", async () => {

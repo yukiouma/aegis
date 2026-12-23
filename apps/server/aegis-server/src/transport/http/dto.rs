@@ -3681,10 +3681,16 @@ pub struct UpdateCustomAgentRequest {
 /// The kind of work an agent mission covers. Mirrors
 /// `apis::agent::AgentMissionKind`.
 ///
-/// The kinds are finer than the mission crate's kinds: writing a
-/// specification and writing the programs that follow it are different
-/// work, and the agent is set to one of them at a time. There is no
-/// plain "sdtm" and no plain "adam".
+/// Most of the kinds name a subject area, and they are finer than the
+/// mission crate's kinds: writing a specification and writing the
+/// programs that follow it are different work, and the agent is set to
+/// one of them at a time. There is no plain "sdtm" and no plain
+/// "adam".
+///
+/// The seventh kind, **Assignment**, is the odd one out: it names the
+/// work of editing who is assigned to the missions of one kind in a
+/// project, so it acts on the subject areas rather than sitting beside
+/// them.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentMissionKind {
@@ -3694,6 +3700,7 @@ pub enum AgentMissionKind {
     AdamSpec,
     AdamProgramming,
     Tfl,
+    Assignment,
 }
 
 impl From<apis::agent::AgentMissionKind> for AgentMissionKind {
@@ -3705,6 +3712,7 @@ impl From<apis::agent::AgentMissionKind> for AgentMissionKind {
             apis::agent::AgentMissionKind::AdamSpec => AgentMissionKind::AdamSpec,
             apis::agent::AgentMissionKind::AdamProgramming => AgentMissionKind::AdamProgramming,
             apis::agent::AgentMissionKind::Tfl => AgentMissionKind::Tfl,
+            apis::agent::AgentMissionKind::Assignment => AgentMissionKind::Assignment,
         }
     }
 }
@@ -3718,6 +3726,7 @@ impl From<AgentMissionKind> for apis::agent::AgentMissionKind {
             AgentMissionKind::AdamSpec => apis::agent::AgentMissionKind::AdamSpec,
             AgentMissionKind::AdamProgramming => apis::agent::AgentMissionKind::AdamProgramming,
             AgentMissionKind::Tfl => apis::agent::AgentMissionKind::Tfl,
+            AgentMissionKind::Assignment => apis::agent::AgentMissionKind::Assignment,
         }
     }
 }

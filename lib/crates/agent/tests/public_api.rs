@@ -135,6 +135,7 @@ fn the_domain_enums_compile() {
     let _ = AgentMissionKind::AdamSpec;
     let _ = AgentMissionKind::AdamProgramming;
     let _ = AgentMissionKind::Tfl;
+    let _ = AgentMissionKind::Assignment;
 }
 
 // the ports are nameable and object-safe

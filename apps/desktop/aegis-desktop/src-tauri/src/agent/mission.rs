@@ -75,7 +75,8 @@ pub fn agent_of(kind: AgentMissionKind) -> Option<MissionAgent> {
         | AgentMissionKind::SdtmProgramming
         | AgentMissionKind::AdamSpec
         | AgentMissionKind::AdamProgramming
-        | AgentMissionKind::Tfl => None,
+        | AgentMissionKind::Tfl
+        | AgentMissionKind::Assignment => None,
     }
 }
 
@@ -688,7 +689,8 @@ async fn prompt_of(
         | AgentMissionKind::SdtmProgramming
         | AgentMissionKind::AdamSpec
         | AgentMissionKind::AdamProgramming
-        | AgentMissionKind::Tfl => Err(no_agent_for_kind()),
+        | AgentMissionKind::Tfl
+        | AgentMissionKind::Assignment => Err(no_agent_for_kind()),
     }
 }
 
@@ -2353,6 +2355,31 @@ mod tests {
         )
         .await
         .expect_err("the kind was not refused");
+
+        let ApiError::Http { code, message, .. } = &error else {
+            panic!("the error is an http error: {error:?}");
+        };
+        assert_eq!(code, "agent_mission_no_agent");
+        assert!(
+            message.contains("does not work on this kind of mission"),
+            "the error does not say the kind is not worked on: {message}"
+        );
+    }
+
+    /// The assignment is a kind the agent does not work on yet, so it
+    /// is refused the way the subject areas the agent has no agent for
+    /// are refused.
+    #[tokio::test]
+    async fn an_assignment_is_refused_until_the_agent_works_on_it() {
+        let server = MockServer::start().await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = Arc::new(app_state(&server.uri(), &temp).await);
+        let controller = AgentMissionController::new(Arc::clone(&state));
+
+        let error = super::list(&state, &controller, "AEGIS-1", AgentMissionKind::Assignment)
+            .await
+            .expect_err("the assignment was not refused");
 
         let ApiError::Http { code, message, .. } = &error else {
             panic!("the error is an http error: {error:?}");

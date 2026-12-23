@@ -836,10 +836,15 @@ export interface AgentMissionRow {
 /**
  * The kind of work an agent mission covers.
  *
- * The kinds are finer than the mission crate's kinds: writing a
- * specification and writing the programs that follow it are different
- * work, and the agent is set to one of them at a time. There is no plain
- * "sdtm" and no plain "adam".
+ * Most of the kinds name a subject area, and they are finer than the
+ * mission crate's kinds: writing a specification and writing the
+ * programs that follow it are different work, and the agent is set to
+ * one of them at a time. There is no plain "sdtm" and no plain "adam".
+ *
+ * The seventh kind, "assignment", is the odd one out: it names the
+ * work of editing who is assigned to the missions of one kind in a
+ * project, so it acts on the subject areas rather than sitting beside
+ * them.
  *
  * Mirrors `http::agent::agent_mission::AgentMissionKind`.
  */
@@ -849,7 +854,8 @@ export type AgentMissionKind =
   | "sdtm_programming"
   | "adam_spec"
   | "adam_programming"
-  | "tfl";
+  | "tfl"
+  | "assignment";
 
 /**
  * One agent mission, as the server holds it.

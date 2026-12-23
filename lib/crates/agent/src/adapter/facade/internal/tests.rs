@@ -49,6 +49,28 @@ fn a_validation_failure_maps_to_validation() {
 }
 
 #[test]
+fn an_assignment_that_names_no_mission_kind_is_a_validation_failure() {
+    // The refusal is the domain's own, so that the message that
+    // reaches the caller is the one the domain wrote.
+    let domain = crate::domain::AgentMissionKind::Assignment
+        .validate_mission_code("DEMOG")
+        .expect_err("the code names no mission kind");
+    let error = AgentApiError::from(UsecaseError::Validation(domain));
+
+    let AgentApiError::Validation(message) = &error else {
+        panic!("the error is a validation failure: {error:?}");
+    };
+    // The message names the kinds that are allowed, so the caller can
+    // fix the code without looking them up elsewhere.
+    for kind in ["crf", "sdtm", "adam", "tfl"] {
+        assert!(
+            message.contains(kind),
+            "the refusal does not name the kind {kind}: {message}"
+        );
+    }
+}
+
+#[test]
 fn a_missing_thing_maps_to_not_found() {
     for domain in [
         DomainError::ConversationNotFound,

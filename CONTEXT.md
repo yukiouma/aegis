@@ -72,7 +72,8 @@ _Defined in_: `lib/crates/project/src/domain/team_role.rs`
 **Mission**:
 A unit of assignment within a project, scoped to one **mission kind** and
 one piece of that work. It is what carries the people doing the work.
-_Avoid_: Task, Assignment, Job
+_Avoid_: Task, Assignment, Job — an **Assignment** is the editing of who is
+on a mission, not the mission itself
 _Defined in_: `lib/crates/mission/src/domain/mission.rs`
 
 **Mission kind**:
@@ -138,12 +139,26 @@ runner is the thing that runs a turn
 _Defined in_: `lib/crates/agent/src/domain/agent_mission_attempt.rs`
 
 **Agent mission kind**:
-The kind of work an **Agent mission** covers: CRF, an SDTM specification, an
-SDTM programming job, an ADaM specification, an ADaM programming job, or TFL.
-It is finer than a **Mission kind**: writing a specification and writing the
-programs that follow it are different work, and the agent is set to one of
-them at a time.
+The kind of work an **Agent mission** covers. Six of them name a subject
+area — CRF, an SDTM specification, an SDTM programming job, an ADaM
+specification, an ADaM programming job, or TFL — and the seventh is
+**Assignment**. The six are finer than a **Mission kind**: writing a
+specification and writing the programs that follow it are different work,
+and the agent is set to one of them at a time. The seventh is not a subject
+area, and it is not finer than anything: it is the work of editing who is
+assigned to the missions of one kind.
 _Avoid_: Mission kind — the two are different vocabularies
+_Defined in_: `lib/crates/agent/src/domain/agent_mission_kind.rs`
+
+**Assignment**:
+The **Agent mission kind** that is the work of editing who is assigned to
+the missions of one kind in a project. A **Mission** is the assignment of
+people to work; an assignment is the editing of that. The kind of missions
+it covers is named by the agent mission's code — `crf`, `sdtm`, `adam` or
+`tfl` — and that is a **Mission kind**, not an **Agent mission kind**. The
+agent does not work on this kind of mission yet.
+_Avoid_: Mission, Assignee — an assignment is the work, not the people on
+it and not the missions themselves
 _Defined in_: `lib/crates/agent/src/domain/agent_mission_kind.rs`
 
 **Mission summary**:

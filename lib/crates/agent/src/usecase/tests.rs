@@ -2440,6 +2440,91 @@ async fn a_batch_creates_one_agent_mission_per_code() {
 }
 
 #[tokio::test]
+async fn an_assignment_whose_code_names_no_mission_kind_is_refused() {
+    let harness = Harness::new();
+
+    let err = harness
+        .agent_mission_usecase
+        .create(
+            &general(),
+            CreateAgentMission {
+                project_code: "AEGIS-1".into(),
+                mission_kind: AgentMissionKind::Assignment,
+                mission_code: "DEMOG".into(),
+            },
+        )
+        .await
+        .unwrap_err();
+
+    let UsecaseError::Validation(domain) = &err else {
+        panic!("the error is a validation failure: {err:?}");
+    };
+    let message = domain.to_string();
+    // The refusal names the kinds that are allowed, so the caller can
+    // fix the code without looking them up elsewhere.
+    for kind in ["crf", "sdtm", "adam", "tfl"] {
+        assert!(
+            message.contains(kind),
+            "the refusal does not name the kind {kind}: {message}"
+        );
+    }
+    assert!(
+        message.contains("DEMOG"),
+        "the refusal does not name the code that was refused: {message}"
+    );
+}
+
+#[tokio::test]
+async fn an_assignment_whose_code_names_a_mission_kind_is_accepted() {
+    let harness = Harness::new();
+
+    let view = harness
+        .agent_mission_usecase
+        .create(
+            &general(),
+            CreateAgentMission {
+                project_code: "AEGIS-1".into(),
+                mission_kind: AgentMissionKind::Assignment,
+                mission_code: "crf".into(),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(view.mission_kind, AgentMissionKind::Assignment);
+    assert_eq!(view.mission_code, "crf");
+}
+
+#[tokio::test]
+async fn a_batch_of_assignments_is_checked_the_same_way() {
+    let harness = Harness::new();
+
+    let err = harness
+        .agent_mission_usecase
+        .batch_create_agent_missions(
+            &general(),
+            BatchCreateAgentMissions {
+                project_code: "AEGIS-1".into(),
+                mission_kind: AgentMissionKind::Assignment,
+                mission_codes: vec!["crf".into(), "DEMOG".into()],
+            },
+        )
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, UsecaseError::Validation(_)));
+
+    // The batch lands whole or not at all, so the good code in it is
+    // not there either.
+    let listed = harness
+        .agent_mission_usecase
+        .list(&general(), "AEGIS-1", None)
+        .await
+        .unwrap();
+    assert!(listed.is_empty(), "the batch created something: {listed:?}");
+}
+
+#[tokio::test]
 async fn a_batch_refuses_an_empty_batch() {
     let harness = Harness::new();
 
