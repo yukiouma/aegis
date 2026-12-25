@@ -168,6 +168,49 @@ pub async fn delete_version(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /api/crf/versions/{id}/active` — set whether a CRF version
+/// is the one in force for its project.
+///
+/// Activating a version deactivates the project's other active
+/// version, so that at most one version in a project is active. A
+/// project may have no active version.
+///
+/// The route requires a bearer token but no particular role: it
+/// carries no role gate of its own, which is the standing position
+/// on the CRF version writes.
+#[utoipa::path(
+    post, path = "/versions/{id}/active", tag = "crf",
+    operation_id = "crf_set_version_active",
+    params(
+        ("id" = i64, Path, description = "CRF version id"),
+    ),
+    request_body = dto::SetCrfVersionActiveRequest,
+    responses(
+        (status = 200, description = "Version active flag set", body = dto::CrfVersionViewResponse),
+        (status = 401, description = "Missing / invalid token", body = crate::transport::http::error::ErrorBody),
+        (status = 403, description = "Admin or root required", body = crate::transport::http::error::ErrorBody),
+        (status = 404, description = "CRF version not found", body = crate::transport::http::error::ErrorBody),
+        (status = 500, description = "Repository failure", body = crate::transport::http::error::ErrorBody),
+    ),
+    security(("BearerAuth" = [])),
+)]
+pub async fn set_version_active(
+    State(state): State<AppState>,
+    _claims: AuthClaims,
+    Path(CrfPathId { id }): Path<CrfPathId>,
+    Json(req): Json<dto::SetCrfVersionActiveRequest>,
+) -> Result<Json<dto::CrfVersionViewResponse>, ApiError> {
+    // TODO: reject or not base on the project role
+    let view = state
+        .crf
+        .set_active(apis::crf::SetCrfVersionActiveRequest {
+            id,
+            active: req.active,
+        })
+        .await?;
+    Ok(Json(view.into()))
+}
+
 // ---- CrfForm ----
 
 /// `POST /api/crf/versions/{id}/forms` — create a CRF form
@@ -1727,6 +1770,108 @@ mod tests {
             Some(format!("{{\"reference\":{reference}}}")),
             auth,
         )
+    }
+
+    // ---- the active-version toggle ---------------------------------
+
+    /// A version the mock hands back when the active toggle lands.
+    fn an_active_version(active: bool) -> apis::crf::CrfVersionView {
+        apis::crf::CrfVersionView {
+            id: 7,
+            project_code: "P1".into(),
+            name: "v1".into(),
+            active,
+            created_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            updated_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        }
+    }
+
+    /// POST the active toggle for version 7.
+    fn active_request(active: bool, auth: Option<&str>) -> Request<Body> {
+        request(
+            "POST",
+            "/api/crf/versions/7/active",
+            Some(format!("{{\"active\":{active}}}")),
+            auth,
+        )
+    }
+
+    #[tokio::test]
+    async fn set_version_active_returns_the_updated_version() {
+        let crf = MockCrfService {
+            set_active: Some(an_active_version(true)),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::General,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(active_request(true, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["id"], 7);
+        assert_eq!(json["active"], true);
+    }
+
+    #[tokio::test]
+    async fn set_version_active_passes_the_flag_to_the_service() {
+        let crf = MockCrfService {
+            set_active: Some(an_active_version(false)),
+            ..Default::default()
+        };
+        // The recorder travels with the mock: the state holds the
+        // same clone behind the trait object.
+        let recorder = crf.clone();
+        let auth = MockAuth {
+            role: apis::user::Role::General,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(active_request(false, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let calls = recorder.set_active_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].id, 7);
+        assert!(!calls[0].active);
+    }
+
+    #[tokio::test]
+    async fn set_version_active_on_an_unknown_version_returns_404() {
+        let crf = MockCrfService {
+            set_active_err: Some(apis::crf::CrfApiError::CrfVersionNotFound(7)),
+            ..Default::default()
+        };
+        let auth = MockAuth {
+            role: apis::user::Role::General,
+        };
+        let response = app(test_state(crf, auth))
+            .oneshot(active_request(true, Some("Bearer tok")))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn set_version_active_without_a_token_returns_401() {
+        let crf = MockCrfService {
+            set_active: Some(an_active_version(true)),
+            ..Default::default()
+        };
+        let response = app(test_state(crf, MockAuth::default()))
+            .oneshot(active_request(true, None))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
     }
 
     #[tokio::test]

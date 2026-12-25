@@ -49,6 +49,11 @@ pub struct CrfVersionView {
     pub id: i64,
     pub project_code: String,
     pub name: String,
+    /// Whether this version is the one in force for its project.
+    /// At most one version in a project may be active; a project may
+    /// have none. Readable by every caller; written only through
+    /// [`CrfService::set_active`].
+    pub active: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -145,6 +150,17 @@ pub struct CreateCrfVersionRequest {
 pub struct UpdateCrfVersionRequest {
     pub id: i64,
     pub name: Option<String>,
+}
+
+/// Input DTO for [`CrfService::set_active`].
+///
+/// Separate from [`UpdateCrfVersionRequest`] on purpose: the
+/// `active` flag has exactly one write path across the contract, so
+/// it is never carried by the general update of a version.
+#[derive(Debug, Clone)]
+pub struct SetCrfVersionActiveRequest {
+    pub id: i64,
+    pub active: bool,
 }
 
 /// Input DTO for [`CrfService::create_form`].
@@ -587,6 +603,21 @@ pub trait CrfService: Send + Sync {
     /// child forms (and via them to items, options, units,
     /// annotations) at the backend.
     async fn delete_version(&self, id: i64) -> Result<(), CrfApiError>;
+
+    /// Set whether the version identified by `req.id` is the one in
+    /// force for its project.
+    ///
+    /// Activating a version deactivates the project's other active
+    /// version, so that at most one version in a project is active.
+    /// A project may have no active version — clearing the flag
+    /// deactivates that version alone.
+    ///
+    /// Returns `CrfApiError::CrfVersionNotFound(req.id)` if the
+    /// version does not exist.
+    async fn set_active(
+        &self,
+        req: SetCrfVersionActiveRequest,
+    ) -> Result<CrfVersionView, CrfApiError>;
 
     // ---- CrfForm ----
 

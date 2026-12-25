@@ -4,6 +4,8 @@
 //! round-trip, and `Annotation::for_*` rejects empty `content`
 //! / non-positive `domain_annotation_id`.
 
+use chrono::{DateTime, Utc};
+
 use super::{
     Annotation, AnnotationOwner, CrfForm, CrfItem, CrfItemKind, CrfOption, CrfUnit, CrfVersion,
     DomainAnnotation, DomainError,
@@ -58,6 +60,25 @@ fn crf_version_new_rejects_empty_project_code() {
 fn crf_version_new_rejects_empty_name() {
     let err = CrfVersion::new("P1".into(), "  ".into()).unwrap_err();
     assert!(matches!(err, DomainError::EmptyName));
+}
+
+#[test]
+fn crf_version_new_is_never_active() {
+    let v = CrfVersion::new("P1".into(), "v1".into()).unwrap();
+    assert!(!v.active);
+}
+
+#[test]
+fn crf_version_for_repository_carries_the_stored_flag() {
+    let v = CrfVersion::for_repository(
+        7,
+        "P1".into(),
+        "v1".into(),
+        true,
+        DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+        DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+    );
+    assert!(v.active);
 }
 
 // ---- CrfForm ----

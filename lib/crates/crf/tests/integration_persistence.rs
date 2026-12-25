@@ -824,3 +824,179 @@ async fn set_reference_toggles_flag_and_404s_on_unknown_id() {
         Err(DomainError::CrfFormNotFound(99_999_999))
     ));
 }
+
+#[tokio::test]
+#[ignore]
+async fn set_active_toggles_flag_and_404s_on_unknown_id() {
+    let pool = connect().await;
+    let versions = CrfVersionRepoPg::new(pool.clone());
+
+    let suffix = unique_suffix();
+    let v = versions
+        .create(CrfVersionNew {
+            project_code: format!("P_{suffix}"),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    assert!(
+        !v.active,
+        "newly-created versions default to active = false"
+    );
+
+    // Toggle on.
+    let marked = versions.set_active(v.id, true).await.unwrap();
+    assert!(marked.active, "set_active(true) flips the flag");
+    assert_eq!(marked.id, v.id);
+
+    // Re-fetch — the change is persisted.
+    let fetched = versions.find_by_id(v.id).await.unwrap();
+    assert!(fetched.active, "re-fetched version reflects active = true");
+
+    // Toggle off.
+    let unmarked = versions.set_active(v.id, false).await.unwrap();
+    assert!(!unmarked.active, "set_active(false) flips it back");
+
+    // Re-fetch — the change is persisted on the way off too.
+    let fetched_again = versions.find_by_id(v.id).await.unwrap();
+    assert!(
+        !fetched_again.active,
+        "re-fetched version reflects active = false"
+    );
+
+    // Missing id surfaces as CrfVersionNotFound.
+    let missing = versions.set_active(99_999_999, true).await;
+    assert!(matches!(
+        missing,
+        Err(DomainError::CrfVersionNotFound(99_999_999))
+    ));
+}
+
+#[tokio::test]
+#[ignore]
+async fn set_active_switches_the_project_over_to_the_new_version() {
+    let pool = connect().await;
+    let versions = CrfVersionRepoPg::new(pool.clone());
+
+    let suffix = unique_suffix();
+    let code = format!("P_{suffix}");
+    let other_code = format!("P_{suffix}_other");
+
+    let first = versions
+        .create(CrfVersionNew {
+            project_code: code.clone(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let second = versions
+        .create(CrfVersionNew {
+            project_code: code.clone(),
+            name: "v2".into(),
+        })
+        .await
+        .unwrap();
+    let elsewhere = versions
+        .create(CrfVersionNew {
+            project_code: other_code,
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+
+    versions.set_active(first.id, true).await.unwrap();
+    versions.set_active(second.id, true).await.unwrap();
+
+    // The switch: the project's other active version is deactivated.
+    let reloaded_first = versions.find_by_id(first.id).await.unwrap();
+    assert!(
+        !reloaded_first.active,
+        "the project's other active version is deactivated"
+    );
+    let reloaded_second = versions.find_by_id(second.id).await.unwrap();
+    assert!(
+        reloaded_second.active,
+        "the new version is the one in force"
+    );
+
+    // Another project is untouched. Its version is made active first,
+    // so that the assertion bites: an implementation that deactivated
+    // every active version in every project would pass a weaker test.
+    versions.set_active(elsewhere.id, true).await.unwrap();
+    versions.set_active(second.id, true).await.unwrap();
+
+    let reloaded_elsewhere = versions.find_by_id(elsewhere.id).await.unwrap();
+    assert!(
+        reloaded_elsewhere.active,
+        "a version in another project is untouched"
+    );
+}
+
+#[tokio::test]
+#[ignore]
+async fn clearing_the_flag_leaves_the_projects_other_versions_alone() {
+    let pool = connect().await;
+    let versions = CrfVersionRepoPg::new(pool.clone());
+
+    let suffix = unique_suffix();
+    let code = format!("P_{suffix}");
+
+    let in_force = versions
+        .create(CrfVersionNew {
+            project_code: code.clone(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let other = versions
+        .create(CrfVersionNew {
+            project_code: code,
+            name: "v2".into(),
+        })
+        .await
+        .unwrap();
+
+    versions.set_active(in_force.id, true).await.unwrap();
+
+    // Clearing a different version in the same project touches that
+    // version alone.
+    versions.set_active(other.id, false).await.unwrap();
+
+    let reloaded = versions.find_by_id(in_force.id).await.unwrap();
+    assert!(
+        reloaded.active,
+        "clearing one version leaves the project's other active version alone"
+    );
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_database_refuses_two_active_versions_in_one_project() {
+    let pool = connect().await;
+    let versions = CrfVersionRepoPg::new(pool.clone());
+
+    let suffix = unique_suffix();
+    let code = format!("P_{suffix}");
+
+    let first = versions
+        .create(CrfVersionNew {
+            project_code: code.clone(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    versions.set_active(first.id, true).await.unwrap();
+
+    // Straight past the application's switch: the partial unique
+    // index is the backstop that holds the rule.
+    let second =
+        sqlx::query("INSERT INTO crf_versions (project_code, name, active) VALUES ($1, $2, TRUE)")
+            .bind(&code)
+            .bind("v2")
+            .execute(&pool)
+            .await;
+    assert!(
+        second.is_err(),
+        "the database refuses two active versions in one project"
+    );
+}

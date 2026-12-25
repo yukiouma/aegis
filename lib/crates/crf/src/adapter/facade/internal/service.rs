@@ -20,8 +20,9 @@ use apis::crf::{
     SearchAnnotationsByVersionRequest, SearchCrfFormsByVersionRequest,
     SearchCrfItemsByVersionRequest, SearchCrfOptionsByVersionRequest,
     SearchCrfUnitsByVersionRequest, SearchDomainAnnotationsByVersionRequest,
-    UpdateAnnotationRequest, UpdateCrfFormRequest, UpdateCrfItemRequest, UpdateCrfOptionRequest,
-    UpdateCrfUnitRequest, UpdateCrfVersionRequest, UpdateDomainAnnotationRequest,
+    SetCrfVersionActiveRequest, UpdateAnnotationRequest, UpdateCrfFormRequest,
+    UpdateCrfItemRequest, UpdateCrfOptionRequest, UpdateCrfUnitRequest, UpdateCrfVersionRequest,
+    UpdateDomainAnnotationRequest,
 };
 
 use crate::domain::{
@@ -154,6 +155,20 @@ where
 
     async fn delete_version(&self, id: i64) -> Result<(), CrfApiError> {
         self.usecase.delete_version(id).await.map_err(map_error)
+    }
+
+    async fn set_active(
+        &self,
+        req: SetCrfVersionActiveRequest,
+    ) -> Result<ApiCrfVersionView, CrfApiError> {
+        self.usecase
+            .set_active(crate::usecase::SetCrfVersionActive {
+                id: req.id,
+                active: req.active,
+            })
+            .await
+            .map(Into::into)
+            .map_err(map_error)
     }
 
     // ---- CrfForm ----
@@ -733,6 +748,7 @@ impl From<crate::usecase::CrfVersionView> for ApiCrfVersionView {
             id: v.id,
             project_code: v.project_code,
             name: v.name,
+            active: v.active,
             created_at: v.created_at,
             updated_at: v.updated_at,
         }

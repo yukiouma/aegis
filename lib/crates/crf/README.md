@@ -40,13 +40,20 @@ adapts `apis::project::ProjectService` to the domain `ProjectLookup`.
 
 | Aggregate           | Fields                                                                                          |
 | ------------------- | ----------------------------------------------------------------------------------------------- |
-| `CrfVersion`        | `id`, `project_code`, `name`, `created_at`, `updated_at`                                        |
+| `CrfVersion`        | `id`, `project_code`, `name`, `active`, `created_at`, `updated_at`                             |
 | `CrfForm`           | `id`, `version_id` (FK CASCADE), `code`, `name`, `order`, `not_submitted`, `approved`, `reference`, `created_at`, `updated_at` |
 | `CrfItem`           | `id`, `form_id` (FK CASCADE), `code`, `name`, `kind`, `order`, `not_submitted`, `created_at`, `updated_at` |
 | `CrfOption`         | `id`, `item_id` (FK CASCADE), `value`, `not_submitted`, `created_at`, `updated_at`               |
 | `CrfUnit`           | `id`, `item_id` (FK CASCADE), `value`, `not_submitted`, `created_at`, `updated_at`               |
 | `DomainAnnotation`  | `id`, `form_id` (FK CASCADE), `name`, `description`, `created_at`, `updated_at`                  |
 | `Annotation`        | `id`, `domain_annotation_id` (FK RESTRICT), `content`, `assign`, polymorphic `owner`, `created_at`, `updated_at` |
+
+A version's `active` flag marks the version of the CRF design in
+force for its project. At most one version in a project may be
+active, and a project may have none. The flag is a switch:
+activating a version deactivates the project's other active version
+in the same transaction, and the `crf_versions_one_active_per_project`
+partial unique index backs that rule beneath the application.
 
 ## Database setup
 

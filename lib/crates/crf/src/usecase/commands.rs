@@ -21,6 +21,16 @@ pub struct UpdateCrfVersion {
     pub name: Option<String>,
 }
 
+/// Set whether a CRF version is the one in force for its project.
+///
+/// Activating a version deactivates the project's other active
+/// version, in one transaction, so that at most one version in a
+/// project is active. A project may have no active version.
+pub struct SetCrfVersionActive {
+    pub id: i64,
+    pub active: bool,
+}
+
 // ---- CrfForm ----
 
 pub struct CreateCrfForm {

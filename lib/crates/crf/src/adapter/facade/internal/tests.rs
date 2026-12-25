@@ -10,7 +10,7 @@ use apis::crf::{
     CreateCrfOptionRequest, CreateCrfUnitRequest, CreateCrfVersionRequest,
     CreateDomainAnnotationRequest, CrfApiError, CrfService, GetCrfVersionByIdRequest,
     ListCrfItemsByFormRequest, ListCrfVersionsByProjectRequest, SearchCrfFormsByVersionRequest,
-    UpdateCrfFormRequest,
+    SetCrfVersionActiveRequest, UpdateCrfFormRequest,
 };
 
 use crate::usecase::tests::{
@@ -85,6 +85,35 @@ async fn facade_round_trips_version() {
     assert_eq!(listed.len(), 1);
 
     svc.delete_version(v.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn facade_sets_the_active_version() {
+    let svc = service();
+    let v = svc
+        .create_version(CreateCrfVersionRequest {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    assert!(!v.active);
+
+    let activated = svc
+        .set_active(SetCrfVersionActiveRequest {
+            id: v.id,
+            active: true,
+        })
+        .await
+        .unwrap();
+    assert!(activated.active);
+
+    // The flag is readable on the by-id read too.
+    let got = svc
+        .get_version_by_id(GetCrfVersionByIdRequest { id: v.id })
+        .await
+        .unwrap();
+    assert!(got.active);
 }
 
 #[tokio::test]
