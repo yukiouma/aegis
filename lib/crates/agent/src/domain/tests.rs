@@ -667,6 +667,19 @@ fn bare_attempt() -> AgentMissionAttempt {
     )
 }
 
+/// An attempt the application owns.
+fn system_attempt() -> AgentMissionAttempt {
+    AgentMissionAttempt::for_repository(
+        id(1),
+        id(2),
+        "system".to_string(),
+        "sdtm-reviewer".to_string(),
+        id(3),
+        now(),
+        now(),
+    )
+}
+
 #[test]
 fn an_attempt_keeps_its_work_its_owner_its_agent_and_its_conversation() {
     let attempt = bare_attempt();
@@ -681,16 +694,18 @@ fn an_attempt_keeps_its_work_its_owner_its_agent_and_its_conversation() {
 fn an_attempt_is_the_applications_own_only_when_it_is_the_reserved_word() {
     assert!(!AgentMissionAttempt::is_system_owner("user1"));
 
-    let system = AgentMissionAttempt::for_repository(
-        id(1),
-        id(2),
-        "system".to_string(),
-        "sdtm-reviewer".to_string(),
-        id(3),
-        now(),
-        now(),
-    );
+    let system = system_attempt();
     assert!(AgentMissionAttempt::is_system_owner(&system.owner));
+}
+
+#[test]
+fn an_attempt_belongs_to_the_application_only_when_it_is_the_reserved_word() {
+    let attempt = bare_attempt();
+
+    assert!(!attempt.is_owned_by_the_application());
+
+    let system = system_attempt();
+    assert!(system.is_owned_by_the_application());
 }
 
 #[test]

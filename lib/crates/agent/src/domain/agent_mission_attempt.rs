@@ -105,4 +105,13 @@ impl AgentMissionAttempt {
     pub fn is_system_owner(owner: &str) -> bool {
         owner == SYSTEM_OWNER
     }
+
+    /// Whether the attempt is the application's own rather than a
+    /// person's.
+    ///
+    /// It is asked of an attempt that exists; the check above is asked
+    /// of a bare owner, before the attempt is written.
+    pub fn is_owned_by_the_application(&self) -> bool {
+        Self::is_system_owner(&self.owner)
+    }
 }

@@ -94,3 +94,13 @@ learn the assignment, so the wire shape changes on one side of the boundary
 first. That is deliberate, and ADR 0027 says why and what it costs: the
 desktop's agent mission surface has to learn the kind before the desktop is
 used against a project that holds an assignment.
+
+**The leader of the project records the application's work.** The sentence
+above about the reserved `system` owner named an admin or a root, and it is
+no longer what holds: a `system` attempt may be recorded only by a **Leader**
+of the project the work belongs to, and the account's role does not decide
+it. The reasoning above still stands — the attempt is the record of work
+actually done, and the application's own work is recorded under the reserved
+word — but the authority over it has moved from the account's role to the
+project's leadership. The record that amends it is
+[ADR 0026](0026-the-agent-missions-summary-is-written-by-the-application.md).

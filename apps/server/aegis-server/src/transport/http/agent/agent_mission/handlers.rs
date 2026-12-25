@@ -249,7 +249,8 @@ pub async fn get_agent_mission_by_natural_key(
 /// attempt: the work that has been started.
 ///
 /// The owner is the caller's own code, or the reserved `system` word
-/// for the work the application does on its own. The refusal comes
+/// for the work the application does on its own — and only a leader of
+/// the project may record work under that word. The refusal comes
 /// from the crate rather than from here.
 #[utoipa::path(
     post, path = "/by-mission/{id}/attempts", tag = "agent-mission",
@@ -289,6 +290,9 @@ pub async fn create_agent_mission_attempt(
 }
 
 /// `GET /api/agent/agent-missions/attempts/{attempt_id}` — one attempt.
+///
+/// The attempt is for the owner who holds it, and for a leader of the
+/// project when the application owns it.
 #[utoipa::path(
     get, path = "/attempts/{attempt_id}", tag = "agent-mission",
     operation_id = "agent_mission_get_attempt",
@@ -317,9 +321,10 @@ pub async fn get_agent_mission_attempt(
 /// `GET /api/agent/agent-missions/by-mission/{id}/attempts` — the attempts
 /// made on one agent mission.
 ///
-/// A leader of the project sees all of them; anybody else sees only
-/// their own, and one owner holds at most one attempt on an agent
-/// mission.
+/// A leader of the project sees their own attempts and the
+/// application's own; anybody else sees only their own. A colleague's
+/// attempt is nobody else's business, and one owner holds at most one
+/// attempt on an agent mission.
 #[utoipa::path(
     get, path = "/by-mission/{id}/attempts", tag = "agent-mission",
     operation_id = "agent_mission_list_attempts",
@@ -350,7 +355,7 @@ pub async fn list_agent_mission_attempts(
 /// attempt.
 ///
 /// The owner who holds it may remove it, and so may a leader of the
-/// project.
+/// project when the application owns it.
 #[utoipa::path(
     delete, path = "/attempts/{attempt_id}", tag = "agent-mission",
     operation_id = "agent_mission_delete_attempt",

@@ -105,6 +105,19 @@ and the custom agent are this crate's own tables, so the attempt's links to
 them are real foreign keys — checked by the database, and saying what is
 missing when they are refused.
 
+The owner is a person's code, or the reserved word `system` for the work the
+application does on its own. A caller records an attempt under their own code
+on any agent mission. The application's own work is a leader's to record: only
+a leader of the project the work belongs to may record an attempt under the
+reserved word, and the account's role does not decide it.
+
+Seeing an attempt is one rule, and the listing, the single read and the
+remove answer it the same way. Your own attempt is yours. The application's
+attempt is the leader's — it is the work they set going. A colleague's attempt
+is nobody else's business: the conversations of other people are not there to
+browse, so a leader sees their own attempts and the application's, and nothing
+else.
+
 The agent itself runs in the desktop app. This crate stores; it never calls a
 model.
 

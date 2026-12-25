@@ -17,10 +17,10 @@ use uuid::Uuid;
 use std::collections::{HashMap, HashSet};
 
 use crate::domain::{
-    AgentMissionAttempt, AgentMissionAttemptRepository, AgentMissionKind, AgentMissionRepository,
-    DomainError, NewAgentMission, NewAgentMissionAttempt, NewBatchedAgentMission, ProjectLookup,
+    AgentMission, AgentMissionAttempt, AgentMissionAttemptRepository, AgentMissionKind,
+    AgentMissionRepository, DomainError, NewAgentMission, NewAgentMissionAttempt,
+    NewBatchedAgentMission, ProjectLookup,
 };
-use crate::usecase::authority::require_admin_or_root;
 use crate::usecase::commands::{
     BatchCreateAgentMissions, CreateAgentMission, CreateAgentMissionAttempt,
     UpdateAgentMissionSummary,
@@ -242,6 +242,33 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
         Ok(self.projects.is_leader(project_code, user_code).await?)
     }
 
+    /// The owner of an attempt is the caller, or the application.
+    ///
+    /// An ordinary caller records an attempt under their own name and
+    /// cannot take the application's: the reserved `system` word
+    /// belongs to the application, and only a leader of the project
+    /// the work belongs to may record work under it.
+    ///
+    /// The application is asked about first, so that a user whose own
+    /// code were the reserved word could not slip past the rule by
+    /// recording under their own name.
+    async fn ensure_may_record_the_attempt(
+        &self,
+        actor: &Actor,
+        agent_mission: &AgentMission,
+        owner: &str,
+    ) -> Result<(), UsecaseError> {
+        if AgentMissionAttempt::is_system_owner(owner) {
+            return self
+                .ensure_leader(&agent_mission.project_code, &actor.user_code)
+                .await;
+        }
+        if owner == actor.user_code {
+            return Ok(());
+        }
+        Err(UsecaseError::Forbidden)
+    }
+
     /// Write the agent's account of what it did onto the agent mission.
     ///
     /// A leader of the project may write it, and so may the owner of
@@ -280,7 +307,7 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
     async fn ensure_may_write_summary(
         &self,
         actor: &Actor,
-        agent_mission: &crate::domain::AgentMission,
+        agent_mission: &AgentMission,
     ) -> Result<(), UsecaseError> {
         if self
             .is_leader(&agent_mission.project_code, &actor.user_code)
@@ -302,16 +329,21 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
     ///
     /// The attempt comes into existence when the work starts, so it
     /// always names the conversation the work happens in.
+    ///
+    /// The work must be there to be attempted, and the project it
+    /// belongs to is what the authority is asked about.
     pub async fn create_attempt(
         &self,
         actor: &Actor,
         cmd: CreateAgentMissionAttempt,
     ) -> Result<AgentMissionAttemptView, UsecaseError> {
         validate_create_attempt(&cmd)?;
-        ensure_owner_is_the_caller(actor, &cmd.owner)?;
 
         // The work must be there to be attempted.
         let agent_mission = self.missions.find_by_id(cmd.agent_mission_id).await?;
+
+        self.ensure_may_record_the_attempt(actor, &agent_mission, &cmd.owner)
+            .await?;
 
         let attempt = self
             .attempts
@@ -330,8 +362,8 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
     /// One attempt by its id.
     ///
     /// The attempt names a conversation, and a conversation's existence
-    /// is not open: the attempt is for the owner who holds it, or for
-    /// a leader of the project.
+    /// is not open: the attempt is for the owner who holds it, and for
+    /// the leader of the project when the application owns it.
     pub async fn get_attempt(
         &self,
         actor: &Actor,
@@ -344,31 +376,25 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
 
     /// The attempts made on one agent mission.
     ///
-    /// A leader of the project sees all of them — who has worked on it,
-    /// and where. Anybody else sees only their own, and one owner
-    /// holds at most one attempt on an agent mission, so that listing
-    /// is at most one row: the conversations of other people are not
-    /// there to browse.
+    /// A leader of the project sees their own attempts and the
+    /// application's own — the work they set going. Anybody else sees
+    /// only their own. A colleague's attempt is nobody else's
+    /// business: the conversations of other people are not there to
+    /// browse.
     pub async fn list_attempts(
         &self,
         actor: &Actor,
         agent_mission_id: Uuid,
     ) -> Result<Vec<AgentMissionAttemptView>, UsecaseError> {
         let agent_mission = self.missions.find_by_id(agent_mission_id).await?;
+        let is_leader = self
+            .is_leader(&agent_mission.project_code, &actor.user_code)
+            .await?;
         let attempts = self.attempts.list_by_mission(agent_mission_id).await?;
 
-        if self
-            .is_leader(&agent_mission.project_code, &actor.user_code)
-            .await?
-        {
-            return Ok(attempts
-                .into_iter()
-                .map(AgentMissionAttemptView::from)
-                .collect());
-        }
         Ok(attempts
             .into_iter()
-            .filter(|attempt| attempt.is_owned_by(&actor.user_code))
+            .filter(|attempt| may_see_attempt(attempt, &actor.user_code, is_leader))
             .map(AgentMissionAttemptView::from)
             .collect())
     }
@@ -376,8 +402,8 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
     /// Remove an attempt.
     ///
     /// The owner who holds it may remove it, and so may a leader of
-    /// the project: a work that was started and abandoned leaves
-    /// nothing behind.
+    /// the project when the application owns it: a work that was
+    /// started and abandoned leaves nothing behind.
     pub async fn delete_attempt(
         &self,
         actor: &Actor,
@@ -389,41 +415,44 @@ impl<M: AgentMissionRepository, A: AgentMissionAttemptRepository, P: ProjectLook
         Ok(())
     }
 
-    /// The owner of the attempt, or a leader of the project, may see
-    /// it and may remove it.
+    /// The owner of the attempt may see it and may remove it, and so
+    /// may a leader of the project when the application owns it.
     async fn ensure_may_see_attempt(
         &self,
         actor: &Actor,
-        attempt: &crate::domain::AgentMissionAttempt,
+        attempt: &AgentMissionAttempt,
     ) -> Result<(), UsecaseError> {
+        // The caller's own attempt is theirs, and the rule below says
+        // so without being asked: the project is looked up only when
+        // the answer is not already known.
         if attempt.is_owned_by(&actor.user_code) {
             return Ok(());
         }
+
         let agent_mission = self.missions.find_by_id(attempt.agent_mission_id).await?;
-        if self
+        let is_leader = self
             .is_leader(&agent_mission.project_code, &actor.user_code)
-            .await?
-        {
+            .await?;
+
+        if may_see_attempt(attempt, &actor.user_code, is_leader) {
             return Ok(());
         }
         Err(UsecaseError::Forbidden)
     }
 }
 
-/// The owner of an attempt is the caller, or the application.
+/// Whether the caller may see the attempt, and may remove it.
 ///
-/// An ordinary caller records an attempt under their own name and
-/// cannot take the application's: the reserved `system` word belongs
-/// to the application, and only an admin or a root may record work
-/// under it.
-fn ensure_owner_is_the_caller(actor: &Actor, owner: &str) -> Result<(), UsecaseError> {
-    if owner == actor.user_code {
-        return Ok(());
-    }
-    if AgentMissionAttempt::is_system_owner(owner) {
-        return require_admin_or_root(actor);
-    }
-    Err(UsecaseError::Forbidden)
+/// The caller's own attempt is theirs. The application's own attempt
+/// is the leader of the project's: it is the work the leader set
+/// going, and there is nobody else it belongs to. A colleague's
+/// attempt is nobody else's business — the conversations of other
+/// people are not there to browse.
+///
+/// One rule, so that the listing, the single read and the remove
+/// cannot disagree about the same attempt.
+fn may_see_attempt(attempt: &AgentMissionAttempt, user_code: &str, is_leader: bool) -> bool {
+    attempt.is_owned_by(user_code) || (is_leader && attempt.is_owned_by_the_application())
 }
 
 /// Reject empty / whitespace-only fields before any repository call.
