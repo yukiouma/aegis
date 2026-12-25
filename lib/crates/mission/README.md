@@ -27,6 +27,26 @@ Mission-issue write operations use a finer-grained rule:
 - **append comment** — project leader OR any assignee (DEV or
   QC) on the mission.
 
+## Mission descriptions
+
+A mission may carry a description — free text saying what the
+mission is for. It is optional: a mission with no description is a
+normal mission, and a mission whose caller has nothing to say
+carries none.
+
+The description is written when the mission is created and is not
+editable afterwards. There is no operation that changes it, and
+none is planned — a mission's identity is fixed the same way, and
+the leader who set the work out is the one who says what it is
+for. A description that is present but says nothing is refused:
+the domain refuses it, the usecase refuses it before the
+repository is reached, and the column refuses it in the database.
+
+A batch may give each of its missions its own description. The
+batch is a list of missions, each with its own code and its own
+optional description — a study's worth of missions do not share
+one.
+
 This crate is a business lib crate; see
 `docs/guidelines/lib-crate-development.md` for the cross-cutting
 conventions (workspace wiring, DDD layout, error chain, the
