@@ -2071,6 +2071,7 @@ mod tests {
             id,
             project_code: project_code.to_string(),
             name: format!("v{id}"),
+            active: false,
             created_at: chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
                 .unwrap()
                 .with_timezone(&chrono::Utc),
@@ -2108,6 +2109,12 @@ mod tests {
         }
         async fn delete_version(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
             Ok(())
+        }
+        async fn set_active(
+            &self,
+            req: apis::crf::SetCrfVersionActiveRequest,
+        ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+            Ok(sample_crf_version_view(req.id, "pr1"))
         }
         // Everything else panics — the per-handler tests in
         // `crf::handlers::tests` cover the translation surface in
@@ -2614,6 +2621,50 @@ mod tests {
             !list_keys.contains(&"403"),
             "the reference list is open to every authenticated caller"
         );
+    }
+
+    /// The active-version toggle is advertised in the OpenAPI
+    /// document with its response codes.
+    #[tokio::test]
+    async fn openapi_json_advertises_the_crf_active_version_route() {
+        let app = router(test_state_with_crf());
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api-docs/openapi.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+        let op = &doc["paths"]["/api/crf/versions/{id}/active"]["post"];
+        assert!(
+            op.is_object(),
+            "missing POST /api/crf/versions/{{id}}/active in openapi"
+        );
+        assert_eq!(
+            op["security"][0]["BearerAuth"],
+            serde_json::json!([]),
+            "the active toggle must require BearerAuth"
+        );
+        let response_keys: Vec<&str> = op["responses"]
+            .as_object()
+            .expect("responses object")
+            .keys()
+            .map(|k| k.as_str())
+            .collect();
+        for status in ["200", "401", "404", "500"] {
+            assert!(
+                response_keys.contains(&status),
+                "the active toggle must advertise a {status}; got {response_keys:?}"
+            );
+        }
     }
 
     /// No bearer: every `/api/crf/*` route must reject the

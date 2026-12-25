@@ -1938,6 +1938,7 @@ pub struct CrfVersionViewResponse {
     pub id: i64,
     pub project_code: String,
     pub name: String,
+    pub active: bool,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
@@ -1948,6 +1949,7 @@ impl From<apis::crf::CrfVersionView> for CrfVersionViewResponse {
             id: v.id,
             project_code: v.project_code,
             name: v.name,
+            active: v.active,
             created_at: v.created_at,
             updated_at: v.updated_at,
         }
@@ -2180,6 +2182,15 @@ pub struct CreateCrfVersionRequest {
 pub struct UpdateCrfVersionRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+/// Body for `POST /api/crf/versions/{id}/active`. The flag has its
+/// own endpoint, so the general update of a version never carries
+/// it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCrfVersionActiveRequest {
+    pub active: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

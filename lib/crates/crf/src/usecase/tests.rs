@@ -22,7 +22,7 @@ use crate::usecase::{
     CreateAnnotation, CreateCrfBulkForm, CreateCrfBulkItem, CreateCrfForm, CreateCrfItem,
     CreateCrfOption, CreateCrfUnit, CreateCrfVersion, CreateDomainAnnotation, CrfUsecase,
     CrfUsecaseConfig, DomainAnnotationView, SearchCrfFormsByVersion, SetCrfReference,
-    UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UsecaseError,
+    SetCrfVersionActive, UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UsecaseError,
 };
 
 use super::commands::{
@@ -72,6 +72,7 @@ impl CrfVersionRepository for InMemoryVersions {
             id,
             input.project_code,
             input.name,
+            false,
             chrono::Utc::now(),
             chrono::Utc::now(),
         );
@@ -119,6 +120,30 @@ impl CrfVersionRepository for InMemoryVersions {
         _fragment: &str,
     ) -> Result<Vec<CrfVersion>, DomainError> {
         Ok(vec![])
+    }
+    async fn set_active(&self, id: i64, active: bool) -> Result<CrfVersion, DomainError> {
+        let mut rows = self.rows.lock().unwrap();
+        let project_code = rows
+            .get(&id)
+            .ok_or(DomainError::CrfVersionNotFound(id))?
+            .project_code
+            .clone();
+        if active {
+            // The switch: the project's other active version is
+            // deactivated, so that at most one version in a project
+            // is active. Same rule as the storage adapter.
+            for other in rows.values_mut() {
+                if other.project_code == project_code && other.id != id {
+                    other.active = false;
+                }
+            }
+        }
+        let v = rows
+            .get_mut(&id)
+            .ok_or(DomainError::CrfVersionNotFound(id))?;
+        v.active = active;
+        v.updated_at = chrono::Utc::now();
+        Ok(v.clone())
     }
 }
 
@@ -817,6 +842,187 @@ async fn create_version_with_missing_project_fails() {
         }
         _ => panic!("expected Repository(ProjectNotFound), got {err:?}"),
     }
+}
+
+#[tokio::test]
+async fn create_version_is_never_active() {
+    let uc = usecase();
+    let v = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    assert!(!v.active);
+}
+
+#[tokio::test]
+async fn set_active_flips_the_flag_and_returns_the_updated_view() {
+    let uc = usecase();
+    let v = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+
+    let updated = uc
+        .set_active(SetCrfVersionActive {
+            id: v.id,
+            active: true,
+        })
+        .await
+        .unwrap();
+    assert!(updated.active);
+
+    let cleared = uc
+        .set_active(SetCrfVersionActive {
+            id: v.id,
+            active: false,
+        })
+        .await
+        .unwrap();
+    assert!(!cleared.active);
+}
+
+#[tokio::test]
+async fn set_active_switches_the_project_over_to_the_new_version() {
+    let uc = usecase();
+    let v1 = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let v2 = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v2".into(),
+        })
+        .await
+        .unwrap();
+
+    uc.set_active(SetCrfVersionActive {
+        id: v1.id,
+        active: true,
+    })
+    .await
+    .unwrap();
+    uc.set_active(SetCrfVersionActive {
+        id: v2.id,
+        active: true,
+    })
+    .await
+    .unwrap();
+
+    // The first version is no longer the one in force.
+    let first = uc.get_version_by_id(v1.id).await.unwrap();
+    assert!(!first.active);
+    let second = uc.get_version_by_id(v2.id).await.unwrap();
+    assert!(second.active);
+}
+
+#[tokio::test]
+async fn set_active_leaves_another_projects_version_alone() {
+    let uc = usecase();
+    let mine = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let theirs = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P2".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+
+    // The other project's version is active first, so that the
+    // assertion below bites: an implementation that deactivated every
+    // active version in every project would still leave it inactive,
+    // and would pass a weaker test.
+    uc.set_active(SetCrfVersionActive {
+        id: theirs.id,
+        active: true,
+    })
+    .await
+    .unwrap();
+
+    uc.set_active(SetCrfVersionActive {
+        id: mine.id,
+        active: true,
+    })
+    .await
+    .unwrap();
+
+    let other = uc.get_version_by_id(theirs.id).await.unwrap();
+    assert!(
+        other.active,
+        "activating a version in one project leaves another project's active version alone"
+    );
+}
+
+#[tokio::test]
+async fn clearing_the_flag_leaves_the_projects_other_versions_alone() {
+    let uc = usecase();
+    let in_force = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v1".into(),
+        })
+        .await
+        .unwrap();
+    let other = uc
+        .create_version(CreateCrfVersion {
+            project_code: "P1".into(),
+            name: "v2".into(),
+        })
+        .await
+        .unwrap();
+
+    uc.set_active(SetCrfVersionActive {
+        id: in_force.id,
+        active: true,
+    })
+    .await
+    .unwrap();
+
+    // Clearing a different version in the same project touches that
+    // version alone.
+    uc.set_active(SetCrfVersionActive {
+        id: other.id,
+        active: false,
+    })
+    .await
+    .unwrap();
+
+    let still_in_force = uc.get_version_by_id(in_force.id).await.unwrap();
+    assert!(
+        still_in_force.active,
+        "clearing one version leaves the project's other active version alone"
+    );
+}
+
+#[tokio::test]
+async fn set_active_on_an_unknown_version_fails() {
+    let uc = usecase();
+    let err = uc
+        .set_active(SetCrfVersionActive {
+            id: 99_999_999,
+            active: true,
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Repository(DomainError::CrfVersionNotFound(_))
+    ));
 }
 
 #[tokio::test]

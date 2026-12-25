@@ -19,9 +19,9 @@ _Avoid_: Study, Trial, Product
 _Defined in_: `lib/crates/project/src/domain/project.rs`
 
 **Project branch**:
-A named line of work inside a project. At most one branch is active at a
-time — activating one deactivates the other in a single transaction — and a
-branch is never removed, only deactivated.
+A named line of work inside a project. Which branch a person is working on
+is their own — the server holds no active branch, and the desktop keeps the
+one in use in its own settings store. A branch is never removed.
 _Avoid_: Environment, Sandbox, Stream
 _Defined in_: `lib/crates/project/src/domain/project_branch.rs`
 
@@ -182,8 +182,17 @@ _Defined in_: `lib/crates/agent/src/usecase/agent_mission_usecase.rs`
 
 **CRF version**:
 A named set of **CRF forms** for a project — the unit a version of the
-data-capture design belongs to.
+data-capture design belongs to. At most one version in a project is
+**active** — activating one deactivates the other — and a project may have
+none.
 _Avoid_: CRF, Form version
+_Defined in_: `lib/crates/crf/src/domain/crf_version.rs`
+
+**Active CRF version**:
+The **CRF version** a project is currently working on — the version of its
+data-capture design in force. At most one is active in a project, and the
+server holds it for the whole project rather than for one person.
+_Avoid_: Current version, Selected version, Latest version
 _Defined in_: `lib/crates/crf/src/domain/crf_version.rs`
 
 **CRF form**:

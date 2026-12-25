@@ -14,6 +14,9 @@ pub struct CrfVersionView {
     pub id: i64,
     pub project_code: String,
     pub name: String,
+    /// Whether this version is the one in force for its project.
+    /// At most one version in a project may be active.
+    pub active: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -24,6 +27,7 @@ impl From<CrfVersion> for CrfVersionView {
             id: v.id,
             project_code: v.project_code,
             name: v.name,
+            active: v.active,
             created_at: v.created_at,
             updated_at: v.updated_at,
         }

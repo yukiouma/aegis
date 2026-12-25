@@ -664,6 +664,12 @@ pub(crate) mod test_support {
         async fn delete_version(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
             unimplemented!()
         }
+        async fn set_active(
+            &self,
+            _req: apis::crf::SetCrfVersionActiveRequest,
+        ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+            unimplemented!()
+        }
         async fn create_form(
             &self,
             _req: apis::crf::CreateCrfFormRequest,
@@ -1013,6 +1019,8 @@ pub(crate) mod test_support {
     /// - `set_reference` — what the reference toggle returns, and
     ///   the calls it received.
     /// - `list_reference_forms` — what the reference list returns.
+    /// - `set_active` — what the active-version toggle returns, and
+    ///   the calls it received.
     ///
     /// Each configurable method has a result field and an error field:
     /// set the error to make the call fail, set the result to make it
@@ -1029,6 +1037,10 @@ pub(crate) mod test_support {
         /// order. A test asserting "the service is never reached"
         /// reads this.
         pub set_reference_calls: Arc<Mutex<Vec<apis::crf::SetCrfReferenceRequest>>>,
+        pub set_active: Option<apis::crf::CrfVersionView>,
+        pub set_active_err: Option<apis::crf::CrfApiError>,
+        /// The active-toggle calls the service received, in order.
+        pub set_active_calls: Arc<Mutex<Vec<apis::crf::SetCrfVersionActiveRequest>>>,
     }
 
     #[async_trait]
@@ -1059,6 +1071,19 @@ pub(crate) mod test_support {
         }
         async fn delete_version(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
             unimplemented!("MockCrfService: delete_version is not configurable")
+        }
+        async fn set_active(
+            &self,
+            req: apis::crf::SetCrfVersionActiveRequest,
+        ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+            self.set_active_calls.lock().unwrap().push(req);
+            if let Some(err) = self.set_active_err.clone() {
+                return Err(err);
+            }
+            Ok(self
+                .set_active
+                .clone()
+                .expect("set_active result configured"))
         }
         async fn create_form(
             &self,

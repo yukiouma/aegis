@@ -15,6 +15,7 @@
 //! - `GET    /versions/{id}`                               get_version_by_id
 //! - `PATCH  /versions/{id}`                               update_version
 //! - `DELETE /versions/{id}`                               delete_version
+//! - `POST   /versions/{id}/active`                        set_version_active
 //! - `POST   /versions/{version_id}/forms`                 create_form
 //! - `POST   /versions/{version_id}/forms/bulk`            bulk_create_form
 //! - `GET    /versions/{version_id}/forms`                 list_forms_by_version
@@ -77,6 +78,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(handlers::get_version_by_id))
         .routes(routes!(handlers::update_version))
         .routes(routes!(handlers::delete_version))
+        .routes(routes!(handlers::set_version_active))
         // ---- CrfForm ----
         .routes(routes!(handlers::create_form))
         .routes(routes!(handlers::bulk_create_form))

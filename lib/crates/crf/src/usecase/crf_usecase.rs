@@ -36,8 +36,8 @@ use super::commands::{
     CreateCrfUnit, CreateCrfVersion, CreateDomainAnnotation, SearchAnnotationsByVersion,
     SearchCrfFormsByVersion, SearchCrfItemsByVersion, SearchCrfOptionsByVersion,
     SearchCrfUnitsByVersion, SearchDomainAnnotationsByVersion, SetCrfApproved, SetCrfReference,
-    UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UpdateCrfOption, UpdateCrfUnit,
-    UpdateCrfVersion, UpdateDomainAnnotation,
+    SetCrfVersionActive, UpdateAnnotation, UpdateCrfForm, UpdateCrfItem, UpdateCrfOption,
+    UpdateCrfUnit, UpdateCrfVersion, UpdateDomainAnnotation,
 };
 use super::error::UsecaseError;
 use super::views::{
@@ -181,6 +181,22 @@ impl<
     pub async fn delete_version(&self, id: i64) -> Result<(), UsecaseError> {
         self.version_repo.delete(id).await?;
         Ok(())
+    }
+
+    /// Set whether a version is the one in force for its project.
+    ///
+    /// Thin pass-through to the persistence port: the switch — the
+    /// project's other active version is deactivated in the same
+    /// transaction — is the adapter's rule, and this usecase
+    /// deliberately does not compose other services. Returns
+    /// `UsecaseError::Repository(CrfVersionNotFound(id))` when the
+    /// version does not exist.
+    pub async fn set_active(
+        &self,
+        cmd: SetCrfVersionActive,
+    ) -> Result<CrfVersionView, UsecaseError> {
+        let v = self.version_repo.set_active(cmd.id, cmd.active).await?;
+        Ok(v.into())
     }
 
     // ---- CrfForm ----

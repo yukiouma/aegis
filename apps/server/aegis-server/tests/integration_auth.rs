@@ -1427,6 +1427,12 @@ impl apis::crf::CrfService for NullCrfService {
     async fn delete_version(&self, _id: i64) -> Result<(), apis::crf::CrfApiError> {
         unimplemented!()
     }
+    async fn set_active(
+        &self,
+        _req: apis::crf::SetCrfVersionActiveRequest,
+    ) -> Result<apis::crf::CrfVersionView, apis::crf::CrfApiError> {
+        unimplemented!()
+    }
     async fn create_form(
         &self,
         _req: apis::crf::CreateCrfFormRequest,
