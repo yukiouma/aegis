@@ -18,6 +18,7 @@ fn mission_row_to_domain() {
         project_code: "p1".into(),
         mission_kind: "crf".into(),
         mission_code: "c1".into(),
+        mission_description: None,
         created_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
         updated_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
     };
@@ -26,6 +27,29 @@ fn mission_row_to_domain() {
     assert_eq!(m.mission_kind, MissionKind::Crf);
     assert_eq!(m.mission_code, "c1");
     assert!(m.assignees.is_empty());
+}
+
+#[test]
+fn mission_row_carries_the_description() {
+    let row = MissionRow {
+        id: 1,
+        project_code: "p1".into(),
+        mission_kind: "crf".into(),
+        mission_code: "c1".into(),
+        mission_description: Some("Build the AE form".into()),
+        created_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+        updated_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+    };
+    let m: Mission = Mission::try_from((row, vec![])).unwrap();
+    assert_eq!(m.mission_description.as_deref(), Some("Build the AE form"));
+}
+
+#[test]
+fn mission_description_migration_has_the_column_and_its_constraint() {
+    let sql = read_migration("20261225065540_add_mission_description.sql");
+    assert!(sql.contains("ADD COLUMN mission_description TEXT"));
+    assert!(sql.contains("missions_description_nonempty"));
+    assert!(sql.contains("length(btrim(mission_description)) > 0"));
 }
 
 #[test]
@@ -50,6 +74,7 @@ fn mission_row_rejects_unknown_kind() {
         project_code: "p1".into(),
         mission_kind: "not-a-kind".into(),
         mission_code: "c1".into(),
+        mission_description: None,
         created_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
         updated_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
     };
@@ -165,6 +190,7 @@ fn first_skipped_code_names_the_code_the_insert_did_not_make() {
         project_code: "p1".into(),
         mission_kind: "crf".into(),
         mission_code: code.into(),
+        mission_description: None,
         created_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
         updated_at: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
     };

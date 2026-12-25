@@ -75,6 +75,18 @@ where
         self.ensure_leader(actor, &input.project_code).await?;
         self.ensure_project_exists(&input.project_code).await?;
 
+        // A description that says nothing is refused before the
+        // repository is reached, so the caller is told rather
+        // than the database. A mission with no description at all
+        // is fine — that is a mission with nothing to say.
+        if input
+            .mission_description
+            .as_ref()
+            .is_some_and(|d| d.trim().is_empty())
+        {
+            return Err(UsecaseError::Domain(DomainError::EmptyMissionDescription));
+        }
+
         // Validate every assignee user exists up front so the
         // usecase surfaces a structured `UserNotFound` before
         // the repo transaction starts. The DB CHECK + UNIQUE
@@ -100,6 +112,7 @@ where
                 project_code: input.project_code,
                 mission_kind: input.mission_kind,
                 mission_code: input.mission_code,
+                mission_description: input.mission_description,
                 assignees: input
                     .assignees
                     .into_iter()

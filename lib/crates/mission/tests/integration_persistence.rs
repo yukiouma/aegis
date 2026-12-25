@@ -84,6 +84,7 @@ async fn mission_create_and_find_round_trip() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: code.clone(),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -105,6 +106,82 @@ async fn mission_create_and_find_round_trip() {
 
 #[tokio::test]
 #[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn mission_description_survives_the_round_trip() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+
+        let described = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: unique_code("described"),
+                mission_description: Some("Build the AE form".into()),
+                assignees: vec![],
+            })
+            .await
+            .expect("create mission with a description");
+        assert_eq!(
+            described.mission_description.as_deref(),
+            Some("Build the AE form")
+        );
+
+        let fetched = missions
+            .find_by_id(described.id)
+            .await
+            .expect("find_by_id mission");
+        assert_eq!(
+            fetched.mission_description.as_deref(),
+            Some("Build the AE form")
+        );
+
+        // A mission created without a description reads back with
+        // none — the absence is not an empty string.
+        let silent = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: unique_code("silent"),
+                mission_description: None,
+                assignees: vec![],
+            })
+            .await
+            .expect("create mission without a description");
+        assert_eq!(silent.mission_description, None);
+
+        let fetched_silent = missions
+            .find_by_id(silent.id)
+            .await
+            .expect("find_by_id mission");
+        assert_eq!(fetched_silent.mission_description, None);
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn the_database_refuses_a_blank_description() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let err = missions
+            .create(MissionNew {
+                project_code: "prj1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: unique_code("blank"),
+                mission_description: Some("   ".into()),
+                assignees: vec![],
+            })
+            .await
+            .expect_err("the database refuses a blank description");
+        assert!(
+            matches!(err, DomainError::Repository(_)),
+            "expected a repository failure, got {err:?}"
+        );
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
 async fn mission_create_duplicate_rejects() {
     with_pool(|pool| async move {
         let missions = MissionRepo::new(pool.clone());
@@ -113,6 +190,7 @@ async fn mission_create_duplicate_rejects() {
             project_code: "prj1".into(),
             mission_kind: MissionKind::Sdtm,
             mission_code: code.clone(),
+            mission_description: None,
             assignees: vec![],
         };
         let _first = missions.create(new.clone()).await.expect("first create");
@@ -169,6 +247,7 @@ async fn mission_bulk_create_duplicate_fails_the_whole_batch_and_names_the_code(
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: taken.clone(),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -240,6 +319,7 @@ async fn mission_delete_cascades_to_assignees() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Adam,
                 mission_code: mission_code.clone(),
+                mission_description: None,
                 assignees: vec![AssigneeNew {
                     user_code: "u1".into(),
                     role: MissionRole::Dev,
@@ -279,6 +359,7 @@ async fn assignee_per_mission_user_role_uniqueness_holds() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Tfl,
                 mission_code: unique_code("unique-mission"),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -331,6 +412,7 @@ async fn issue_create_find_list_close_open_round_trip() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Sdtm,
                 mission_code: unique_code("issue-rt"),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -391,6 +473,7 @@ async fn issue_update_description_persists() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: unique_code("issue-desc"),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -437,6 +520,7 @@ async fn issue_create_rejects_a_blank_description_or_issuer() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: unique_code("issue-create"),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -487,6 +571,7 @@ async fn issue_append_comment_round_trips_jsonb() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Tfl,
                 mission_code: unique_code("issue-comments"),
+                mission_description: None,
                 assignees: vec![],
             })
             .await
@@ -546,6 +631,7 @@ async fn mission_delete_cascades_to_issues() {
                 project_code: "prj1".into(),
                 mission_kind: MissionKind::Adam,
                 mission_code: unique_code("issue-cascade"),
+                mission_description: None,
                 assignees: vec![],
             })
             .await

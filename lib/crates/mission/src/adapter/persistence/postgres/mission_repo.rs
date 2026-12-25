@@ -31,14 +31,20 @@ impl MissionRepository for MissionRepo {
         let mut tx = self.pool.begin().await.map_err(map_db_error)?;
 
         let row: MissionRow = sqlx::QueryBuilder::new(
-            "INSERT INTO missions (project_code, mission_kind, mission_code) VALUES (",
+            "INSERT INTO missions (project_code, mission_kind, mission_code, mission_description) \
+             VALUES (",
         )
         .push_bind(&input.project_code)
         .push(", ")
         .push_bind(input.mission_kind.as_str())
         .push(", ")
         .push_bind(&input.mission_code)
-        .push(") RETURNING id, project_code, mission_kind, mission_code, created_at, updated_at")
+        .push(", ")
+        .push_bind(&input.mission_description)
+        .push(
+            ") RETURNING id, project_code, mission_kind, mission_code, mission_description, \
+             created_at, updated_at",
+        )
         .build_query_as::<MissionRow>()
         .fetch_one(&mut *tx)
         .await
@@ -96,7 +102,8 @@ impl MissionRepository for MissionRepo {
         });
         qb.push(
             " ON CONFLICT (project_code, mission_kind, mission_code) DO NOTHING \
-             RETURNING id, project_code, mission_kind, mission_code, created_at, updated_at",
+             RETURNING id, project_code, mission_kind, mission_code, mission_description, \
+             created_at, updated_at",
         );
 
         let rows: Vec<MissionRow> = qb
@@ -134,8 +141,8 @@ impl MissionRepository for MissionRepo {
 
     async fn find_by_id(&self, id: i64) -> Result<Mission, DomainError> {
         let row: MissionRow = sqlx::QueryBuilder::new(
-            "SELECT id, project_code, mission_kind, mission_code, created_at, updated_at \
-             FROM missions WHERE id = ",
+            "SELECT id, project_code, mission_kind, mission_code, mission_description, \
+             created_at, updated_at FROM missions WHERE id = ",
         )
         .push_bind(id)
         .build_query_as::<MissionRow>()
@@ -154,8 +161,8 @@ impl MissionRepository for MissionRepo {
         kind: Option<MissionKind>,
     ) -> Result<Vec<Mission>, DomainError> {
         let mut qb = sqlx::QueryBuilder::new(
-            "SELECT id, project_code, mission_kind, mission_code, created_at, updated_at \
-             FROM missions WHERE project_code = ",
+            "SELECT id, project_code, mission_kind, mission_code, mission_description, \
+             created_at, updated_at FROM missions WHERE project_code = ",
         );
         qb.push_bind(project_code);
         if let Some(k) = kind {
@@ -189,8 +196,8 @@ impl MissionRepository for MissionRepo {
         }
 
         let mut qb = sqlx::QueryBuilder::new(
-            "SELECT id, project_code, mission_kind, mission_code, created_at, updated_at \
-             FROM missions WHERE id IN (",
+            "SELECT id, project_code, mission_kind, mission_code, mission_description, \
+             created_at, updated_at FROM missions WHERE id IN (",
         );
         let mut sep = qb.separated(", ");
         for id in &ids {

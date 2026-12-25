@@ -5,6 +5,9 @@ pub struct CreateMission {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Absent when there is
+    /// nothing to say.
+    pub mission_description: Option<String>,
     pub assignees: Vec<AssigneeData>,
 }
 

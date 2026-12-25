@@ -2530,6 +2530,11 @@ pub struct CreateMissionRequest {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Optional: a body
+    /// without it is still a valid body. A description that is
+    /// present but says nothing is refused.
+    #[serde(default)]
+    pub mission_description: Option<String>,
     #[serde(default)]
     pub assignees: Vec<AssigneeDataRequest>,
 }
@@ -2576,6 +2581,9 @@ pub struct MissionViewResponse {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Null when the
+    /// mission has nothing to say.
+    pub mission_description: Option<String>,
     pub assignees: Vec<AssigneeViewResponse>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
@@ -2588,6 +2596,7 @@ impl From<apis::mission::MissionView> for MissionViewResponse {
             project_code: v.project_code,
             mission_kind: v.mission_kind.into(),
             mission_code: v.mission_code,
+            mission_description: v.mission_description,
             assignees: v.assignees.into_iter().map(Into::into).collect(),
             created_at: v.created_at,
             updated_at: v.updated_at,

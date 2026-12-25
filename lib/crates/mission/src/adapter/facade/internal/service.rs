@@ -104,6 +104,7 @@ where
                     project_code: req.project_code,
                     mission_kind: req.mission_kind.into(),
                     mission_code: req.mission_code,
+                    mission_description: req.mission_description,
                     assignees: req
                         .assignees
                         .into_iter()
@@ -358,6 +359,7 @@ fn into_api_mission(m: UcMissionView) -> ApiMissionView {
         project_code: m.project_code,
         mission_kind: m.mission_kind.into(),
         mission_code: m.mission_code,
+        mission_description: m.mission_description,
         assignees: m.assignees.into_iter().map(into_api_assignee).collect(),
         created_at: m.created_at,
         updated_at: m.updated_at,
@@ -409,6 +411,7 @@ fn map_error(e: UsecaseError) -> MissionApiError {
             DomainError::EmptyMissionCode
             | DomainError::EmptyMissionCodeAtPosition(_)
             | DomainError::EmptyMissionBatch
+            | DomainError::EmptyMissionDescription
             | DomainError::EmptyUserCode
             | DomainError::UnknownMissionKind(_)
             | DomainError::UnknownMissionRole(_) => MissionApiError::Validation(d.to_string()),

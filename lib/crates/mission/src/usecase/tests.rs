@@ -35,6 +35,7 @@ async fn create_mission_enforces_leadership() {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -55,6 +56,7 @@ async fn create_mission_succeeds_for_leader() {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Sdtm,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![crate::usecase::AssigneeData {
                     user_code: "u1".into(),
                     role: MissionRole::Dev,
@@ -65,6 +67,75 @@ async fn create_mission_succeeds_for_leader() {
         .unwrap();
     assert_eq!(view.project_code, "p1");
     assert_eq!(view.assignees.len(), 1);
+}
+
+#[tokio::test]
+async fn create_mission_carries_the_description() {
+    let uc = usecase();
+    let view = uc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMission {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: Some("Build the AE form".into()),
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        view.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+}
+
+#[tokio::test]
+async fn create_mission_with_no_description_carries_none() {
+    let uc = usecase();
+    let view = uc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMission {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: None,
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(view.mission_description, None);
+}
+
+#[tokio::test]
+async fn create_mission_rejects_a_blank_description_before_the_repository_is_reached() {
+    let uc = usecase();
+    let err = uc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMission {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: Some("   ".into()),
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Domain(DomainError::EmptyMissionDescription)
+    ));
 }
 
 #[tokio::test]
@@ -79,6 +150,7 @@ async fn create_mission_rejects_unknown_user_in_assignees() {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![crate::usecase::AssigneeData {
                     user_code: "ghost".into(),
                     role: MissionRole::Dev,
@@ -214,6 +286,7 @@ async fn batch_create_missions_refuses_a_code_already_taken() {
             project_code: "p1".into(),
             mission_kind: MissionKind::Crf,
             mission_code: "c1".into(),
+            mission_description: None,
             assignees: vec![],
         },
     )
@@ -311,6 +384,7 @@ async fn list_missions_by_project_filters_by_kind() {
                 project_code: "p1".into(),
                 mission_kind: kind,
                 mission_code: code.into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -337,6 +411,7 @@ async fn delete_mission_requires_leader() {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Adam,
                 mission_code: "a1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -431,6 +506,7 @@ async fn seed_mission_with_assignees(shared: &Shared, pairs: &[(&str, MissionRol
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
                 mission_code: format!("c{}", pairs.len()),
+                mission_description: None,
                 assignees,
             },
         )

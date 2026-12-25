@@ -50,6 +50,7 @@ fn domain_types_are_nameable_from_crate_root() {
 fn domain_error_variants_are_nameable() {
     fn assert_dom(_: DomainError) {}
     assert_dom(DomainError::EmptyMissionCode);
+    assert_dom(DomainError::EmptyMissionDescription);
     assert_dom(DomainError::EmptyMissionCodeAtPosition(0));
     assert_dom(DomainError::EmptyMissionBatch);
     assert_dom(DomainError::EmptyUserCode);
@@ -144,6 +145,7 @@ fn api_view_dtos_are_nameable() {
         project_code: "p1".into(),
         mission_kind: ApiMissionKind::Sdtm,
         mission_code: "m1".into(),
+        mission_description: None,
         assignees: vec![],
         created_at: now,
         updated_at: now,
@@ -171,6 +173,37 @@ fn api_view_dtos_are_nameable() {
         updated_at: now,
     });
     let _ = assert_issue_comment;
+}
+
+#[test]
+fn the_mission_view_and_the_create_request_carry_the_description() {
+    let now = Utc.timestamp_opt(0, 0).unwrap();
+    let view = ApiMissionView {
+        id: 1,
+        project_code: "p1".into(),
+        mission_kind: ApiMissionKind::Crf,
+        mission_code: "m1".into(),
+        mission_description: Some("Build the AE form".into()),
+        assignees: vec![],
+        created_at: now,
+        updated_at: now,
+    };
+    assert_eq!(
+        view.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+
+    let req = CreateMissionRequest {
+        project_code: "p1".into(),
+        mission_kind: ApiMissionKind::Crf,
+        mission_code: "m1".into(),
+        mission_description: Some("Build the AE form".into()),
+        assignees: vec![],
+    };
+    assert_eq!(
+        req.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
 }
 
 #[test]
@@ -206,6 +239,7 @@ fn api_requests_have_expected_field_shape() {
         project_code: "p1".into(),
         mission_kind: ApiMissionKind::Tfl,
         mission_code: "m1".into(),
+        mission_description: None,
         assignees: vec![AssigneeData {
             user_code: "u1".into(),
             role: ApiMissionRole::Dev,

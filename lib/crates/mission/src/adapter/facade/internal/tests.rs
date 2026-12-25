@@ -69,6 +69,7 @@ async fn facade_create_mission_for_non_leader_returns_forbidden() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -78,6 +79,72 @@ async fn facade_create_mission_for_non_leader_returns_forbidden() {
         err,
         apis::mission::MissionApiError::Forbidden { .. }
     ));
+}
+
+#[tokio::test]
+async fn facade_create_mission_carries_the_description_across_the_port() {
+    let svc = Arc::new(service());
+    let view = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: Some("Build the AE form".into()),
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        view.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+}
+
+#[tokio::test]
+async fn facade_create_mission_with_no_description_carries_none() {
+    let svc = Arc::new(service());
+    let view = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: None,
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(view.mission_description, None);
+}
+
+#[tokio::test]
+async fn facade_create_mission_maps_a_blank_description_onto_a_validation_failure() {
+    let svc = Arc::new(service());
+    let err = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: Some("   ".into()),
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, apis::mission::MissionApiError::Validation(_)));
 }
 
 #[tokio::test]
@@ -92,6 +159,7 @@ async fn facade_create_then_list_by_project() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Sdtm,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![AssigneeData {
                     user_code: "u1".into(),
                     role: ApiRole::Dev,
@@ -173,6 +241,7 @@ async fn facade_batch_create_missions_maps_a_duplicate_onto_a_duplicate_failure(
             project_code: "p1".into(),
             mission_kind: ApiKind::Crf,
             mission_code: "c1".into(),
+            mission_description: None,
             assignees: vec![],
         },
     )
@@ -229,6 +298,7 @@ async fn facade_add_assignee_then_remove() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -273,6 +343,7 @@ async fn facade_duplicate_assignee_returns_duplicate_error() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -325,6 +396,7 @@ async fn facade_delete_cascades_assignees() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![AssigneeData {
                     user_code: "u1".into(),
                     role: ApiRole::Dev,

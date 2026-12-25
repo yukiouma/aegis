@@ -56,6 +56,12 @@ pub enum DomainError {
         role: MissionRole,
     },
 
+    /// A mission description was given, but it says nothing. A blank
+    /// description is refused rather than stored: it would be
+    /// indistinguishable from no description at all.
+    #[error("mission description must not be empty")]
+    EmptyMissionDescription,
+
     #[error("issue description must not be empty")]
     EmptyIssueDescription,
 
