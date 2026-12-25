@@ -71,7 +71,9 @@ _Defined in_: `lib/crates/project/src/domain/team_role.rs`
 
 **Mission**:
 A unit of assignment within a project, scoped to one **mission kind** and
-one piece of that work. It is what carries the people doing the work.
+one piece of that work. It is what carries the people doing the work. It
+may carry a description — free text saying what the mission is for, not
+what was done on it.
 _Avoid_: Task, Assignment, Job — an assignment is an **Agent mission kind**,
 the work of changing who is on a mission
 _Defined in_: `lib/crates/mission/src/domain/mission.rs`

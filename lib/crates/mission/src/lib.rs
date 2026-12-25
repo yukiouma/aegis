@@ -41,6 +41,7 @@ pub use domain::{
     ProjectLookup, UserLookup,
 };
 pub use usecase::{
-    BatchCreateMissions, CreateIssue, IssueCommentView, IssueView, MissionIssueUsecase,
-    MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig, UsecaseError,
+    BatchCreateMissions, BatchMissionData, CreateIssue, IssueCommentView, IssueView,
+    MissionIssueUsecase, MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig,
+    UsecaseError,
 };

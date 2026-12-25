@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use apis::mission::{
-    Actor, AssigneeData, BatchCreateMissionsRequest, CreateMissionRequest,
+    Actor, AssigneeData, BatchCreateMissionsRequest, BatchMissionData, CreateMissionRequest,
     ListMissionsByProjectRequest, ListMissionsByUserRequest, MissionKind as ApiKind,
     MissionRole as ApiRole, MissionService,
 };
@@ -15,6 +15,15 @@ mod test_support;
 use test_support::{FakeAssigneeRepo, FakeIssueRepo, FakeMissionRepo, FakeProject, FakeUser};
 
 use super::service::MissionServiceImpl;
+
+/// One mission in a batch. The description is left out when there is
+/// none.
+fn batch_mission(code: &str, description: Option<&str>) -> BatchMissionData {
+    BatchMissionData {
+        mission_code: code.to_string(),
+        mission_description: description.map(str::to_string),
+    }
+}
 
 fn service()
 -> MissionServiceImpl<FakeMissionRepo, FakeAssigneeRepo, FakeProject, FakeUser, FakeIssueRepo> {
@@ -69,6 +78,7 @@ async fn facade_create_mission_for_non_leader_returns_forbidden() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -78,6 +88,72 @@ async fn facade_create_mission_for_non_leader_returns_forbidden() {
         err,
         apis::mission::MissionApiError::Forbidden { .. }
     ));
+}
+
+#[tokio::test]
+async fn facade_create_mission_carries_the_description_across_the_port() {
+    let svc = Arc::new(service());
+    let view = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: Some("Build the AE form".into()),
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        view.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+}
+
+#[tokio::test]
+async fn facade_create_mission_with_no_description_carries_none() {
+    let svc = Arc::new(service());
+    let view = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: None,
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(view.mission_description, None);
+}
+
+#[tokio::test]
+async fn facade_create_mission_maps_a_blank_description_onto_a_validation_failure() {
+    let svc = Arc::new(service());
+    let err = svc
+        .create_mission(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                mission_code: "c1".into(),
+                mission_description: Some("   ".into()),
+                assignees: vec![],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, apis::mission::MissionApiError::Validation(_)));
 }
 
 #[tokio::test]
@@ -92,6 +168,7 @@ async fn facade_create_then_list_by_project() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Sdtm,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![AssigneeData {
                     user_code: "u1".into(),
                     role: ApiRole::Dev,
@@ -131,7 +208,7 @@ async fn facade_batch_create_missions_carries_the_batch_across_the_port() {
             BatchCreateMissionsRequest {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
-                mission_codes: vec!["c1".into(), "c2".into()],
+                missions: vec![batch_mission("c1", None), batch_mission("c2", None)],
             },
         )
         .await
@@ -141,6 +218,54 @@ async fn facade_batch_create_missions_carries_the_batch_across_the_port() {
     assert_eq!(views[1].mission_code, "c2");
     assert!(views.iter().all(|v| v.project_code == "p1"));
     assert!(views.iter().all(|v| v.assignees.is_empty()));
+}
+
+#[tokio::test]
+async fn facade_batch_create_missions_carries_each_description_across_the_port() {
+    let svc = Arc::new(service());
+    let views = svc
+        .batch_create_missions(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            BatchCreateMissionsRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                missions: vec![
+                    batch_mission("c1", Some("Build the AE form")),
+                    batch_mission("c2", None),
+                ],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(views.len(), 2);
+    assert_eq!(views[0].mission_code, "c1");
+    assert_eq!(
+        views[0].mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+    assert_eq!(views[1].mission_code, "c2");
+    assert_eq!(views[1].mission_description, None);
+}
+
+#[tokio::test]
+async fn facade_batch_create_missions_maps_a_blank_description_onto_a_validation_failure() {
+    let svc = Arc::new(service());
+    let err = svc
+        .batch_create_missions(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            BatchCreateMissionsRequest {
+                project_code: "p1".into(),
+                mission_kind: ApiKind::Crf,
+                missions: vec![batch_mission("c1", Some("   "))],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, apis::mission::MissionApiError::Validation(_)));
 }
 
 #[tokio::test]
@@ -154,7 +279,7 @@ async fn facade_batch_create_missions_maps_a_blank_code_onto_a_validation_failur
             BatchCreateMissionsRequest {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
-                mission_codes: vec!["c1".into(), "  ".into()],
+                missions: vec![batch_mission("c1", None), batch_mission("  ", None)],
             },
         )
         .await
@@ -173,6 +298,7 @@ async fn facade_batch_create_missions_maps_a_duplicate_onto_a_duplicate_failure(
             project_code: "p1".into(),
             mission_kind: ApiKind::Crf,
             mission_code: "c1".into(),
+            mission_description: None,
             assignees: vec![],
         },
     )
@@ -187,7 +313,7 @@ async fn facade_batch_create_missions_maps_a_duplicate_onto_a_duplicate_failure(
             BatchCreateMissionsRequest {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
-                mission_codes: vec!["c2".into(), "c1".into()],
+                missions: vec![batch_mission("c2", None), batch_mission("c1", None)],
             },
         )
         .await
@@ -209,7 +335,7 @@ async fn facade_batch_create_missions_maps_an_empty_batch_onto_a_validation_fail
             BatchCreateMissionsRequest {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
-                mission_codes: vec![],
+                missions: vec![],
             },
         )
         .await
@@ -229,6 +355,7 @@ async fn facade_add_assignee_then_remove() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -273,6 +400,7 @@ async fn facade_duplicate_assignee_returns_duplicate_error() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![],
             },
         )
@@ -325,6 +453,7 @@ async fn facade_delete_cascades_assignees() {
                 project_code: "p1".into(),
                 mission_kind: ApiKind::Crf,
                 mission_code: "c1".into(),
+                mission_description: None,
                 assignees: vec![AssigneeData {
                     user_code: "u1".into(),
                     role: ApiRole::Dev,

@@ -47,12 +47,13 @@ terminology crate, where the split was first made, and the mission crate
 followed it. The two words are not synonyms chosen at random: the repository
 writes a set of rows, and the batch is the operation a caller performs.
 
-**The one place the two ports differ.** The mission crate's port takes the
-codes alone, because the database mints a mission's id. The agent crate mints
-every id in the usecase, so its port cannot take bare codes; it states the
-project and the kind once and takes the prepared rows beside them. The
-guarantee the mission crate's port makes survives the translation — the port
-itself still cannot vary the project or the kind from one row to the next.
+**The one place the two ports differ.** The mission crate's port takes a
+code and a description per row — a mission in a batch may carry a
+description — and the database mints the mission's id. The agent crate mints
+every id in the usecase, so its port carries the id beside the prepared row.
+The guarantee the mission crate's port makes survives the translation — the
+port itself still cannot vary the project or the kind from one row to the
+next.
 
 **Why this is recorded.** The reason the mission crate's batch is atomic was
 written down in a scratch file that is not part of the repository, so a

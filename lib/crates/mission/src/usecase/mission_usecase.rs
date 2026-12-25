@@ -1,8 +1,8 @@
 use apis::mission::Actor;
 
 use crate::domain::{
-    AssigneeNew, AssigneeRepository, DomainError, MissionKind, MissionRepository, ProjectLookup,
-    UserLookup, assignees_within_mission_are_unique,
+    AssigneeNew, AssigneeRepository, BatchMissionNew, DomainError, MissionKind, MissionRepository,
+    ProjectLookup, UserLookup, assignees_within_mission_are_unique, mission_description_is_blank,
 };
 
 use super::commands::{AssigneeData, BatchCreateMissions, CreateMission};
@@ -75,6 +75,14 @@ where
         self.ensure_leader(actor, &input.project_code).await?;
         self.ensure_project_exists(&input.project_code).await?;
 
+        // A description that says nothing is refused before the
+        // repository is reached, so the caller is told rather
+        // than the database. A mission with no description at all
+        // is fine — that is a mission with nothing to say.
+        if mission_description_is_blank(&input.mission_description) {
+            return Err(UsecaseError::Domain(DomainError::EmptyMissionDescription));
+        }
+
         // Validate every assignee user exists up front so the
         // usecase surfaces a structured `UserNotFound` before
         // the repo transaction starts. The DB CHECK + UNIQUE
@@ -100,6 +108,7 @@ where
                 project_code: input.project_code,
                 mission_kind: input.mission_kind,
                 mission_code: input.mission_code,
+                mission_description: input.mission_description,
                 assignees: input
                     .assignees
                     .into_iter()
@@ -119,13 +128,14 @@ where
     }
 
     /// Create several missions that share one project and one kind,
-    /// differing only in their mission code. Every mission is created
-    /// without an assignee — people are added afterwards, one mission
-    /// at a time, through `add_assignee`.
+    /// differing in their mission code and their description. Every
+    /// mission is created without an assignee — people are added
+    /// afterwards, one mission at a time, through `add_assignee`.
     ///
-    /// The batch is atomic: either every code lands or none of them
-    /// does. A code that is blank, or that appears twice in the batch,
-    /// is refused before the repository is reached.
+    /// The batch is atomic: either every mission lands or none of them
+    /// does. A code that is blank, a description that is blank, or a
+    /// code that appears twice in the batch, is refused before the
+    /// repository is reached.
     pub async fn batch_create_missions(
         &self,
         actor: &Actor,
@@ -134,30 +144,48 @@ where
         self.ensure_leader(actor, &cmd.project_code).await?;
         self.ensure_project_exists(&cmd.project_code).await?;
 
-        if cmd.mission_codes.is_empty() {
+        if cmd.missions.is_empty() {
             return Err(UsecaseError::Domain(DomainError::EmptyMissionBatch));
         }
 
-        let mut seen: Vec<&str> = Vec::with_capacity(cmd.mission_codes.len());
-        for (index, code) in cmd.mission_codes.iter().enumerate() {
-            if code.trim().is_empty() {
+        // An entry's own problems are reported before the batch's: a
+        // blank code, then a blank description, then a code that is
+        // already in the batch.
+        let mut seen: Vec<&str> = Vec::with_capacity(cmd.missions.len());
+        for (index, m) in cmd.missions.iter().enumerate() {
+            if m.mission_code.trim().is_empty() {
                 return Err(UsecaseError::Domain(
                     DomainError::EmptyMissionCodeAtPosition(index),
                 ));
             }
-            if seen.contains(&code.as_str()) {
+            if mission_description_is_blank(&m.mission_description) {
+                return Err(UsecaseError::Domain(
+                    DomainError::EmptyMissionDescriptionAtPosition(index),
+                ));
+            }
+            if seen.contains(&m.mission_code.as_str()) {
                 return Err(UsecaseError::Domain(DomainError::DuplicateMission {
                     project_code: cmd.project_code.clone(),
                     mission_kind: cmd.mission_kind,
-                    mission_code: code.clone(),
+                    mission_code: m.mission_code.clone(),
                 }));
             }
-            seen.push(code.as_str());
+            seen.push(m.mission_code.as_str());
         }
 
         let missions = self
             .mission_repo
-            .bulk_create(&cmd.project_code, cmd.mission_kind, &cmd.mission_codes)
+            .bulk_create(
+                &cmd.project_code,
+                cmd.mission_kind,
+                &cmd.missions
+                    .iter()
+                    .map(|m| BatchMissionNew {
+                        mission_code: m.mission_code.clone(),
+                        mission_description: m.mission_description.clone(),
+                    })
+                    .collect::<Vec<_>>(),
+            )
             .await?;
 
         Ok(missions.into_iter().map(Into::into).collect())

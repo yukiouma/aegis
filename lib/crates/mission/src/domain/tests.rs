@@ -45,6 +45,7 @@ fn mission_new_rejects_empty_code() {
         "p1".into(),
         MissionKind::Crf,
         "   ".into(),
+        None,
         vec![],
         now(),
         now(),
@@ -59,12 +60,44 @@ fn mission_new_accepts_non_empty_code() {
         "p1".into(),
         MissionKind::Crf,
         "c1".into(),
+        None,
         vec![],
         now(),
         now(),
     )
     .unwrap();
     assert_eq!(m.mission_code, "c1");
+}
+
+#[test]
+fn mission_new_rejects_a_blank_description() {
+    let m = Mission::new(
+        1,
+        "p1".into(),
+        MissionKind::Crf,
+        "c1".into(),
+        Some("   ".into()),
+        vec![],
+        now(),
+        now(),
+    );
+    assert!(matches!(m, Err(DomainError::EmptyMissionDescription)));
+}
+
+#[test]
+fn mission_new_accepts_a_description() {
+    let m = Mission::new(
+        1,
+        "p1".into(),
+        MissionKind::Crf,
+        "c1".into(),
+        Some("Build the AE form".into()),
+        vec![],
+        now(),
+        now(),
+    )
+    .unwrap();
+    assert_eq!(m.mission_description.as_deref(), Some("Build the AE form"));
 }
 
 #[test]

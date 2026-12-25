@@ -67,6 +67,7 @@ pub async fn create_mission(
                 project_code: req.project_code,
                 mission_kind: req.mission_kind.into(),
                 mission_code: req.mission_code,
+                mission_description: req.mission_description,
                 assignees: req.assignees.into_iter().map(assignee_data).collect(),
             },
         )
@@ -75,11 +76,14 @@ pub async fn create_mission(
 }
 
 /// `POST /api/mission/batch` — create several missions that share one
-/// project and one mission kind, differing only in their mission code.
+/// project and one mission kind, differing in their mission code and
+/// their description.
 ///
-/// The batch is atomic: either every code lands or none of them does.
+/// The batch is atomic: either every mission lands or none of them does.
 /// A mission code that is already taken, or that appears twice in the
-/// same batch, fails the whole batch and names the offending code.
+/// same batch, fails the whole batch and names the offending code. A
+/// description that is present but says nothing is refused by its
+/// position, the way a blank code is.
 #[utoipa::path(
     post, path = "/batch", tag = "mission",
     operation_id = "mission_batch_create",
@@ -107,7 +111,14 @@ pub async fn batch_create_missions(
             BatchCreateMissionsRequest {
                 project_code: req.project_code,
                 mission_kind: req.mission_kind.into(),
-                mission_codes: req.mission_codes,
+                missions: req
+                    .missions
+                    .into_iter()
+                    .map(|m| apis::mission::BatchMissionData {
+                        mission_code: m.mission_code,
+                        mission_description: m.mission_description,
+                    })
+                    .collect(),
             },
         )
         .await?;
@@ -551,11 +562,15 @@ mod tests {
         NullSdtmProjectService, NullStructureService, NullTerminologyService, NullUserService,
     };
 
-    /// Configurable mock for the mission service. Only the batch
-    /// method is configurable; the rest are unreachable from these
-    /// routes.
+    /// Configurable mock for the mission service. The create and the
+    /// batch methods are configurable; the rest are unreachable from
+    /// these routes.
     #[derive(Clone, Default)]
     pub struct MockMissionService {
+        /// The mission a single create reports back.
+        pub created: Option<apis::mission::MissionView>,
+        /// The failure a single create reports back.
+        pub create_err: Option<apis::mission::MissionApiError>,
         /// The missions a batch create reports back.
         pub batch: Option<Vec<apis::mission::MissionView>>,
         /// The failure a batch create reports back.
@@ -564,6 +579,8 @@ mod tests {
         /// Records the actor each write method received, so a test can
         /// assert that the actor comes from the session.
         pub last_actor: Arc<Mutex<Option<String>>>,
+        /// Records the single-create request body.
+        pub last_create: Arc<Mutex<Option<apis::mission::CreateMissionRequest>>>,
         /// Records the batch request body.
         pub last_batch: Arc<Mutex<Option<apis::mission::BatchCreateMissionsRequest>>>,
     }
@@ -572,10 +589,15 @@ mod tests {
     impl apis::mission::MissionService for MockMissionService {
         async fn create_mission(
             &self,
-            _actor: &apis::mission::Actor,
-            _req: apis::mission::CreateMissionRequest,
+            actor: &apis::mission::Actor,
+            req: apis::mission::CreateMissionRequest,
         ) -> Result<apis::mission::MissionView, apis::mission::MissionApiError> {
-            unimplemented!()
+            *self.last_actor.lock().unwrap() = Some(actor.user_code.clone());
+            *self.last_create.lock().unwrap() = Some(req);
+            if let Some(err) = self.create_err.clone() {
+                return Err(err);
+            }
+            Ok(self.created.clone().unwrap_or_else(sample_mission))
         }
         async fn batch_create_missions(
             &self,
@@ -707,10 +729,11 @@ mod tests {
         }
     }
 
-    /// Mount the batch-create route at the same path the production
-    /// router uses.
+    /// Mount the create and the batch-create routes at the same paths
+    /// the production router uses.
     fn app(state: AppState) -> Router {
         Router::new()
+            .route("/api/mission", post(create_mission))
             .route("/api/mission/batch", post(batch_create_missions))
             .with_state(state)
     }
@@ -748,26 +771,173 @@ mod tests {
             .with_timezone(&chrono::Utc)
     }
 
-    /// A mission the batch create reports back. Carries no assignee,
-    /// the way a batch-created mission does.
+    /// A mission the create and the batch create report back. Carries
+    /// no assignee and no description, the way a mission created
+    /// without them does.
     fn sample_mission() -> apis::mission::MissionView {
         apis::mission::MissionView {
             id: 11,
             project_code: "p1".into(),
             mission_kind: apis::mission::MissionKind::Crf,
             mission_code: "c1".into(),
+            mission_description: None,
             assignees: vec![],
             created_at: sample_time(),
             updated_at: sample_time(),
         }
     }
 
-    fn batch_request(codes: serde_json::Value) -> serde_json::Value {
+    /// A mission that says what it is for.
+    fn described_mission() -> apis::mission::MissionView {
+        apis::mission::MissionView {
+            mission_description: Some("Build the AE form".into()),
+            ..sample_mission()
+        }
+    }
+
+    /// The body of a single create. The description is left out
+    /// entirely when there is none, so a caller that does not describe
+    /// the mission sends a body that is still valid.
+    fn create_body(description: Option<&str>) -> serde_json::Value {
+        let mut body = serde_json::json!({
+            "projectCode": "p1",
+            "missionKind": "crf",
+            "missionCode": "c1",
+            "assignees": []
+        });
+        if let Some(d) = description {
+            body["missionDescription"] = serde_json::Value::String(d.to_string());
+        }
+        body
+    }
+
+    #[tokio::test]
+    async fn create_mission_takes_the_description_from_the_payload() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission",
+                Some(create_body(Some("Build the AE form"))),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::CREATED);
+
+        let recorded = svc.last_create.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            recorded.mission_description.as_deref(),
+            Some("Build the AE form")
+        );
+    }
+
+    #[tokio::test]
+    async fn create_mission_accepts_a_body_that_carries_no_description() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed("POST", "/api/mission", Some(create_body(None))))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::CREATED);
+
+        let recorded = svc.last_create.lock().unwrap().clone().unwrap();
+        assert_eq!(recorded.mission_description, None);
+    }
+
+    #[tokio::test]
+    async fn create_mission_answers_with_the_description() {
+        let mission = MockMissionService {
+            created: Some(described_mission()),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission",
+                Some(create_body(Some("Build the AE form"))),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(body["missionDescription"], "Build the AE form");
+    }
+
+    #[tokio::test]
+    async fn create_mission_answers_with_no_description_when_the_mission_has_none() {
+        let mission = MockMissionService {
+            created: Some(sample_mission()),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed("POST", "/api/mission", Some(create_body(None))))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::CREATED);
+        assert!(body["missionDescription"].is_null());
+    }
+
+    #[tokio::test]
+    async fn create_mission_with_a_blank_description_is_a_validation_failure() {
+        let mission = MockMissionService {
+            create_err: Some(apis::mission::MissionApiError::Validation(
+                "mission description must not be empty".into(),
+            )),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission",
+                Some(create_body(Some("   "))),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
+    }
+
+    /// The body of a batch create. The batch is a list of missions,
+    /// each with its own code and its own optional description.
+    fn batch_request(missions: serde_json::Value) -> serde_json::Value {
         serde_json::json!({
             "projectCode": "p1",
             "missionKind": "crf",
-            "missionCodes": codes
+            "missions": missions
         })
+    }
+
+    /// One mission in a batch, in the wire's shape. The description is
+    /// left out entirely when there is none.
+    fn batch_mission(code: &str, description: Option<&str>) -> serde_json::Value {
+        let mut mission = serde_json::json!({ "missionCode": code });
+        if let Some(d) = description {
+            mission["missionDescription"] = serde_json::Value::String(d.to_string());
+        }
+        mission
     }
 
     #[tokio::test]
@@ -784,7 +954,10 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1", "c2"]))),
+                Some(batch_request(serde_json::json!([
+                    batch_mission("c1", None),
+                    batch_mission("c2", None)
+                ]))),
             ))
             .await
             .unwrap();
@@ -811,18 +984,25 @@ mod tests {
         app.oneshot(authed(
             "POST",
             "/api/mission/batch",
-            Some(batch_request(serde_json::json!(["c1", "c2"]))),
+            Some(batch_request(serde_json::json!([
+                batch_mission("c1", None),
+                batch_mission("c2", None)
+            ]))),
         ))
         .await
         .unwrap();
 
-        // The project, the kind and the codes come from the payload.
+        // The project, the kind and the missions come from the payload.
         let recorded = svc.last_batch.lock().unwrap().clone().unwrap();
         assert_eq!(recorded.project_code, "p1");
         assert_eq!(recorded.mission_kind, apis::mission::MissionKind::Crf);
         assert_eq!(
-            recorded.mission_codes,
-            vec!["c1".to_string(), "c2".to_string()]
+            recorded
+                .missions
+                .iter()
+                .map(|m| m.mission_code.as_str())
+                .collect::<Vec<_>>(),
+            vec!["c1", "c2"]
         );
         // The actor still comes from the caller's session — it is what
         // the authority rule is checked against.
@@ -830,6 +1010,121 @@ mod tests {
             svc.last_actor.lock().unwrap().clone().as_deref(),
             Some("u1")
         );
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_takes_each_description_from_the_payload() {
+        let mission = MockMissionService {
+            batch: Some(vec![sample_mission()]),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        app.oneshot(authed(
+            "POST",
+            "/api/mission/batch",
+            Some(batch_request(serde_json::json!([
+                batch_mission("c1", Some("Build the AE form")),
+                batch_mission("c2", None),
+            ]))),
+        ))
+        .await
+        .unwrap();
+
+        // Each description rides with its own mission's code, so a
+        // description cannot be attached to the wrong mission.
+        let recorded = svc.last_batch.lock().unwrap().clone().unwrap();
+        assert_eq!(recorded.missions.len(), 2);
+        assert_eq!(recorded.missions[0].mission_code, "c1");
+        assert_eq!(
+            recorded.missions[0].mission_description.as_deref(),
+            Some("Build the AE form")
+        );
+        assert_eq!(recorded.missions[1].mission_code, "c2");
+        assert_eq!(recorded.missions[1].mission_description, None);
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_refuses_the_codes_only_body() {
+        let state = test_state(MockMissionService::default());
+        let app = app(state);
+
+        // The batch used to be a list of codes. It is now a list of
+        // missions, and the old shape is no longer a batch — pinned
+        // here so that nobody adds it back as a convenience.
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission/batch",
+                Some(serde_json::json!({
+                    "projectCode": "p1",
+                    "missionKind": "crf",
+                    "missionCodes": ["c1", "c2"]
+                })),
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), AxStatus::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_answers_with_each_created_missions_description() {
+        let mission = MockMissionService {
+            batch: Some(vec![described_mission()]),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission/batch",
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1",
+                    Some("Build the AE form")
+                )]))),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(
+            body["missions"][0]["missionDescription"],
+            "Build the AE form"
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_with_a_blank_description_is_a_validation_failure() {
+        let mission = MockMissionService {
+            batch_err: Some(apis::mission::MissionApiError::Validation(
+                "mission description at position 1 must not be empty".into(),
+            )),
+            ..Default::default()
+        };
+        let state = test_state(mission);
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission/batch",
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1", None
+                )]))),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
     }
 
     #[tokio::test]
@@ -848,7 +1143,9 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1"]))),
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1", None
+                )]))),
             ))
             .await
             .unwrap();
@@ -873,7 +1170,10 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1", "  "]))),
+                Some(batch_request(serde_json::json!([
+                    batch_mission("c1", None),
+                    batch_mission("  ", None)
+                ]))),
             ))
             .await
             .unwrap();
@@ -900,7 +1200,9 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1"]))),
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1", None
+                )]))),
             ))
             .await
             .unwrap();

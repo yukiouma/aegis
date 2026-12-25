@@ -6,19 +6,20 @@
 
 use apis::mission::{
     Actor, AppendCommentRequest, AssigneeData, AssigneeView as ApiAssigneeView,
-    BatchCreateMissionsRequest, CloseIssueRequest, CreateIssueRequest, CreateMissionRequest,
-    IssueCommentView as ApiIssueCommentView, IssueState as ApiIssueState,
-    IssueView as ApiIssueView, ListIssuesByMissionRequest, MissionApiError,
-    MissionKind as ApiMissionKind, MissionRole as ApiMissionRole, MissionService,
+    BatchCreateMissionsRequest, BatchMissionData as ApiBatchMissionData, CloseIssueRequest,
+    CreateIssueRequest, CreateMissionRequest, IssueCommentView as ApiIssueCommentView,
+    IssueState as ApiIssueState, IssueView as ApiIssueView, ListIssuesByMissionRequest,
+    MissionApiError, MissionKind as ApiMissionKind, MissionRole as ApiMissionRole, MissionService,
     MissionView as ApiMissionView, ReopenIssueRequest, UpdateIssueDescriptionRequest,
 };
 use chrono::{TimeZone, Utc};
 use mission::{
-    Assignee, AssigneeRepo, AssigneeRepository, BatchCreateMissions, CreateIssue, DomainError,
-    IssueComment, IssueRepo, IssueState, Mission, MissionIssue, MissionIssueRepository,
-    MissionIssueUsecase, MissionIssueUsecaseConfig, MissionKind, MissionRepo, MissionRepository,
-    MissionRole, MissionServiceImpl, MissionUsecase, MissionUsecaseConfig, ProjectLookup,
-    ProjectLookupImpl, UsecaseError, UserLookup, UserLookupImpl,
+    Assignee, AssigneeRepo, AssigneeRepository, BatchCreateMissions, BatchMissionData, CreateIssue,
+    DomainError, IssueComment, IssueRepo, IssueState, Mission, MissionIssue,
+    MissionIssueRepository, MissionIssueUsecase, MissionIssueUsecaseConfig, MissionKind,
+    MissionRepo, MissionRepository, MissionRole, MissionServiceImpl, MissionUsecase,
+    MissionUsecaseConfig, ProjectLookup, ProjectLookupImpl, UsecaseError, UserLookup,
+    UserLookupImpl,
 };
 use sqlx::PgPool;
 
@@ -50,6 +51,8 @@ fn domain_types_are_nameable_from_crate_root() {
 fn domain_error_variants_are_nameable() {
     fn assert_dom(_: DomainError) {}
     assert_dom(DomainError::EmptyMissionCode);
+    assert_dom(DomainError::EmptyMissionDescription);
+    assert_dom(DomainError::EmptyMissionDescriptionAtPosition(0));
     assert_dom(DomainError::EmptyMissionCodeAtPosition(0));
     assert_dom(DomainError::EmptyMissionBatch);
     assert_dom(DomainError::EmptyUserCode);
@@ -144,6 +147,7 @@ fn api_view_dtos_are_nameable() {
         project_code: "p1".into(),
         mission_kind: ApiMissionKind::Sdtm,
         mission_code: "m1".into(),
+        mission_description: None,
         assignees: vec![],
         created_at: now,
         updated_at: now,
@@ -171,6 +175,37 @@ fn api_view_dtos_are_nameable() {
         updated_at: now,
     });
     let _ = assert_issue_comment;
+}
+
+#[test]
+fn the_mission_view_and_the_create_request_carry_the_description() {
+    let now = Utc.timestamp_opt(0, 0).unwrap();
+    let view = ApiMissionView {
+        id: 1,
+        project_code: "p1".into(),
+        mission_kind: ApiMissionKind::Crf,
+        mission_code: "m1".into(),
+        mission_description: Some("Build the AE form".into()),
+        assignees: vec![],
+        created_at: now,
+        updated_at: now,
+    };
+    assert_eq!(
+        view.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+
+    let req = CreateMissionRequest {
+        project_code: "p1".into(),
+        mission_kind: ApiMissionKind::Crf,
+        mission_code: "m1".into(),
+        mission_description: Some("Build the AE form".into()),
+        assignees: vec![],
+    };
+    assert_eq!(
+        req.mission_description.as_deref(),
+        Some("Build the AE form")
+    );
 }
 
 #[test]
@@ -206,6 +241,7 @@ fn api_requests_have_expected_field_shape() {
         project_code: "p1".into(),
         mission_kind: ApiMissionKind::Tfl,
         mission_code: "m1".into(),
+        mission_description: None,
         assignees: vec![AssigneeData {
             user_code: "u1".into(),
             role: ApiMissionRole::Dev,
@@ -267,11 +303,27 @@ fn the_batch_request_has_its_documented_shape() {
     let req = BatchCreateMissionsRequest {
         project_code: "p1".into(),
         mission_kind: ApiMissionKind::Crf,
-        mission_codes: vec!["m1".into(), "m2".into()],
+        missions: vec![
+            ApiBatchMissionData {
+                mission_code: "m1".into(),
+                mission_description: Some("Build the AE form".into()),
+            },
+            ApiBatchMissionData {
+                mission_code: "m2".into(),
+                mission_description: None,
+            },
+        ],
     };
     assert_eq!(req.project_code, "p1");
     assert_eq!(req.mission_kind, ApiMissionKind::Crf);
-    assert_eq!(req.mission_codes, vec!["m1".to_string(), "m2".to_string()]);
+    assert_eq!(req.missions.len(), 2);
+    assert_eq!(req.missions[0].mission_code, "m1");
+    assert_eq!(
+        req.missions[0].mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+    assert_eq!(req.missions[1].mission_code, "m2");
+    assert_eq!(req.missions[1].mission_description, None);
 }
 
 #[test]
@@ -279,11 +331,16 @@ fn the_batch_command_has_its_documented_shape() {
     let cmd = BatchCreateMissions {
         project_code: "p1".into(),
         mission_kind: MissionKind::Crf,
-        mission_codes: vec!["m1".into()],
+        missions: vec![BatchMissionData {
+            mission_code: "m1".into(),
+            mission_description: None,
+        }],
     };
     assert_eq!(cmd.project_code, "p1");
     assert_eq!(cmd.mission_kind, MissionKind::Crf);
-    assert_eq!(cmd.mission_codes, vec!["m1".to_string()]);
+    assert_eq!(cmd.missions.len(), 1);
+    assert_eq!(cmd.missions[0].mission_code, "m1");
+    assert_eq!(cmd.missions[0].mission_description, None);
 }
 
 #[test]

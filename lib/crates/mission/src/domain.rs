@@ -25,10 +25,10 @@ pub use issue::MissionIssue;
 pub use issue_comment::IssueComment;
 pub use issue_lookup::{MissionIssueNew, MissionIssueRepository};
 pub use issue_state::IssueState;
-pub use mission::Mission;
+pub use mission::{Mission, mission_description_is_blank};
 pub use mission_kind::MissionKind;
 pub use mission_lookup::{
-    AssigneeNew, AssigneeRepository, MissionNew, MissionRepository,
+    AssigneeNew, AssigneeRepository, BatchMissionNew, MissionNew, MissionRepository,
     assignees_within_mission_are_unique,
 };
 pub use mission_role::MissionRole;

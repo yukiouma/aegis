@@ -2530,19 +2530,37 @@ pub struct CreateMissionRequest {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Optional: a body
+    /// without it is still a valid body. A description that is
+    /// present but says nothing is refused.
+    #[serde(default)]
+    pub mission_description: Option<String>,
     #[serde(default)]
     pub assignees: Vec<AssigneeDataRequest>,
 }
 
+/// One mission in a batch create — the code that names it and the
+/// description it carries.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchMissionRequest {
+    pub mission_code: String,
+    /// Free text saying what the mission is for. Optional: a mission
+    /// in a batch may have nothing to say. A description that is
+    /// present but says nothing is refused.
+    #[serde(default)]
+    pub mission_description: Option<String>,
+}
+
 /// Body for `POST /api/mission/batch`. Every mission in the batch
-/// shares one project and one kind, and differs only in its mission
-/// code. A batch-created mission carries no assignee.
+/// shares one project and one kind, and differs in its mission code
+/// and its description. A batch-created mission carries no assignee.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchCreateMissionsRequest {
     pub project_code: String,
     pub mission_kind: MissionKind,
-    pub mission_codes: Vec<String>,
+    pub missions: Vec<BatchMissionRequest>,
 }
 
 /// Wire projection of [`apis::mission::AssigneeView`].
@@ -2576,6 +2594,9 @@ pub struct MissionViewResponse {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Null when the
+    /// mission has nothing to say.
+    pub mission_description: Option<String>,
     pub assignees: Vec<AssigneeViewResponse>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
@@ -2588,6 +2609,7 @@ impl From<apis::mission::MissionView> for MissionViewResponse {
             project_code: v.project_code,
             mission_kind: v.mission_kind.into(),
             mission_code: v.mission_code,
+            mission_description: v.mission_description,
             assignees: v.assignees.into_iter().map(Into::into).collect(),
             created_at: v.created_at,
             updated_at: v.updated_at,

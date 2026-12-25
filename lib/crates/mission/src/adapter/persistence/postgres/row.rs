@@ -19,6 +19,7 @@ pub(crate) struct MissionRow {
     pub project_code: String,
     pub mission_kind: String,
     pub mission_code: String,
+    pub mission_description: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -65,6 +66,7 @@ impl TryFrom<(MissionRow, Vec<AssigneeRow>)> for Mission {
             row.project_code,
             mission_kind,
             row.mission_code,
+            row.mission_description,
             assignees,
             row.created_at,
             row.updated_at,
