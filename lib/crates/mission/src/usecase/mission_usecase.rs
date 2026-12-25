@@ -2,7 +2,7 @@ use apis::mission::Actor;
 
 use crate::domain::{
     AssigneeNew, AssigneeRepository, BatchMissionNew, DomainError, MissionKind, MissionRepository,
-    ProjectLookup, UserLookup, assignees_within_mission_are_unique,
+    ProjectLookup, UserLookup, assignees_within_mission_are_unique, mission_description_is_blank,
 };
 
 use super::commands::{AssigneeData, BatchCreateMissions, CreateMission};
@@ -79,11 +79,7 @@ where
         // repository is reached, so the caller is told rather
         // than the database. A mission with no description at all
         // is fine — that is a mission with nothing to say.
-        if input
-            .mission_description
-            .as_ref()
-            .is_some_and(|d| d.trim().is_empty())
-        {
+        if mission_description_is_blank(&input.mission_description) {
             return Err(UsecaseError::Domain(DomainError::EmptyMissionDescription));
         }
 
@@ -162,10 +158,7 @@ where
                     DomainError::EmptyMissionCodeAtPosition(index),
                 ));
             }
-            if m.mission_description
-                .as_ref()
-                .is_some_and(|d| d.trim().is_empty())
-            {
+            if mission_description_is_blank(&m.mission_description) {
                 return Err(UsecaseError::Domain(
                     DomainError::EmptyMissionDescriptionAtPosition(index),
                 ));

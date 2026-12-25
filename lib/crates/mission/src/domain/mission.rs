@@ -4,6 +4,16 @@ use super::assignee::Assignee;
 use super::error::DomainError;
 use super::mission_kind::MissionKind;
 
+/// True when a mission description is present but says nothing.
+///
+/// A blank description is refused rather than stored: it would be
+/// indistinguishable from no description at all. The domain, the
+/// usecase and the database all refuse one, so the rule lives here
+/// once.
+pub fn mission_description_is_blank(description: &Option<String>) -> bool {
+    description.as_ref().is_some_and(|d| d.trim().is_empty())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mission {
     pub id: i64,
@@ -37,10 +47,7 @@ impl Mission {
         if mission_code.trim().is_empty() {
             return Err(DomainError::EmptyMissionCode);
         }
-        if mission_description
-            .as_ref()
-            .is_some_and(|d| d.trim().is_empty())
-        {
+        if mission_description_is_blank(&mission_description) {
             return Err(DomainError::EmptyMissionDescription);
         }
         Ok(Self {

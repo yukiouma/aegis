@@ -48,6 +48,15 @@ impl Clone for FakeMissionRepo {
 #[async_trait]
 impl MissionRepository for FakeMissionRepo {
     async fn create(&self, input: MissionNew) -> Result<Mission, DomainError> {
+        // The live adapter's check constraint refuses a blank
+        // description, and the fake refuses it the same way: the
+        // fake is a repository double, so the failure is the
+        // repository's.
+        if crate::domain::mission_description_is_blank(&input.mission_description) {
+            return Err(DomainError::Repository(
+                "check constraint \"missions_description_nonempty\" violated".into(),
+            ));
+        }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst) as i64;
         let now: DateTime<Utc> = Utc::now();
         let assignees = input
@@ -104,6 +113,13 @@ impl MissionRepository for FakeMissionRepo {
 
         let mut seen: Vec<&str> = Vec::with_capacity(missions.len());
         for entry in missions {
+            // The live adapter's check constraint refuses a blank
+            // description, and the fake refuses it the same way.
+            if crate::domain::mission_description_is_blank(&entry.mission_description) {
+                return Err(DomainError::Repository(
+                    "check constraint \"missions_description_nonempty\" violated".into(),
+                ));
+            }
             let taken = g.iter().any(|m| {
                 m.project_code == project_code
                     && m.mission_kind == mission_kind

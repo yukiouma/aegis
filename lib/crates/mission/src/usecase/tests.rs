@@ -1,6 +1,9 @@
 use apis::mission::Actor;
 
-use crate::domain::{Assignee, AssigneeNew, DomainError, IssueState, MissionKind, MissionRole};
+use crate::domain::{
+    Assignee, AssigneeNew, DomainError, IssueState, MissionKind, MissionNew, MissionRepository,
+    MissionRole,
+};
 use crate::usecase::{
     BatchCreateMissions, BatchMissionData, CreateIssue, CreateMission, MissionIssueUsecase,
     MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig, UsecaseError,
@@ -76,6 +79,29 @@ async fn create_mission_succeeds_for_leader() {
         .unwrap();
     assert_eq!(view.project_code, "p1");
     assert_eq!(view.assignees.len(), 1);
+}
+
+#[tokio::test]
+async fn the_fake_repository_refuses_a_blank_description_the_way_the_database_does() {
+    // The fake is a repository double, so it refuses a blank
+    // description the way the live repository's check constraint
+    // does — otherwise a test over the fake would not be evidence
+    // about the live behaviour.
+    let repo = FakeMissionRepo::default();
+    let err = repo
+        .create(MissionNew {
+            project_code: "p1".into(),
+            mission_kind: MissionKind::Crf,
+            mission_code: "c1".into(),
+            mission_description: Some("   ".into()),
+            assignees: vec![],
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, DomainError::Repository(_)),
+        "expected a repository failure, got {err:?}"
+    );
 }
 
 #[tokio::test]

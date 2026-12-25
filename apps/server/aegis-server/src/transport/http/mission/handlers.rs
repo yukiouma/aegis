@@ -76,11 +76,14 @@ pub async fn create_mission(
 }
 
 /// `POST /api/mission/batch` — create several missions that share one
-/// project and one mission kind, differing only in their mission code.
+/// project and one mission kind, differing in their mission code and
+/// their description.
 ///
-/// The batch is atomic: either every code lands or none of them does.
+/// The batch is atomic: either every mission lands or none of them does.
 /// A mission code that is already taken, or that appears twice in the
-/// same batch, fails the whole batch and names the offending code.
+/// same batch, fails the whole batch and names the offending code. A
+/// description that is present but says nothing is refused by its
+/// position, the way a blank code is.
 #[utoipa::path(
     post, path = "/batch", tag = "mission",
     operation_id = "mission_batch_create",
@@ -1065,6 +1068,63 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), AxStatus::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_answers_with_each_created_missions_description() {
+        let mission = MockMissionService {
+            batch: Some(vec![described_mission()]),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission/batch",
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1",
+                    Some("Build the AE form")
+                )]))),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(
+            body["missions"][0]["missionDescription"],
+            "Build the AE form"
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_with_a_blank_description_is_a_validation_failure() {
+        let mission = MockMissionService {
+            batch_err: Some(apis::mission::MissionApiError::Validation(
+                "mission description at position 1 must not be empty".into(),
+            )),
+            ..Default::default()
+        };
+        let state = test_state(mission);
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission/batch",
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1", None
+                )]))),
+            ))
+            .await
+            .unwrap();
+
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
     }
 
     #[tokio::test]
