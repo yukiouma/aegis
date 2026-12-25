@@ -841,6 +841,11 @@ export interface AgentMissionRow {
  * work, and the agent is set to one of them at a time. There is no plain
  * "sdtm" and no plain "adam".
  *
+ * The assignment is the one kind that is not a family of work: it is the
+ * work of changing who is on a mission, and its mission code names the
+ * missions whose assignees are to be changed — free text, naming a group
+ * rather than one piece of work.
+ *
  * Mirrors `http::agent::agent_mission::AgentMissionKind`.
  */
 export type AgentMissionKind =
@@ -849,7 +854,8 @@ export type AgentMissionKind =
   | "sdtm_programming"
   | "adam_spec"
   | "adam_programming"
-  | "tfl";
+  | "tfl"
+  | "assignment";
 
 /**
  * One agent mission, as the server holds it.
@@ -1412,6 +1418,13 @@ export interface AgentChatInput {
   turnId: string;
   /** The user's text. */
   text: string;
+  /**
+   * The custom agent the turn runs under, by its code.
+   *
+   * Absent means the turn runs under no custom agent: it applies no
+   * preamble and is offered every tool the desktop implements.
+   */
+  customAgentCode?: string;
   /**
    * The channel the turn's events arrive on. The channel is created by
    * the frontend and passed in the invoke arguments — the instance

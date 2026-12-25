@@ -23,7 +23,6 @@ import {
   CrfFormFilterDrawer,
   type CrfStatusFilter,
   CrfFormTable,
-  CrfMissionAssignDrawer,
   CrfToolsMenu,
   CrfVersionDropdown,
   DeleteCrfFormDialog,
@@ -37,8 +36,9 @@ import {
   useUpdateCrfForm,
 } from "../data/list";
 import {
+  CreateMissionsDialog,
   useIsProjectLeader,
-  useListMissionsByProject,
+  useMissionAssignmentHandover,
 } from "../../mission";
 import {
   useBatchCreateAgentMissions,
@@ -161,20 +161,26 @@ export function CrfFormListPage() {
   const formsQuery = useListCrfForms(selectedVersionId);
   const allRows = formsQuery.data ?? [];
 
-  // Missions are keyed by `(projectCode, missionCode === form.code)`.
-  // The table cell needs the assignees for the current form, so we
-  // pull all CRF missions for the project once and pass the array
-  // down — the cell does an O(n) lookup. We could fetch one mission
-  // per row, but the project-scoped read is a single round trip and
-  // matches the page's already-loaded cache shape.
-  const missionsQuery = useListMissionsByProject(projectCode, "crf");
-  // Held at a stable identity: `?? []` would mint a fresh array on
-  // every render while the query is pending, which would invalidate
-  // the filter memo below on every render too.
-  const missions = useMemo(
-    () => missionsQuery.data ?? [],
-    [missionsQuery.data],
-  );
+  // The codes of the project's forms, across its versions: a mission
+  // is the project's, and it is named by a form's code.
+  const projectFormCodes = useCrfFormCodesByProject(projectCode);
+
+  // The handover to the mission assignment page. It reads the
+  // project's missions — the page's "Involved" filter reads them too —
+  // and makes the missions that are missing on the way there.
+  const {
+    missions,
+    ready: missionAssignmentReady,
+    creating: missionsCreating,
+    error: missionsError,
+    closeCreating: closeMissions,
+    handover: handleGoToMissionAssignment,
+  } = useMissionAssignmentHandover({
+    projectCode,
+    kind: "crf",
+    codes: projectFormCodes.codes,
+    codesLoading: projectFormCodes.loading,
+  });
 
   // Page-owned filter state (drawer is fully controlled).
   const [searchInput, setSearchInput] = useState("");
@@ -225,7 +231,6 @@ export function CrfFormListPage() {
 
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [confirmDelete, setConfirmDelete] = useState<CrfForm | null>(null);
-  const [assignTakersFor, setAssignTakersFor] = useState<CrfForm | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [agentMissionsOpen, setAgentMissionsOpen] = useState(false);
 
@@ -238,10 +243,6 @@ export function CrfFormListPage() {
     () => agentMissionsQuery.data ?? [],
     [agentMissionsQuery.data],
   );
-
-  // The codes of the project's forms, across its versions: a mission is
-  // the project's, and it is named by a form's code.
-  const projectFormCodes = useCrfFormCodesByProject(projectCode);
 
   /**
    * Go to the project's agent missions — where the work is watched.
@@ -366,7 +367,12 @@ export function CrfFormListPage() {
           </IconButton>
         </Tooltip>
       )}
-      <CrfToolsMenu projectCode={projectCode} versionId={selectedVersionId} />
+      <CrfToolsMenu
+        projectCode={projectCode}
+        versionId={selectedVersionId}
+        onMissionAssignment={handleGoToMissionAssignment}
+        missionAssignmentReady={missionAssignmentReady}
+      />
     </Box>
 
       {versionsQuery.isError && (
@@ -384,14 +390,12 @@ export function CrfFormListPage() {
       <CrfFormTable
         rows={filteredRows}
         versionRows={allRows}
-        missions={missions}
         projectCode={projectCode}
         loading={formsQuery.isFetching}
         error={formsQuery.error}
         canAddFilter={selectedVersionId != null}
         onAdd={() => setDrawer({ mode: "create" })}
         onFilter={() => setFilterOpen(true)}
-        onAssignTakers={(row) => setAssignTakersFor(row)}
         onEdit={(row) => setDrawer({ mode: "edit", row })}
         onDelete={(row) => setConfirmDelete(row)}
         onOpenDetail={(row) =>
@@ -446,14 +450,6 @@ export function CrfFormListPage() {
         mutationPending={deleteMutation.isPending}
       />
 
-      <CrfMissionAssignDrawer
-        open={assignTakersFor != null}
-        row={assignTakersFor}
-        projectCode={projectCode}
-        missions={missions}
-        onClose={() => setAssignTakersFor(null)}
-      />
-
       <CrfFormFilterDrawer
         open={filterOpen}
         searchInput={searchInput}
@@ -468,6 +464,13 @@ export function CrfFormListPage() {
           setStatusSelected([]);
         }}
         onClose={() => setFilterOpen(false)}
+      />
+
+      <CreateMissionsDialog
+        open={missionsCreating}
+        mutationError={missionsError}
+        mutationPending={missionsCreating}
+        onClose={closeMissions}
       />
 
       <CreateAgentMissionsDialog

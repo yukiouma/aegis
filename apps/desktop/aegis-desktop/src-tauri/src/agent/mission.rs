@@ -27,7 +27,7 @@ use crate::http::agent::agent_mission::{
     self, AgentMissionKind, AgentMissionViewResponse, CreateAgentMissionAttemptRequest,
     UpdateAgentMissionSummaryRequest,
 };
-use crate::http::agent::custom_agent::{self, CustomAgentViewResponse};
+use crate::http::agent::custom_agent::CustomAgentViewResponse;
 use crate::http::crf::form;
 use crate::http::crf::version;
 use crate::http::dto::{ApiError, Role};
@@ -35,6 +35,7 @@ use crate::http::project;
 use crate::state::SharedAppState;
 use crate::system::jwt_claims;
 
+use super::custom_agent;
 use super::turn::{self, TurnRequest};
 
 /// The attempt a run records, and the task that records it.
@@ -75,7 +76,8 @@ pub fn agent_of(kind: AgentMissionKind) -> Option<MissionAgent> {
         | AgentMissionKind::SdtmProgramming
         | AgentMissionKind::AdamSpec
         | AgentMissionKind::AdamProgramming
-        | AgentMissionKind::Tfl => None,
+        | AgentMissionKind::Tfl
+        | AgentMissionKind::Assignment => None,
     }
 }
 
@@ -636,25 +638,7 @@ async fn resolve_custom_agent(
     app_state: &SharedAppState,
     code: &str,
 ) -> Result<CustomAgentViewResponse, ApiError> {
-    match custom_agent::get_by_code(app_state.http_client(), code).await {
-        Ok(agent) => Ok(agent),
-        Err(ApiError::Http { status: 404, .. }) => Err(missing_custom_agent(code)),
-        Err(error) => Err(error),
-    }
-}
-
-/// The error a custom agent that is not there is reported with.
-///
-/// The custom agent is the admin's to configure, and the root's: the
-/// desktop does not write one, so the user is told who has to.
-fn missing_custom_agent(code: &str) -> ApiError {
-    ApiError::Http {
-        status: 0,
-        code: "agent_mission_custom_agent_missing".into(),
-        message: format!(
-            "the custom agent {code} is not found, and a root or admin user has to configure it"
-        ),
-    }
+    custom_agent::resolve(app_state, code).await
 }
 
 /// The message a failure is told to the user with.
@@ -688,7 +672,8 @@ async fn prompt_of(
         | AgentMissionKind::SdtmProgramming
         | AgentMissionKind::AdamSpec
         | AgentMissionKind::AdamProgramming
-        | AgentMissionKind::Tfl => Err(no_agent_for_kind()),
+        | AgentMissionKind::Tfl
+        | AgentMissionKind::Assignment => Err(no_agent_for_kind()),
     }
 }
 
@@ -1619,7 +1604,7 @@ mod tests {
         let ApiError::Http { code, message, .. } = &error else {
             panic!("the error is an http error: {error:?}");
         };
-        assert_eq!(code, "agent_mission_custom_agent_missing");
+        assert_eq!(code, "agent_custom_agent_missing");
         assert!(
             message.contains(CRF_ANNOTATOR),
             "the error does not name the custom agent: {message}"
@@ -1887,7 +1872,7 @@ mod tests {
         let ApiError::Http { code, .. } = &error else {
             panic!("the error is an http error: {error:?}");
         };
-        assert_eq!(code, "agent_mission_custom_agent_missing");
+        assert_eq!(code, "agent_custom_agent_missing");
         assert!(
             controller.queued().is_empty(),
             "the mission was queued without a custom agent to run it"
@@ -1950,7 +1935,7 @@ mod tests {
         let ApiError::Http { code, .. } = &error else {
             panic!("the error is an http error: {error:?}");
         };
-        assert_eq!(code, "agent_mission_custom_agent_missing");
+        assert_eq!(code, "agent_custom_agent_missing");
         assert!(
             controller.queued().is_empty(),
             "the run was started without a custom agent to run it"
@@ -2362,6 +2347,30 @@ mod tests {
             message.contains("does not work on this kind of mission"),
             "the error does not say the kind is not worked on: {message}"
         );
+    }
+
+    /// The assignment is refused by the controller, like any other kind
+    /// it has no agent for.
+    ///
+    /// The assignment is a conversation a leader is having, not work in
+    /// the controller's queue. The controller is not where it runs, and
+    /// the refusal is what keeps it out.
+    #[tokio::test]
+    async fn the_assignment_is_refused_by_the_controller() {
+        let server = MockServer::start().await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = Arc::new(app_state(&server.uri(), &temp).await);
+        let controller = AgentMissionController::new(Arc::clone(&state));
+
+        let error = super::list(&state, &controller, "AEGIS-1", AgentMissionKind::Assignment)
+            .await
+            .expect_err("the assignment was not refused");
+
+        let ApiError::Http { code, .. } = &error else {
+            panic!("the error is an http error: {error:?}");
+        };
+        assert_eq!(code, "agent_mission_no_agent");
     }
 
     /// A mission that could not be run at all is told why: the custom

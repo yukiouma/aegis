@@ -184,86 +184,7 @@ describe("CrfFormListPage", () => {
     expect(screen.getByText("AE")).toBeInTheDocument();
   });
 
-  it("renders the assignee's display name (resolved via useListUsers) on the chip", async () => {
-    mockCrfListPage({
-      forms: [form(11, "AE", "Adverse Events")],
-      missions: [
-        {
-          id: 1,
-          projectCode: "abc",
-          missionKind: "crf",
-          missionCode: "AE",
-          assignees: [
-            {
-              id: 99,
-              userCode: "carol",
-              role: "qc",
-              createdAt: "",
-              updatedAt: "",
-            },
-          ],
-          createdAt: "",
-          updatedAt: "",
-        },
-      ],
-      extra: {
-        list_users: () => [
-          {
-            id: 2,
-            code: "carol",
-            name: "Carol Lin",
-            role: "worker",
-            active: true,
-            createdAt: "",
-            updatedAt: "",
-          },
-        ],
-      },
-    });
 
-    renderPage(["/project/abc/crf?versionId=7"]);
-
-    // The chip label is just the assignee's name (role is encoded
-    // by border style); wait for the post-fetch state since
-    // `useListUsers` resolves asynchronously.
-    await waitFor(() =>
-      expect(screen.getByText("Carol Lin")).toBeInTheDocument(),
-    );
-  });
-
-  it("falls back to userCode on the chip when list_users returns an empty list", async () => {
-    mockCrfListPage({
-      forms: [form(11, "AE", "Adverse Events")],
-      missions: [
-        {
-          id: 1,
-          projectCode: "abc",
-          missionKind: "crf",
-          missionCode: "AE",
-          assignees: [
-            {
-              id: 99,
-              userCode: "carol",
-              role: "qc",
-              createdAt: "",
-              updatedAt: "",
-            },
-          ],
-          createdAt: "",
-          updatedAt: "",
-        },
-      ],
-      extra: { list_users: () => [] },
-    });
-
-    renderPage(["/project/abc/crf?versionId=7"]);
-
-    // The chip falls back to the userCode when `list_users` returns
-    // no rows. Use `findByText` (not `getByText`) since the chip
-    // only appears once both `list_missions_by_project` and
-    // `list_crf_forms_by_version` resolve.
-    expect(await screen.findByText("carol")).toBeInTheDocument();
-  });
 });
 
 describe("the Involved filter", () => {
@@ -1099,5 +1020,181 @@ describe("computeNewFullOrder", () => {
   it("produces a full-length output regardless of input edge cases", () => {
     const allRows = [row(1, "A"), row(2, "B"), row(3, "C"), row(4, "D")];
     expect(computeNewFullOrder(allRows, [], [])).toEqual([1, 2, 3, 4]);
+  });
+});
+describe("the CRF form list hands over to the mission assignment page", () => {
+  /** Open the tools menu. */
+  async function openTheToolsMenu() {
+    await userEvent.click(
+      screen.getByRole("button", { name: /open crf tools/i }),
+    );
+  }
+
+  /**
+   * The mission assignment entry, once the page may press it.
+   *
+   * The entry is disabled while the codes that are already taken are
+   * still being read, so a test that presses it waits for that.
+   */
+  async function theMissionAssignmentEntry() {
+    const entry = await screen.findByRole("menuitem", {
+      name: /mission assignment/i,
+    });
+    await waitFor(() => {
+      expect(entry).not.toHaveClass("Mui-disabled");
+    });
+    return entry;
+  }
+
+  it("offers the mission assignment page in the tools menu", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+
+    expect(
+      await screen.findByRole("menuitem", { name: /mission assignment/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("withholds the entry while the codes that are taken are still being read", async () => {
+    // The project's missions have not been read yet, so the codes that
+    // are already taken are not known — and a code that is already
+    // taken fails the whole batch the page makes on the way there.
+    let releaseMissions: () => void = () => {};
+    const missionsPending = new Promise<void>((resolve) => {
+      releaseMissions = resolve;
+    });
+
+    mockCrfListPage({
+      forms: [form(11, "AE", "Adverse Events")],
+      project: LEADER_PROJECT,
+      missions: missionsPending.then(() => []),
+      extra: {
+        batch_create_missions: () => [],
+      },
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+    const entry = await screen.findByRole("menuitem", {
+      name: /mission assignment/i,
+    });
+
+    // The entry is there, but it is marked disabled: the page cannot
+    // press it while the codes that are already taken are unknown.
+    expect(entry).toHaveClass("Mui-disabled");
+
+    releaseMissions();
+  });
+
+  it("makes the missions that are missing and then goes to the page", async () => {
+    mockCrfListPage({
+      forms: [form(11, "AE", "Adverse Events"), form(12, "DM", "Demographics")],
+      project: LEADER_PROJECT,
+      extra: {
+        batch_create_missions: () => [],
+      },
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+    await userEvent.click(await theMissionAssignmentEntry());
+
+    // The missing missions are made in one batch first: a form with no
+    // mission is work that cannot be staffed.
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
+        projectCode: "abc",
+        missionKind: "crf",
+        missionCodes: ["AE", "DM"],
+      });
+    });
+
+    // And the reader is taken to the page once they are made.
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/abc/missions/crf");
+    });
+  });
+
+  it("goes straight to the page when every form already has its mission", async () => {
+    mockCrfListPage({
+      forms: [form(11, "AE", "Adverse Events")],
+      missions: [
+        {
+          id: 1,
+          projectCode: "abc",
+          missionKind: "crf",
+          missionCode: "AE",
+          assignees: [],
+          createdAt: "",
+          updatedAt: "",
+        },
+      ],
+      project: LEADER_PROJECT,
+      extra: {
+        batch_create_missions: () => [],
+      },
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+    await userEvent.click(await theMissionAssignmentEntry());
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/abc/missions/crf");
+    });
+    expect(
+      mockInvoke.mock.calls.some(
+        ([command]) => command === "batch_create_missions",
+      ),
+    ).toBe(false);
+  });
+
+  it("makes nothing for a member who does not lead the project", async () => {
+    mockCrfListPage({
+      forms: [form(11, "AE", "Adverse Events")],
+      extra: {
+        batch_create_missions: () => [],
+      },
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+    await userEvent.click(await theMissionAssignmentEntry());
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/abc/missions/crf");
+    });
+    expect(
+      mockInvoke.mock.calls.some(
+        ([command]) => command === "batch_create_missions",
+      ),
+    ).toBe(false);
   });
 });

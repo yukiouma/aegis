@@ -12,19 +12,46 @@ import {
 import { queryKeys } from "../../../shared/query";
 
 /**
+ * The kinds of mission the mission crate knows.
+ *
+ * The mission assignment page is about one kind at a time, and the kind
+ * is part of its address — so the address names one of these, or it
+ * names nothing the page can show.
+ */
+export const MISSION_KINDS: readonly MissionKind[] = [
+  "crf",
+  "sdtm",
+  "adam",
+  "tfl",
+];
+
+/**
+ * The kind the address names, when it names one the page knows.
+ */
+export function missionKindOf(name: string | undefined): MissionKind | null {
+  return MISSION_KINDS.find((kind) => kind === name) ?? null;
+}
+
+/**
  * List missions for a project. `enabled` is gated on a non-empty
  * `projectCode` so the page doesn't fire an empty-keyed query while
  * the project is still resolving.
+ *
+ * The list is read again whenever it is entered: the agent staffs the
+ * missions from the Rust side, where the desktop's cache cannot be
+ * invalidated, so arriving at the page must fetch what the server
+ * holds now rather than show what was cached.
  */
 export function useListMissionsByProject(
   projectCode: string | null,
-  kind: MissionKind = "crf",
+  kind: MissionKind,
 ) {
   return useQuery<MissionViewResponse[], ApiError>({
     queryKey: queryKeys.mission.byProject(projectCode ?? "", kind),
     queryFn: () => api.listMissionsByProject(projectCode!, kind),
     enabled: projectCode != null && projectCode !== "",
     staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -33,12 +60,15 @@ export function useListMissionsByProject(
  * `projectCode` and `kind` so the success handler can invalidate the
  * exact kind-bearing cache key (`queryKeys.mission.byProject`
  * includes `kind` in the tuple — using a kind-less key would miss
- * the real cache entry). Defaults `kind` to `"crf"` to match the
- * drawer's current scope.
+ * the real cache entry).
+ *
+ * The kind is not defaulted: a mission is identified by its project,
+ * its kind and its code, so a caller that leaves the kind out would
+ * change the wrong missions without saying so.
  */
 export function useAddAssignee(
   projectCode: string,
-  kind: MissionKind = "crf",
+  kind: MissionKind,
 ) {
   const qc = useQueryClient();
   return useMutation<
@@ -62,7 +92,7 @@ export function useAddAssignee(
  */
 export function useRemoveAssignee(
   projectCode: string,
-  kind: MissionKind = "crf",
+  kind: MissionKind,
 ) {
   const qc = useQueryClient();
   return useMutation<
@@ -89,7 +119,7 @@ export function useRemoveAssignee(
  */
 export function useBatchCreateMissions(
   projectCode: string,
-  kind: MissionKind = "crf",
+  kind: MissionKind,
 ) {
   const qc = useQueryClient();
   return useMutation<MissionViewResponse[], ApiError, string[]>({
@@ -112,11 +142,32 @@ export function useBatchCreateMissions(
  */
 export function useCreateMission(
   projectCode: string,
-  kind: MissionKind = "crf",
+  kind: MissionKind,
 ) {
   const qc = useQueryClient();
   return useMutation<MissionViewResponse, ApiError, CreateMissionInput>({
     mutationFn: (input) => api.createMission(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: queryKeys.mission.byProject(projectCode, kind),
+      });
+    },
+  });
+}
+
+/**
+ * Remove a mission. Its assignees go with it.
+ *
+ * The server is the authority on who may remove one: only a leader of
+ * the project may.
+ */
+export function useDeleteMission(
+  projectCode: string,
+  kind: MissionKind,
+) {
+  const qc = useQueryClient();
+  return useMutation<void, ApiError, number>({
+    mutationFn: (missionId: number) => api.deleteMission(missionId),
     onSuccess: () => {
       void qc.invalidateQueries({
         queryKey: queryKeys.mission.byProject(projectCode, kind),

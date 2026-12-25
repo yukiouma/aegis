@@ -17,24 +17,26 @@ import { useI18n } from "@aegis/ui/i18n";
 
 import type {
   ApiError,
+  MissionKind,
   MissionRole,
   MissionViewResponse,
-  ProjectSdtmDomainView,
-  UserSummary,
 } from "../../../shared/api";
 import { errorMessage } from "../../../shared/api/error";
-import {
-  useAddAssignee,
-  useCreateMission,
-  useRemoveAssignee,
-} from "../../mission";
-import { useProject } from "../../project-list";
+import { useProjectMembers } from "../../project-list";
 import { useUserNameMap } from "../../user";
 
-interface Props {
+import { useAddAssignee, useCreateMission, useRemoveAssignee } from "../data/missions";
+
+interface MissionAssignDrawerProps {
   open: boolean;
-  row: ProjectSdtmDomainView | null;
   projectCode: string;
+  /** The kind of mission the drawer is about. */
+  kind: MissionKind;
+  /** Whether the reader may change the mission's people. */
+  canMutate: boolean;
+  /** The code of the mission being staffed; `null` closes the drawer. */
+  missionCode: string | null;
+  /** The project's missions, so that the drawer finds the one it is about. */
   missions: MissionViewResponse[];
   onClose: () => void;
 }
@@ -42,35 +44,44 @@ interface Props {
 const ROLES: MissionRole[] = ["dev", "qc"];
 
 /**
- * Drawer for assigning mission takers to a single project SDTM domain.
+ * The drawer that staffs one mission.
  *
- * A domain has no assignee of its own — assignees live on the
- * `Mission` aggregate, keyed by `(projectCode, kind = "sdtm",
- * missionCode = domainCode)`. So the drawer:
- *   1. Picks the mission whose `missionCode` matches the domain's
- *      code (or `undefined` if none).
- *   2. Add: if no mission exists yet, create one with the picked user
- *      as the first assignee. Otherwise add the user+role to the
- *      existing mission.
- *   3. Remove: delete the assignee by id from the matched mission.
+ * It is one drawer for every kind of mission: a mission is named by its
+ * project, its kind and its code, and that is all the drawer needs to
+ * know which mission it is about.
  *
- * Membership for the user dropdown is sourced from the project's
- * `members` and `unblindMembers` (leaders + workers), minus the
- * users already assigned to the mission.
+ * The workflow:
+ *   1. The mission whose code matches is picked out of the project's
+ *      missions — or none is, when the work has no mission yet.
+ *   2. Adding a person puts them on the mission; when there is no
+ *      mission yet, the mission is made with that person as its first
+ *      assignee.
+ *   3. Removing a person takes them off the mission.
+ *
+ * The people who may be added are the people on the project, less the
+ * ones already on the mission.
+ *
+ * Only a leader of the project may staff a mission, so the picker and
+ * the buttons are disabled for anybody else.
  */
-export function ProjectSdtmMissionAssignDrawer({
+export function MissionAssignDrawer({
   open,
-  row,
   projectCode,
+  kind,
+  canMutate,
+  missionCode,
   missions,
   onClose,
-}: Props) {
+}: MissionAssignDrawerProps) {
   const { t } = useI18n();
 
-  const projectQuery = useProject(projectCode, { enabled: open });
-  const addAssignee = useAddAssignee(projectCode, "sdtm");
-  const removeAssignee = useRemoveAssignee(projectCode, "sdtm");
-  const createMission = useCreateMission(projectCode, "sdtm");
+  // The project itself — its members are the people who may be added.
+  // The query runs while the drawer is open, so that a change to the
+  // project's members is picked up.
+  const members = useProjectMembers(projectCode, { enabled: open });
+  const addAssignee = useAddAssignee(projectCode, kind);
+  const removeAssignee = useRemoveAssignee(projectCode, kind);
+  const createMission = useCreateMission(projectCode, kind);
   const resolveName = useUserNameMap();
 
   const [userCode, setUserCode] = useState<string | null>(null);
@@ -79,50 +90,32 @@ export function ProjectSdtmMissionAssignDrawer({
 
   const matched = useMemo<MissionViewResponse | undefined>(
     () =>
-      row ? missions.find((m) => m.missionCode === row.domainCode) : undefined,
-    [missions, row],
+      missionCode === null
+        ? undefined
+        : missions.find((mission) => mission.missionCode === missionCode),
+    [missions, missionCode],
   );
 
-  // Project membership: dedupe across leaders/workers/unblind*.
-  const members = useMemo<UserSummary[]>(() => {
-    const project = projectQuery.data;
-    if (!project) return [];
-    const seen = new Map<string, UserSummary>();
-    const collect = (list: UserSummary[] | undefined) => {
-      for (const u of list ?? []) {
-        if (!seen.has(u.code)) seen.set(u.code, u);
-      }
-    };
-    collect(project.members?.leaders);
-    collect(project.members?.workers);
-    collect(project.unblindMembers?.leaders);
-    collect(project.unblindMembers?.workers);
-    return Array.from(seen.values());
-  }, [projectQuery.data]);
-
-  // Filter out users already on this mission.
-  const availableMembers = useMemo<UserSummary[]>(() => {
+  // The people who are not on the mission yet.
+  const availableMembers = useMemo(() => {
     if (!matched) return members;
     const taken = new Set(matched.assignees.map((a) => a.userCode));
-    return members.filter((m) => !taken.has(m.code));
+    return members.filter((member) => !taken.has(member.code));
   }, [members, matched]);
 
-  // Reset local form state when the drawer re-opens with a different row.
+  // Reset local form state when the drawer re-opens on another mission.
   useEffect(() => {
     if (!open) return;
     setUserCode(null);
     setRole("dev");
     setSubmitting(false);
-  }, [open, row?.id]);
+  }, [open, missionCode]);
 
   const mutationError: ApiError | null =
-    addAssignee.error ??
-    removeAssignee.error ??
-    createMission.error ??
-    null;
+    addAssignee.error ?? removeAssignee.error ?? createMission.error ?? null;
 
   const handleAdd = async () => {
-    if (!row || !userCode) return;
+    if (missionCode === null || !userCode) return;
     setSubmitting(true);
     try {
       if (matched) {
@@ -133,8 +126,8 @@ export function ProjectSdtmMissionAssignDrawer({
       } else {
         await createMission.mutateAsync({
           projectCode,
-          missionKind: "sdtm",
-          missionCode: row.domainCode,
+          missionKind: kind,
+          missionCode,
           assignees: [{ userCode, role }],
         });
       }
@@ -167,7 +160,7 @@ export function ProjectSdtmMissionAssignDrawer({
           }}
         >
           <Typography variant="h6">
-            {t("projectSdtm.missionAssign.title")}
+            {t("missionAssignment.assign.title")}
           </Typography>
           <IconButton
             size="small"
@@ -177,9 +170,9 @@ export function ProjectSdtmMissionAssignDrawer({
             <CloseIcon />
           </IconButton>
         </Box>
-        {row && (
+        {missionCode !== null && (
           <Typography variant="subtitle2" color="text.secondary">
-            {t("projectSdtm.missionAssign.heading", { code: row.domainCode })}
+            {t("missionAssignment.assign.heading", { code: missionCode })}
           </Typography>
         )}
 
@@ -190,25 +183,25 @@ export function ProjectSdtmMissionAssignDrawer({
         <Box>
           {matched && matched.assignees.length > 0 ? (
             <Stack spacing={1}>
-              {matched.assignees.map((a) => (
+              {matched.assignees.map((assignee) => (
                 <Box
-                  key={a.id}
+                  key={assignee.id}
                   sx={{ display: "flex", alignItems: "center", gap: 1 }}
                 >
                   <Typography sx={{ flexGrow: 1 }}>
-                    {resolveName(a.userCode)}
+                    {resolveName(assignee.userCode)}
                   </Typography>
                   <Chip
                     size="small"
                     label={
-                      a.role === "qc"
-                        ? t("projectSdtm.missionAssign.roleQc")
-                        : t("projectSdtm.missionAssign.roleDev")
+                      assignee.role === "qc"
+                        ? t("missionAssignment.assign.roleQc")
+                        : t("missionAssignment.assign.roleDev")
                     }
                     variant="outlined"
                     color="primary"
                     sx={
-                      a.role === "qc"
+                      assignee.role === "qc"
                         ? { borderStyle: "dashed" }
                         : undefined
                     }
@@ -216,8 +209,9 @@ export function ProjectSdtmMissionAssignDrawer({
                   <IconButton
                     size="small"
                     color="error"
-                    aria-label={t("projectSdtm.missionAssign.remove")}
-                    onClick={() => handleRemove(a.id)}
+                    disabled={!canMutate}
+                    aria-label={t("missionAssignment.assign.remove")}
+                    onClick={() => handleRemove(assignee.id)}
                   >
                     <DeleteIcon fontSize="small" />
                   </IconButton>
@@ -226,7 +220,7 @@ export function ProjectSdtmMissionAssignDrawer({
             </Stack>
           ) : (
             <Typography color="text.secondary" variant="body2">
-              {t("projectSdtm.missionAssign.empty")}
+              {t("missionAssignment.assign.empty")}
             </Typography>
           )}
         </Box>
@@ -234,15 +228,18 @@ export function ProjectSdtmMissionAssignDrawer({
         <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
           <Autocomplete
             sx={{ flex: 1 }}
+            disabled={!canMutate}
             options={availableMembers}
-            getOptionLabel={(opt) => opt.name}
-            value={availableMembers.find((m) => m.code === userCode) ?? null}
-            onChange={(_e, v) => setUserCode(v?.code ?? null)}
-            isOptionEqualToValue={(opt, val) => opt.code === val.code}
+            getOptionLabel={(option) => option.name}
+            value={
+              availableMembers.find((member) => member.code === userCode) ?? null
+            }
+            onChange={(_event, value) => setUserCode(value?.code ?? null)}
+            isOptionEqualToValue={(option, value) => option.code === value.code}
             renderInput={(params) => (
               <TextField
                 {...params}
-                label={t("projectSdtm.missionAssign.field.user")}
+                label={t("missionAssignment.assign.field.user")}
                 size="small"
               />
             )}
@@ -250,16 +247,19 @@ export function ProjectSdtmMissionAssignDrawer({
           <TextField
             select
             size="small"
-            label={t("projectSdtm.missionAssign.field.role")}
+            disabled={!canMutate}
+            label={t("missionAssignment.assign.field.role")}
             value={role}
-            onChange={(e) => setRole(e.target.value as MissionRole)}
+            onChange={(event) =>
+              setRole(event.target.value as MissionRole)
+            }
             sx={{ width: 110 }}
           >
-            {ROLES.map((r) => (
-              <MenuItem key={r} value={r}>
-                {r === "qc"
-                  ? t("projectSdtm.missionAssign.roleQc")
-                  : t("projectSdtm.missionAssign.roleDev")}
+            {ROLES.map((role) => (
+              <MenuItem key={role} value={role}>
+                {role === "qc"
+                  ? t("missionAssignment.assign.roleQc")
+                  : t("missionAssignment.assign.roleDev")}
               </MenuItem>
             ))}
           </TextField>
@@ -269,10 +269,10 @@ export function ProjectSdtmMissionAssignDrawer({
           <Button onClick={onClose}>{t("common.close")}</Button>
           <Button
             variant="contained"
-            disabled={!userCode || submitting}
+            disabled={!canMutate || !userCode || submitting}
             onClick={() => void handleAdd()}
           >
-            {t("projectSdtm.missionAssign.submit")}
+            {t("missionAssignment.assign.submit")}
           </Button>
         </Box>
       </Box>

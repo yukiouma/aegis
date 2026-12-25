@@ -239,6 +239,9 @@ export const api = {
       ...(input.conversationId === undefined
         ? {}
         : { conversationId: input.conversationId }),
+      ...(input.customAgentCode === undefined
+        ? {}
+        : { customAgentCode: input.customAgentCode }),
       turnId: input.turnId,
       text: input.text,
       channel: input.channel,
@@ -764,6 +767,8 @@ export const api = {
       missionKind,
       missionCodes,
     }),
+  deleteMission: (id: number): Promise<void> =>
+    call<void>("delete_mission", { id }),
 
   // agent missions
   listAgentMissions: (
