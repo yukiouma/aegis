@@ -16,8 +16,8 @@ use crate::domain::{
 };
 use crate::usecase::{
     AssigneeData as UcAssigneeData, BatchCreateMissions as UcBatchCreateMissions,
-    CreateIssue as UcCreateIssue, CreateMission as UcCreateMission, MissionIssueUsecase,
-    MissionUsecase, UsecaseError,
+    BatchMissionData as UcBatchMissionData, CreateIssue as UcCreateIssue,
+    CreateMission as UcCreateMission, MissionIssueUsecase, MissionUsecase, UsecaseError,
 };
 
 use crate::usecase::AssigneeView as UcAssigneeView;
@@ -131,7 +131,14 @@ where
                 UcBatchCreateMissions {
                     project_code: req.project_code,
                     mission_kind: req.mission_kind.into(),
-                    mission_codes: req.mission_codes,
+                    missions: req
+                        .missions
+                        .into_iter()
+                        .map(|m| UcBatchMissionData {
+                            mission_code: m.mission_code,
+                            mission_description: m.mission_description,
+                        })
+                        .collect(),
                 },
             )
             .await
@@ -412,6 +419,7 @@ fn map_error(e: UsecaseError) -> MissionApiError {
             | DomainError::EmptyMissionCodeAtPosition(_)
             | DomainError::EmptyMissionBatch
             | DomainError::EmptyMissionDescription
+            | DomainError::EmptyMissionDescriptionAtPosition(_)
             | DomainError::EmptyUserCode
             | DomainError::UnknownMissionKind(_)
             | DomainError::UnknownMissionRole(_) => MissionApiError::Validation(d.to_string()),

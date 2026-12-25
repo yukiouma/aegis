@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sqlx::PgPool;
 
-use mission::domain::{AssigneeNew, MissionKind, MissionNew, MissionRole};
+use mission::domain::{AssigneeNew, BatchMissionNew, MissionKind, MissionNew, MissionRole};
 use mission::{
     AssigneeRepo, AssigneeRepository, DomainError, IssueRepo, MissionIssueRepository, MissionRepo,
     MissionRepository,
@@ -212,7 +212,20 @@ async fn mission_bulk_create_lands_the_whole_batch() {
         let second = unique_code("bulk-b");
 
         let created = missions
-            .bulk_create("prj1", MissionKind::Crf, &[first.clone(), second.clone()])
+            .bulk_create(
+                "prj1",
+                MissionKind::Crf,
+                &[
+                    BatchMissionNew {
+                        mission_code: first.clone(),
+                        mission_description: None,
+                    },
+                    BatchMissionNew {
+                        mission_code: second.clone(),
+                        mission_description: None,
+                    },
+                ],
+            )
             .await
             .expect("bulk create");
         assert_eq!(created.len(), 2);
@@ -238,6 +251,54 @@ async fn mission_bulk_create_lands_the_whole_batch() {
 
 #[tokio::test]
 #[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn mission_bulk_create_lands_each_description() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let first = unique_code("bulk-described-a");
+        let second = unique_code("bulk-described-b");
+
+        let created = missions
+            .bulk_create(
+                "prj1",
+                MissionKind::Crf,
+                &[
+                    BatchMissionNew {
+                        mission_code: first.clone(),
+                        mission_description: Some("Build the AE form".into()),
+                    },
+                    BatchMissionNew {
+                        mission_code: second.clone(),
+                        mission_description: None,
+                    },
+                ],
+            )
+            .await
+            .expect("bulk create");
+        assert_eq!(created.len(), 2);
+
+        // Each description rides with its own mission's code.
+        let described = missions
+            .find_by_id(created[0].id)
+            .await
+            .expect("find_by_id mission");
+        assert_eq!(described.mission_code, first);
+        assert_eq!(
+            described.mission_description.as_deref(),
+            Some("Build the AE form")
+        );
+
+        let silent = missions
+            .find_by_id(created[1].id)
+            .await
+            .expect("find_by_id mission");
+        assert_eq!(silent.mission_code, second);
+        assert_eq!(silent.mission_description, None);
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
 async fn mission_bulk_create_duplicate_fails_the_whole_batch_and_names_the_code() {
     with_pool(|pool| async move {
         let missions = MissionRepo::new(pool.clone());
@@ -255,7 +316,20 @@ async fn mission_bulk_create_duplicate_fails_the_whole_batch_and_names_the_code(
 
         let free = unique_code("bulk-free");
         let err = missions
-            .bulk_create("prj1", MissionKind::Crf, &[free.clone(), taken.clone()])
+            .bulk_create(
+                "prj1",
+                MissionKind::Crf,
+                &[
+                    BatchMissionNew {
+                        mission_code: free.clone(),
+                        mission_description: None,
+                    },
+                    BatchMissionNew {
+                        mission_code: taken.clone(),
+                        mission_description: None,
+                    },
+                ],
+            )
             .await
             .expect_err("duplicate rejected");
         match err {
@@ -287,7 +361,20 @@ async fn mission_bulk_create_repeated_code_fails_the_whole_batch() {
             .bulk_create(
                 "prj1",
                 MissionKind::Crf,
-                &[other.clone(), code.clone(), code.clone()],
+                &[
+                    BatchMissionNew {
+                        mission_code: other.clone(),
+                        mission_description: None,
+                    },
+                    BatchMissionNew {
+                        mission_code: code.clone(),
+                        mission_description: None,
+                    },
+                    BatchMissionNew {
+                        mission_code: code.clone(),
+                        mission_description: None,
+                    },
+                ],
             )
             .await
             .expect_err("repeated code rejected");

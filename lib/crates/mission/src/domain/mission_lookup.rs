@@ -23,6 +23,19 @@ pub struct MissionNew {
     pub assignees: Vec<AssigneeNew>,
 }
 
+/// Persistence-input DTO for `MissionRepository::bulk_create` — one
+/// entry per mission in the batch: the code that names it and the
+/// description it carries.
+///
+/// It carries no assignee, and that is deliberate: the batch lays the
+/// missions down and the people are added afterwards, one mission at
+/// a time.
+#[derive(Debug, Clone)]
+pub struct BatchMissionNew {
+    pub mission_code: String,
+    pub mission_description: Option<String>,
+}
+
 /// Persistence-input DTO for `AssigneeRepository::add`
 /// (single-row insert used by the standalone `add_assignee` flow).
 #[derive(Debug, Clone)]
@@ -57,12 +70,14 @@ pub trait MissionRepository: Send + Sync {
     async fn create(&self, input: MissionNew) -> Result<Mission, DomainError>;
 
     /// Create several missions that share one project and one kind,
-    /// differing only in their mission code. Every mission is created
-    /// without an assignee.
+    /// differing in their mission code and their description. Every
+    /// mission is created without an assignee.
     ///
     /// The project's code and the kind are stated once, for the whole
     /// batch, so the port itself cannot vary them from one mission to
-    /// the next.
+    /// the next. Each entry carries its own code and its own
+    /// description, so a description cannot be attached to the wrong
+    /// mission.
     ///
     /// The write is atomic: a code that is already taken — against the
     /// stored missions or against another code in the same batch —
@@ -72,7 +87,7 @@ pub trait MissionRepository: Send + Sync {
         &self,
         project_code: &str,
         mission_kind: MissionKind,
-        mission_codes: &[String],
+        missions: &[BatchMissionNew],
     ) -> Result<Vec<Mission>, DomainError>;
 
     async fn find_by_id(&self, id: i64) -> Result<Mission, DomainError>;

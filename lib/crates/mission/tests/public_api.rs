@@ -6,8 +6,8 @@
 
 use apis::mission::{
     Actor, AppendCommentRequest, AssigneeData, AssigneeView as ApiAssigneeView,
-    BatchCreateMissionsRequest, CloseIssueRequest, CreateIssueRequest, CreateMissionRequest,
-    IssueCommentView as ApiIssueCommentView, IssueState as ApiIssueState,
+    BatchCreateMissionsRequest, BatchMissionData, CloseIssueRequest, CreateIssueRequest,
+    CreateMissionRequest, IssueCommentView as ApiIssueCommentView, IssueState as ApiIssueState,
     IssueView as ApiIssueView, ListIssuesByMissionRequest, MissionApiError,
     MissionKind as ApiMissionKind, MissionRole as ApiMissionRole, MissionService,
     MissionView as ApiMissionView, ReopenIssueRequest, UpdateIssueDescriptionRequest,
@@ -301,11 +301,27 @@ fn the_batch_request_has_its_documented_shape() {
     let req = BatchCreateMissionsRequest {
         project_code: "p1".into(),
         mission_kind: ApiMissionKind::Crf,
-        mission_codes: vec!["m1".into(), "m2".into()],
+        missions: vec![
+            BatchMissionData {
+                mission_code: "m1".into(),
+                mission_description: Some("Build the AE form".into()),
+            },
+            BatchMissionData {
+                mission_code: "m2".into(),
+                mission_description: None,
+            },
+        ],
     };
     assert_eq!(req.project_code, "p1");
     assert_eq!(req.mission_kind, ApiMissionKind::Crf);
-    assert_eq!(req.mission_codes, vec!["m1".to_string(), "m2".to_string()]);
+    assert_eq!(req.missions.len(), 2);
+    assert_eq!(req.missions[0].mission_code, "m1");
+    assert_eq!(
+        req.missions[0].mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+    assert_eq!(req.missions[1].mission_code, "m2");
+    assert_eq!(req.missions[1].mission_description, None);
 }
 
 #[test]
@@ -313,11 +329,16 @@ fn the_batch_command_has_its_documented_shape() {
     let cmd = BatchCreateMissions {
         project_code: "p1".into(),
         mission_kind: MissionKind::Crf,
-        mission_codes: vec!["m1".into()],
+        missions: vec![mission::usecase::BatchMissionData {
+            mission_code: "m1".into(),
+            mission_description: None,
+        }],
     };
     assert_eq!(cmd.project_code, "p1");
     assert_eq!(cmd.mission_kind, MissionKind::Crf);
-    assert_eq!(cmd.mission_codes, vec!["m1".to_string()]);
+    assert_eq!(cmd.missions.len(), 1);
+    assert_eq!(cmd.missions[0].mission_code, "m1");
+    assert_eq!(cmd.missions[0].mission_description, None);
 }
 
 #[test]

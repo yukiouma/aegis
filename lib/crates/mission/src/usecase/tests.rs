@@ -2,7 +2,7 @@ use apis::mission::Actor;
 
 use crate::domain::{Assignee, AssigneeNew, DomainError, IssueState, MissionKind, MissionRole};
 use crate::usecase::{
-    BatchCreateMissions, CreateIssue, CreateMission, MissionIssueUsecase,
+    BatchCreateMissions, BatchMissionData, CreateIssue, CreateMission, MissionIssueUsecase,
     MissionIssueUsecaseConfig, MissionUsecase, MissionUsecaseConfig, UsecaseError,
 };
 
@@ -10,6 +10,15 @@ use crate::usecase::{
 #[allow(clippy::duplicate_mod)]
 mod test_support;
 use test_support::{FakeAssigneeRepo, FakeIssueRepo, FakeMissionRepo, FakeProject, FakeUser};
+
+/// One mission in a batch. The description is left out when there is
+/// none.
+fn batch_mission(code: &str, description: Option<&str>) -> BatchMissionData {
+    BatchMissionData {
+        mission_code: code.to_string(),
+        mission_description: description.map(str::to_string),
+    }
+}
 
 fn usecase() -> MissionUsecase<FakeMissionRepo, FakeAssigneeRepo, FakeProject, FakeUser> {
     MissionUsecase::new(MissionUsecaseConfig {
@@ -176,7 +185,7 @@ async fn batch_create_missions_creates_one_mission_per_code() {
             BatchCreateMissions {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c1".into(), "c2".into()],
+                missions: vec![batch_mission("c1", None), batch_mission("c2", None)],
             },
         )
         .await
@@ -190,6 +199,57 @@ async fn batch_create_missions_creates_one_mission_per_code() {
 }
 
 #[tokio::test]
+async fn batch_create_missions_gives_each_mission_its_own_description() {
+    let uc = usecase();
+    let views = uc
+        .batch_create_missions(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            BatchCreateMissions {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                missions: vec![
+                    batch_mission("c1", Some("Build the AE form")),
+                    batch_mission("c2", None),
+                ],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(views.len(), 2);
+    assert_eq!(views[0].mission_code, "c1");
+    assert_eq!(
+        views[0].mission_description.as_deref(),
+        Some("Build the AE form")
+    );
+    assert_eq!(views[1].mission_code, "c2");
+    assert_eq!(views[1].mission_description, None);
+}
+
+#[tokio::test]
+async fn batch_create_missions_rejects_a_blank_description_by_its_position() {
+    let uc = usecase();
+    let err = uc
+        .batch_create_missions(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            BatchCreateMissions {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                missions: vec![batch_mission("c1", None), batch_mission("c2", Some("   "))],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        UsecaseError::Domain(DomainError::EmptyMissionDescriptionAtPosition(1))
+    ));
+}
+
+#[tokio::test]
 async fn batch_create_missions_enforces_leadership() {
     let uc = usecase();
     let err = uc
@@ -200,7 +260,7 @@ async fn batch_create_missions_enforces_leadership() {
             BatchCreateMissions {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c1".into()],
+                missions: vec![batch_mission("c1", None)],
             },
         )
         .await
@@ -219,7 +279,7 @@ async fn batch_create_missions_refuses_an_empty_batch() {
             BatchCreateMissions {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec![],
+                missions: vec![],
             },
         )
         .await
@@ -241,7 +301,7 @@ async fn batch_create_missions_refuses_a_blank_code_and_names_its_position() {
             BatchCreateMissions {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c1".into(), "   ".into()],
+                missions: vec![batch_mission("c1", None), batch_mission("   ", None)],
             },
         )
         .await
@@ -263,7 +323,11 @@ async fn batch_create_missions_refuses_a_code_repeated_in_the_batch() {
             BatchCreateMissions {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c1".into(), "c2".into(), "c1".into()],
+                missions: vec![
+                    batch_mission("c1", None),
+                    batch_mission("c2", None),
+                    batch_mission("c1", None),
+                ],
             },
         )
         .await
@@ -301,7 +365,7 @@ async fn batch_create_missions_refuses_a_code_already_taken() {
             BatchCreateMissions {
                 project_code: "p1".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c2".into(), "c1".into()],
+                missions: vec![batch_mission("c2", None), batch_mission("c1", None)],
             },
         )
         .await
@@ -340,7 +404,7 @@ async fn batch_create_missions_tells_the_caller_the_project_does_not_exist() {
             BatchCreateMissions {
                 project_code: "p2".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c1".into()],
+                missions: vec![batch_mission("c1", None)],
             },
         )
         .await
@@ -362,7 +426,7 @@ async fn batch_create_missions_refuses_a_non_leader_before_it_looks_the_project_
             BatchCreateMissions {
                 project_code: "p2".into(),
                 mission_kind: MissionKind::Crf,
-                mission_codes: vec!["c1".into()],
+                missions: vec![batch_mission("c1", None)],
             },
         )
         .await

@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 
 use crate::domain::{
-    AssigneeNew, DomainError, Mission, MissionKind, MissionNew, MissionRepository,
+    AssigneeNew, BatchMissionNew, DomainError, Mission, MissionKind, MissionNew, MissionRepository,
 };
 
 use super::map_db_error;
@@ -84,21 +84,22 @@ impl MissionRepository for MissionRepo {
         &self,
         project_code: &str,
         mission_kind: MissionKind,
-        mission_codes: &[String],
+        missions: &[BatchMissionNew],
     ) -> Result<Vec<Mission>, DomainError> {
-        if mission_codes.is_empty() {
+        if missions.is_empty() {
             return Ok(vec![]);
         }
 
         let mut tx = self.pool.begin().await.map_err(map_db_error)?;
 
         let mut qb = sqlx::QueryBuilder::new(
-            "INSERT INTO missions (project_code, mission_kind, mission_code) ",
+            "INSERT INTO missions (project_code, mission_kind, mission_code, mission_description) ",
         );
-        qb.push_values(mission_codes, |mut b, code| {
+        qb.push_values(missions, |mut b, entry| {
             b.push_bind(project_code)
                 .push_bind(mission_kind.as_str())
-                .push_bind(code);
+                .push_bind(&entry.mission_code)
+                .push_bind(&entry.mission_description);
         });
         qb.push(
             " ON CONFLICT (project_code, mission_kind, mission_code) DO NOTHING \
@@ -112,8 +113,9 @@ impl MissionRepository for MissionRepo {
             .await
             .map_err(map_db_error)?;
 
-        if rows.len() != mission_codes.len() {
-            let duplicate = first_skipped_code(mission_codes, &rows).map(str::to_string);
+        if rows.len() != missions.len() {
+            let requested: Vec<String> = missions.iter().map(|m| m.mission_code.clone()).collect();
+            let duplicate = first_skipped_code(&requested, &rows).map(str::to_string);
             tx.rollback().await.map_err(map_db_error)?;
             return Err(match duplicate {
                 Some(mission_code) => DomainError::DuplicateMission {

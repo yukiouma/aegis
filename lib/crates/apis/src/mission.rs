@@ -220,16 +220,28 @@ pub struct AssigneeData {
     pub role: MissionRole,
 }
 
+/// One mission inside a [`BatchCreateMissionsRequest`] — the code
+/// that names it and the description it carries.
+///
+/// The description is optional: a mission in a batch may have nothing
+/// to say. A description that is present but says nothing is refused.
+#[derive(Debug, Clone)]
+pub struct BatchMissionData {
+    pub mission_code: String,
+    pub mission_description: Option<String>,
+}
+
 /// Input DTO for [`MissionService::batch_create_missions`].
 ///
 /// Every mission in the batch shares one project and one kind, and
-/// differs only in its mission code. A batch-created mission carries
-/// no assignee — people are added afterwards, one mission at a time.
+/// differs in its code and its description. A batch-created mission
+/// carries no assignee — people are added afterwards, one mission at
+/// a time.
 #[derive(Debug, Clone)]
 pub struct BatchCreateMissionsRequest {
     pub project_code: String,
     pub mission_kind: MissionKind,
-    pub mission_codes: Vec<String>,
+    pub missions: Vec<BatchMissionData>,
 }
 
 /// Query for [`MissionService::list_missions_by_project`].

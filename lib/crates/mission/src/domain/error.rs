@@ -62,6 +62,12 @@ pub enum DomainError {
     #[error("mission description must not be empty")]
     EmptyMissionDescription,
 
+    /// The mission description at this position in a batch is blank.
+    /// The position is the only thing that can identify the offending
+    /// entry — a blank description names nothing.
+    #[error("mission description at position {0} must not be empty")]
+    EmptyMissionDescriptionAtPosition(usize),
+
     #[error("issue description must not be empty")]
     EmptyIssueDescription,
 

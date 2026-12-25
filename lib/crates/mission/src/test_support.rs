@@ -12,9 +12,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
 use crate::domain::{
-    Assignee, AssigneeNew, AssigneeRepository, DomainError, IssueComment, Mission, MissionIssue,
-    MissionIssueNew, MissionIssueRepository, MissionKind, MissionNew, MissionRepository,
-    MissionRole, ProjectLookup, UserLookup,
+    Assignee, AssigneeNew, AssigneeRepository, BatchMissionNew, DomainError, IssueComment, Mission,
+    MissionIssue, MissionIssueNew, MissionIssueRepository, MissionKind, MissionNew,
+    MissionRepository, MissionRole, ProjectLookup, UserLookup,
 };
 
 /// Shared `(mission_id, assignee)` store used by both
@@ -97,37 +97,37 @@ impl MissionRepository for FakeMissionRepo {
         &self,
         project_code: &str,
         mission_kind: MissionKind,
-        mission_codes: &[String],
+        missions: &[BatchMissionNew],
     ) -> Result<Vec<Mission>, DomainError> {
         let now: DateTime<Utc> = Utc::now();
         let mut g = self.missions.lock().unwrap();
 
-        let mut seen: Vec<&str> = Vec::with_capacity(mission_codes.len());
-        for code in mission_codes {
+        let mut seen: Vec<&str> = Vec::with_capacity(missions.len());
+        for entry in missions {
             let taken = g.iter().any(|m| {
                 m.project_code == project_code
                     && m.mission_kind == mission_kind
-                    && m.mission_code == *code
-            }) || seen.contains(&code.as_str());
+                    && m.mission_code == entry.mission_code
+            }) || seen.contains(&entry.mission_code.as_str());
             if taken {
                 return Err(DomainError::DuplicateMission {
                     project_code: project_code.to_string(),
                     mission_kind,
-                    mission_code: code.clone(),
+                    mission_code: entry.mission_code.clone(),
                 });
             }
-            seen.push(code.as_str());
+            seen.push(entry.mission_code.as_str());
         }
 
-        let mut created = Vec::with_capacity(mission_codes.len());
-        for code in mission_codes {
+        let mut created = Vec::with_capacity(missions.len());
+        for entry in missions {
             let id = self.next_id.fetch_add(1, Ordering::SeqCst) as i64;
             let m = Mission::for_repository(
                 id,
                 project_code.to_string(),
                 mission_kind,
-                code.clone(),
-                None,
+                entry.mission_code.clone(),
+                entry.mission_description.clone(),
                 vec![],
                 now,
                 now,

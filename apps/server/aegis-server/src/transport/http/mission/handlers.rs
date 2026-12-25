@@ -108,7 +108,14 @@ pub async fn batch_create_missions(
             BatchCreateMissionsRequest {
                 project_code: req.project_code,
                 mission_kind: req.mission_kind.into(),
-                mission_codes: req.mission_codes,
+                missions: req
+                    .missions
+                    .into_iter()
+                    .map(|m| apis::mission::BatchMissionData {
+                        mission_code: m.mission_code,
+                        mission_description: m.mission_description,
+                    })
+                    .collect(),
             },
         )
         .await?;
@@ -910,12 +917,24 @@ mod tests {
         assert_eq!(body["code"], "validation_failed");
     }
 
-    fn batch_request(codes: serde_json::Value) -> serde_json::Value {
+    /// The body of a batch create. The batch is a list of missions,
+    /// each with its own code and its own optional description.
+    fn batch_request(missions: serde_json::Value) -> serde_json::Value {
         serde_json::json!({
             "projectCode": "p1",
             "missionKind": "crf",
-            "missionCodes": codes
+            "missions": missions
         })
+    }
+
+    /// One mission in a batch, in the wire's shape. The description is
+    /// left out entirely when there is none.
+    fn batch_mission(code: &str, description: Option<&str>) -> serde_json::Value {
+        let mut mission = serde_json::json!({ "missionCode": code });
+        if let Some(d) = description {
+            mission["missionDescription"] = serde_json::Value::String(d.to_string());
+        }
+        mission
     }
 
     #[tokio::test]
@@ -932,7 +951,10 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1", "c2"]))),
+                Some(batch_request(serde_json::json!([
+                    batch_mission("c1", None),
+                    batch_mission("c2", None)
+                ]))),
             ))
             .await
             .unwrap();
@@ -959,18 +981,25 @@ mod tests {
         app.oneshot(authed(
             "POST",
             "/api/mission/batch",
-            Some(batch_request(serde_json::json!(["c1", "c2"]))),
+            Some(batch_request(serde_json::json!([
+                batch_mission("c1", None),
+                batch_mission("c2", None)
+            ]))),
         ))
         .await
         .unwrap();
 
-        // The project, the kind and the codes come from the payload.
+        // The project, the kind and the missions come from the payload.
         let recorded = svc.last_batch.lock().unwrap().clone().unwrap();
         assert_eq!(recorded.project_code, "p1");
         assert_eq!(recorded.mission_kind, apis::mission::MissionKind::Crf);
         assert_eq!(
-            recorded.mission_codes,
-            vec!["c1".to_string(), "c2".to_string()]
+            recorded
+                .missions
+                .iter()
+                .map(|m| m.mission_code.as_str())
+                .collect::<Vec<_>>(),
+            vec!["c1", "c2"]
         );
         // The actor still comes from the caller's session — it is what
         // the authority rule is checked against.
@@ -978,6 +1007,64 @@ mod tests {
             svc.last_actor.lock().unwrap().clone().as_deref(),
             Some("u1")
         );
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_takes_each_description_from_the_payload() {
+        let mission = MockMissionService {
+            batch: Some(vec![sample_mission()]),
+            ..Default::default()
+        };
+        let svc = Arc::new(mission);
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        app.oneshot(authed(
+            "POST",
+            "/api/mission/batch",
+            Some(batch_request(serde_json::json!([
+                batch_mission("c1", Some("Build the AE form")),
+                batch_mission("c2", None),
+            ]))),
+        ))
+        .await
+        .unwrap();
+
+        // Each description rides with its own mission's code, so a
+        // description cannot be attached to the wrong mission.
+        let recorded = svc.last_batch.lock().unwrap().clone().unwrap();
+        assert_eq!(recorded.missions.len(), 2);
+        assert_eq!(recorded.missions[0].mission_code, "c1");
+        assert_eq!(
+            recorded.missions[0].mission_description.as_deref(),
+            Some("Build the AE form")
+        );
+        assert_eq!(recorded.missions[1].mission_code, "c2");
+        assert_eq!(recorded.missions[1].mission_description, None);
+    }
+
+    #[tokio::test]
+    async fn batch_create_missions_refuses_the_codes_only_body() {
+        let state = test_state(MockMissionService::default());
+        let app = app(state);
+
+        // The batch used to be a list of codes. It is now a list of
+        // missions, and the old shape is no longer a batch — pinned
+        // here so that nobody adds it back as a convenience.
+        let response = app
+            .oneshot(authed(
+                "POST",
+                "/api/mission/batch",
+                Some(serde_json::json!({
+                    "projectCode": "p1",
+                    "missionKind": "crf",
+                    "missionCodes": ["c1", "c2"]
+                })),
+            ))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), AxStatus::UNPROCESSABLE_ENTITY);
     }
 
     #[tokio::test]
@@ -996,7 +1083,9 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1"]))),
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1", None
+                )]))),
             ))
             .await
             .unwrap();
@@ -1021,7 +1110,10 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1", "  "]))),
+                Some(batch_request(serde_json::json!([
+                    batch_mission("c1", None),
+                    batch_mission("  ", None)
+                ]))),
             ))
             .await
             .unwrap();
@@ -1048,7 +1140,9 @@ mod tests {
             .oneshot(authed(
                 "POST",
                 "/api/mission/batch",
-                Some(batch_request(serde_json::json!(["c1"]))),
+                Some(batch_request(serde_json::json!([batch_mission(
+                    "c1", None
+                )]))),
             ))
             .await
             .unwrap();

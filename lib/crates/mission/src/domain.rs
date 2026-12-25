@@ -28,7 +28,7 @@ pub use issue_state::IssueState;
 pub use mission::Mission;
 pub use mission_kind::MissionKind;
 pub use mission_lookup::{
-    AssigneeNew, AssigneeRepository, MissionNew, MissionRepository,
+    AssigneeNew, AssigneeRepository, BatchMissionNew, MissionNew, MissionRepository,
     assignees_within_mission_are_unique,
 };
 pub use mission_role::MissionRole;
