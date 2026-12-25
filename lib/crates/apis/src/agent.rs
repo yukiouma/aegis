@@ -602,8 +602,8 @@ pub struct UpdateAgentMissionSummaryRequest {
 /// Input for [`AgentMissionService::create_agent_mission_attempt`].
 ///
 /// The owner is the caller's own code, or the reserved `system` word
-/// for the work the application does on its own — and only an admin or
-/// a root may record work under that word.
+/// for the work the application does on its own — and only a leader of
+/// the project the work belongs to may record work under that word.
 #[derive(Debug, Clone)]
 pub struct CreateAgentMissionAttemptRequest {
     pub agent_mission_id: Uuid,
@@ -921,8 +921,9 @@ pub trait AgentMissionService: Send + Sync {
     /// mission.
     ///
     /// The owner must be the caller's own code, or the reserved
-    /// `system` word — which only an admin or a root may record work
-    /// under. One owner holds one attempt on one agent mission.
+    /// `system` word — which only a leader of the project the work
+    /// belongs to may record work under. One owner holds one attempt
+    /// on one agent mission.
     async fn create_agent_mission_attempt(
         &self,
         actor: &Actor,
@@ -930,6 +931,9 @@ pub trait AgentMissionService: Send + Sync {
     ) -> Result<AgentMissionAttemptView, AgentApiError>;
 
     /// One attempt by its id.
+    ///
+    /// The attempt is for the owner who holds it, and for a leader of
+    /// the project when the application owns it.
     async fn get_agent_mission_attempt(
         &self,
         actor: &Actor,
@@ -938,8 +942,9 @@ pub trait AgentMissionService: Send + Sync {
 
     /// The attempts made on one agent mission.
     ///
-    /// A leader of the project sees all of them; anybody else sees
-    /// only their own.
+    /// A leader of the project sees their own attempts and the
+    /// application's own; anybody else sees only their own. A
+    /// colleague's attempt is nobody else's business.
     async fn list_agent_mission_attempts(
         &self,
         actor: &Actor,
@@ -947,6 +952,9 @@ pub trait AgentMissionService: Send + Sync {
     ) -> Result<Vec<AgentMissionAttemptView>, AgentApiError>;
 
     /// Remove an attempt.
+    ///
+    /// The owner who holds it may remove it, and so may a leader of
+    /// the project when the application owns it.
     async fn delete_agent_mission_attempt(
         &self,
         actor: &Actor,
