@@ -29,7 +29,7 @@ import {
 } from "../components";
 import {
   useCreateCrfForm,
-  useCrfFormCodesByProject,
+  useCrfFormWorkByProject,
   useDeleteCrfForm,
   useListCrfForms,
   useListCrfVersions,
@@ -161,9 +161,10 @@ export function CrfFormListPage() {
   const formsQuery = useListCrfForms(selectedVersionId);
   const allRows = formsQuery.data ?? [];
 
-  // The codes of the project's forms, across its versions: a mission
-  // is the project's, and it is named by a form's code.
-  const projectFormCodes = useCrfFormCodesByProject(projectCode);
+  // The project's forms, across its versions: a mission is the
+  // project's, and it is named by a form's code. The form's name
+  // becomes the mission's description.
+  const projectFormWork = useCrfFormWorkByProject(projectCode, selectedVersionId);
 
   // The handover to the mission assignment page. It reads the
   // project's missions — the page's "Involved" filter reads them too —
@@ -178,8 +179,8 @@ export function CrfFormListPage() {
   } = useMissionAssignmentHandover({
     projectCode,
     kind: "crf",
-    codes: projectFormCodes.codes,
-    codesLoading: projectFormCodes.loading,
+    work: projectFormWork.work,
+    workLoading: projectFormWork.loading,
   });
 
   // Page-owned filter state (drawer is fully controlled).
@@ -273,7 +274,9 @@ export function CrfFormListPage() {
    */
   const handleCreateAgentMissions = useCallback(() => {
     const taken = new Set(agentMissions.map((mission) => mission.missionCode));
-    const codes = projectFormCodes.codes.filter((code) => !taken.has(code));
+    const codes = projectFormWork.work
+      .filter((form) => !taken.has(form.code))
+      .map((form) => form.code);
     if (codes.length === 0) {
       goToAgentMissions();
       return;
@@ -285,7 +288,7 @@ export function CrfFormListPage() {
         goToAgentMissions();
       },
     });
-  }, [projectFormCodes, agentMissions, batchCreate, goToAgentMissions]);
+  }, [projectFormWork, agentMissions, batchCreate, goToAgentMissions]);
 
   const createMutation = useCreateCrfForm();
   const updateMutation = useUpdateCrfForm();
@@ -360,7 +363,7 @@ export function CrfFormListPage() {
             aria-label={t("crf.toolbar.agentMissions")}
             // The control cannot know which codes to create until the
             // project's forms are read.
-            disabled={projectFormCodes.loading}
+            disabled={projectFormWork.loading}
             onClick={handleCreateAgentMissions}
           >
             <SmartToyIcon />

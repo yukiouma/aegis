@@ -7,6 +7,20 @@ import { useIsProjectLeader } from "./leader";
 import { useBatchCreateMissions, useListMissionsByProject } from "./missions";
 
 /**
+ * A piece of the project's work, by its code and the text that becomes
+ * the mission's description.
+ *
+ * A piece of work with no text gives its mission no description, which
+ * is the normal case for a mission.
+ */
+export interface MissionWork {
+  /** The code the mission is named by. */
+  code: string;
+  /** What the work is — a form's name, a domain's description. */
+  description?: string | null;
+}
+
+/**
  * The handover from a list page to the mission assignment page.
  *
  * A mission is named by its project, its kind and its code, and the
@@ -20,6 +34,10 @@ import { useBatchCreateMissions, useListMissionsByProject } from "./missions";
  * batch, and then goes to the page. The batch is atomic: a code that
  * is already taken fails the whole batch and none of them is made.
  *
+ * The work's own text becomes the mission's description: a form's name
+ * says what the form is, and a domain's description says what the
+ * domain is, so the mission says what it is for from the first.
+ *
  * Only a leader may make a mission, so only a leader makes them: a
  * member who is not one is taken straight to the page, and sees the
  * missions that exist.
@@ -27,15 +45,18 @@ import { useBatchCreateMissions, useListMissionsByProject } from "./missions";
 export function useMissionAssignmentHandover({
   projectCode,
   kind,
-  codes,
-  codesLoading,
+  work,
+  workLoading,
 }: {
   projectCode: string;
   kind: MissionKind;
-  /** The codes of the project's work — a form's code, a domain's code. */
-  codes: string[];
-  /** Whether those codes are still being read. */
-  codesLoading: boolean;
+  /**
+   * The project's work — a form or a domain — by its code and the text
+   * that becomes the mission's description.
+   */
+  work: MissionWork[];
+  /** Whether that work is still being read. */
+  workLoading: boolean;
 }) {
   const navigate = useNavigate();
 
@@ -86,19 +107,30 @@ export function useMissionAssignmentHandover({
       return;
     }
     const taken = new Set(missions.map((mission) => mission.missionCode));
-    const missing = codes.filter((code) => !taken.has(code));
+    const missing = work.filter((item) => !taken.has(item.code));
     if (missing.length === 0) {
       goToThePage();
       return;
     }
     setCreating(true);
-    createMissions.mutate(missing, {
-      onSuccess: () => {
-        setCreating(false);
-        goToThePage();
+    // One mission per piece of work, carrying the work's own text: a
+    // form's name says what the form is, and a domain's description
+    // says what the domain is.
+    createMissions.mutate(
+      missing.map((item) => ({
+        missionCode: item.code,
+        // A description that says nothing is refused by the domain, so
+        // a blank one is sent as no description at all.
+        missionDescription: item.description?.trim() || null,
+      })),
+      {
+        onSuccess: () => {
+          setCreating(false);
+          goToThePage();
+        },
       },
-    });
-  }, [canManage, missions, codes, createMissions, goToThePage]);
+    );
+  }, [canManage, missions, work, createMissions, goToThePage]);
 
   return {
     /** The project's missions of the kind. */
@@ -113,7 +145,7 @@ export function useMissionAssignmentHandover({
      * batch, and the reader would be told the batch was refused for a
      * reason that is not true.
      */
-    ready: !canManage || (takenAreKnown && !codesLoading),
+    ready: !canManage || (takenAreKnown && !workLoading),
     /** The missions are being made. */
     creating,
     /** What went wrong, if something did. */

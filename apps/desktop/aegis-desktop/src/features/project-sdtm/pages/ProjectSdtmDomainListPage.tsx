@@ -26,7 +26,7 @@ import {
   useDeleteProjectSdtmDomain,
   useListProjectSdtmDomains,
   useListProjectSdtmVersions,
-  useProjectSdtmDomainCodesByProject,
+  useProjectSdtmDomainWorkByProject,
 } from "../data";
 import {
   CreateMissionsDialog,
@@ -84,9 +84,20 @@ export function ProjectSdtmDomainListPage() {
   const domainsQuery = useListProjectSdtmDomains(selectedVersionId);
   const allRows = domainsQuery.data ?? [];
 
-  // The codes of the project's domains, across its versions: a mission
-  // is the project's, and it is named by a domain's code.
-  const domainCodes = useProjectSdtmDomainCodesByProject(projectCode);
+  // The SDTM model this project is aligned to: the resolved model
+  // version, the project's language, and the model domains that the
+  // add drawer offers as the source of a new domain's code.
+  const sdtmContext = useSdtmContext(projectCode);
+  const language = sdtmContext.language;
+
+  // The project's domains, across its versions: a mission is the
+  // project's, and it is named by a domain's code. The domain's
+  // description becomes the mission's description.
+  const domainWork = useProjectSdtmDomainWorkByProject(
+    projectCode,
+    selectedVersionId,
+    language,
+  );
 
   // The handover to the mission assignment page. It reads the
   // project's missions — the list's assignee filter reads them too —
@@ -101,15 +112,9 @@ export function ProjectSdtmDomainListPage() {
   } = useMissionAssignmentHandover({
     projectCode,
     kind: "sdtm",
-    codes: domainCodes.codes,
-    codesLoading: domainCodes.loading,
+    work: domainWork.work,
+    workLoading: domainWork.loading,
   });
-
-  // The SDTM model this project is aligned to: the resolved model
-  // version, the project's language, and the model domains that the
-  // add drawer offers as the source of a new domain's code.
-  const sdtmContext = useSdtmContext(projectCode);
-  const language = sdtmContext.language;
 
   // Project membership — the candidate list for the assignee filter.
   const members = useProjectMembers(projectCode, { enabled: true });

@@ -1,5 +1,7 @@
 //! Mission + assignee CRUD. Wire DTOs mirror the server's
-//! `apps/server/aegis-server/src/transport/http/dto.rs` lines 1872–2028.
+//! `apps/server/aegis-server/src/transport/http/dto.rs` lines 2460-2653 —
+//! the "Mission wire DTOs" section, from the kind and role enums to the
+//! batch body.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -47,6 +49,14 @@ pub struct MissionViewResponse {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Absent when there is
+    /// nothing to say.
+    ///
+    /// The server always sends the key, `null` when the mission has no
+    /// description. It defaults here so that a server which has not
+    /// learned the description yet still parses.
+    #[serde(default)]
+    pub mission_description: Option<String>,
     pub assignees: Vec<AssigneeViewResponse>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -64,25 +74,48 @@ pub struct CreateMissionRequest {
     pub project_code: String,
     pub mission_kind: MissionKind,
     pub mission_code: String,
+    /// Free text saying what the mission is for. Absent when the leader
+    /// had nothing to say.
+    #[serde(default)]
+    pub mission_description: Option<String>,
     pub assignees: Vec<AssigneeDataArg>,
+}
+
+/// One mission in a batch create — the code that names it and the
+/// description it carries.
+///
+/// The description is optional: a mission in a batch may have nothing to
+/// say. A batch is machine-made in the desktop, so it sends no description
+/// at all, but the wire carries the slot because the server's body has
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchMissionRequest {
+    pub mission_code: String,
+    #[serde(default)]
+    pub mission_description: Option<String>,
 }
 
 /// The body of a batch mission create.
 ///
 /// Every mission in the batch shares one project and one kind, and
-/// differs only in its mission code. A batch-created mission carries no
-/// assignee.
+/// differs only in its mission code and its description. A batch-created
+/// mission carries no assignee.
+///
+/// The body is a list of missions, not a list of codes. The codes-only
+/// body the server used to take is refused with a 422, and the desktop
+/// was still sending it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatchCreateMissionsRequest {
     pub project_code: String,
     pub mission_kind: MissionKind,
-    pub mission_codes: Vec<String>,
+    pub missions: Vec<BatchMissionRequest>,
 }
 
 // ===========================================================================
 // Mission-issue wire DTOs — mirror `apps/server/aegis-server/src/transport/
-// http/dto.rs` lines 2112-2249. State is snake_case so the TS client can
+// http/dto.rs` lines 2654-2793. State is snake_case so the TS client can
 // `switch` directly; the rest is camelCase per CLAUDE.md §"Wire DTOs are
 // duplicated by hand".
 // ===========================================================================
@@ -346,7 +379,7 @@ mod tests {
     use super::*;
     use crate::http::client::{HttpClient, MemoryStore, TokenStore};
     use std::sync::Arc;
-    use wiremock::matchers::{header, method, path};
+    use wiremock::matchers::{body_json, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test]
@@ -423,6 +456,7 @@ mod tests {
             project_code: "p1".into(),
             mission_kind: MissionKind::Crf,
             mission_code: "AE".into(),
+            mission_description: Some("Build the AE form".into()),
             assignees: vec![AssigneeDataArg {
                 user_code: "u1".into(),
                 role: MissionRole::Dev,
@@ -462,6 +496,155 @@ mod tests {
         assert_eq!(m.mission_kind, MissionKind::Crf);
         assert_eq!(m.assignees.len(), 1);
         assert_eq!(m.assignees[0].role, MissionRole::Qc);
+    }
+
+    #[test]
+    fn mission_view_response_reads_the_description() {
+        // A mission's description is free text saying what the mission is
+        // for. The server always sends the key: `null` when the mission
+        // has none, so the absence reads as an absence and not as an
+        // empty string.
+        let with = r#"{
+            "id": 42,
+            "projectCode": "p1",
+            "missionKind": "crf",
+            "missionCode": "AE",
+            "missionDescription": "Build the AE form",
+            "assignees": [],
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }"#;
+        let m: MissionViewResponse = serde_json::from_str(with).unwrap();
+        assert_eq!(m.mission_description.as_deref(), Some("Build the AE form"));
+
+        let without = r#"{
+            "id": 42,
+            "projectCode": "p1",
+            "missionKind": "crf",
+            "missionCode": "AE",
+            "missionDescription": null,
+            "assignees": [],
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }"#;
+        let m: MissionViewResponse = serde_json::from_str(without).unwrap();
+        assert_eq!(m.mission_description, None);
+    }
+
+    #[test]
+    fn mission_view_response_parses_when_the_description_is_absent() {
+        // The desktop and the server are versioned separately, and a
+        // server that has not learned the description yet should not cost
+        // the reader the whole list.
+        let j = r#"{
+            "id": 42,
+            "projectCode": "p1",
+            "missionKind": "crf",
+            "missionCode": "AE",
+            "assignees": [],
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }"#;
+        let m: MissionViewResponse = serde_json::from_str(j).unwrap();
+        assert_eq!(m.mission_description, None);
+    }
+
+    #[tokio::test]
+    async fn create_mission_sends_the_description_the_leader_wrote() {
+        // A mission's description is written when the mission is created,
+        // so the create body carries it.
+        let server = MockServer::start().await;
+        let store = Arc::new(MemoryStore::default());
+        store.set_access_token("AT").await.unwrap();
+        let m = Mock::given(method("POST"))
+            .and(path("/api/mission"))
+            .and(body_json(serde_json::json!({
+                "projectCode": "p1",
+                "missionKind": "crf",
+                "missionCode": "AE",
+                "missionDescription": "Build the AE form",
+                "assignees": [],
+            })))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+                "id": 1,
+                "projectCode": "p1",
+                "missionKind": "crf",
+                "missionCode": "AE",
+                "missionDescription": "Build the AE form",
+                "assignees": [],
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-01T00:00:00Z",
+            })));
+        server.register(m).await;
+        let c = HttpClient::new(server.uri(), store);
+
+        let result = create_mission(
+            &c,
+            CreateMissionRequest {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                mission_code: "AE".into(),
+                mission_description: Some("Build the AE form".into()),
+                assignees: vec![],
+            },
+        )
+        .await;
+
+        assert!(
+            result.is_ok(),
+            "create_mission must send the description; got {result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_create_sends_the_missions_the_server_accepts() {
+        // The server's batch body is a list of missions, each with its
+        // own code and its own optional description. The codes-only body
+        // it used to take is refused with a 422, and the desktop was
+        // still sending it — so the handover that makes the missing
+        // missions failed outright.
+        let server = MockServer::start().await;
+        let store = Arc::new(MemoryStore::default());
+        store.set_access_token("AT").await.unwrap();
+        let m = Mock::given(method("POST"))
+            .and(path("/api/mission/batch"))
+            .and(body_json(serde_json::json!({
+                "projectCode": "p1",
+                "missionKind": "crf",
+                "missions": [
+                    { "missionCode": "AE", "missionDescription": null },
+                    { "missionCode": "DM", "missionDescription": "Build the data model" },
+                ],
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "missions": [],
+            })));
+        server.register(m).await;
+        let c = HttpClient::new(server.uri(), store);
+
+        let result = batch_create_missions(
+            &c,
+            BatchCreateMissionsRequest {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::Crf,
+                missions: vec![
+                    BatchMissionRequest {
+                        mission_code: "AE".into(),
+                        mission_description: None,
+                    },
+                    BatchMissionRequest {
+                        mission_code: "DM".into(),
+                        mission_description: Some("Build the data model".into()),
+                    },
+                ],
+            },
+        )
+        .await;
+
+        assert!(
+            result.is_ok(),
+            "batch_create_missions must send the body the server accepts; got {result:?}"
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
@@ -73,12 +73,14 @@ function mission(
   id: number,
   missionCode: string,
   assignees: { userCode: string; role: "dev" | "qc" }[] = [],
+  missionDescription: string | null = null,
 ): MissionViewResponse {
   return {
     id,
     projectCode: "AEGIS-1",
     missionKind: "crf",
     missionCode,
+    missionDescription,
     assignees: assignees.map((assignee, index) => ({
       id: index + 1,
       userCode: assignee.userCode,
@@ -93,7 +95,7 @@ function mission(
 
 /** The missions the desktop answers with. */
 const missions: MissionViewResponse[] = [
-  mission(1, "AE", [{ userCode: "alice", role: "dev" }]),
+  mission(1, "AE", [{ userCode: "alice", role: "dev" }], "Build the AE form"),
   mission(2, "DM", [
     { userCode: "bob", role: "dev" },
     { userCode: "alice", role: "qc" },
@@ -214,6 +216,59 @@ describe("the mission assignment page", () => {
     expect(within(dm).getAllByText("Alice")).toHaveLength(1);
   });
 
+  it("shows what each mission is for in the column next to the code", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    const ae = theRow("AE");
+    expect(within(ae).getByText("Build the AE form")).toBeInTheDocument();
+  });
+
+  it("shows a mission with no description as plainly empty", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("DM")).toBeInTheDocument();
+    });
+
+    // A mission with no description is the normal case, so it says so
+    // quietly rather than with a sentence.
+    const dm = theRow("DM");
+    expect(within(dm).getByText("—")).toBeInTheDocument();
+    expect(within(dm).queryByText(/no description/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the whole of a long description rather than cutting it off", async () => {
+    const long =
+      "Build the adverse events form from the protocol, and reconcile it " +
+      "against the laboratory reference ranges before it is sent for review.";
+    mockInvoke.mockImplementation((command: string) => {
+      if (command === "list_missions_by_project") {
+        return Promise.resolve([mission(1, "AE", [], long)]);
+      }
+      if (command === "get_project_by_code") return Promise.resolve(project);
+      if (command === "list_users") return Promise.resolve(people);
+      if (command === "current_user") return Promise.resolve(user);
+      if (command === "list_project_branches") return Promise.resolve([]);
+      return Promise.resolve({});
+    });
+
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    // The description is prose: the cell wraps it, and none of it is
+    // lost and none of it hides behind a tooltip.
+    const ae = theRow("AE");
+    expect(within(ae).getByText(long)).toBeInTheDocument();
+    expect(within(ae).queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
   it("says which kind of mission it is showing", async () => {
     await renderPage("/project/AEGIS-1/missions/sdtm");
 
@@ -253,58 +308,6 @@ describe("the mission assignment page", () => {
     });
   });
 
-  it("narrows the list to the missions whose code matches", async () => {
-    await renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByText("AE")).toBeInTheDocument();
-    });
-
-    await userEvent.type(screen.getByRole("textbox"), "D");
-
-    await waitFor(() => {
-      expect(screen.queryByText("AE")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("DM")).toBeInTheDocument();
-  });
-
-  it("narrows the list to the missions a chosen person is on", async () => {
-    await renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByText("AE")).toBeInTheDocument();
-    });
-
-    await userEvent.click(screen.getByRole("combobox", { name: /assignee/i }));
-    await userEvent.click(await screen.findByRole("option", { name: "Bob" }));
-
-    await waitFor(() => {
-      expect(screen.queryByText("AE")).not.toBeInTheDocument();
-    });
-    expect(screen.getByText("DM")).toBeInTheDocument();
-  });
-
-  it("empties both filters when the reader clears them", async () => {
-    await renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByText("AE")).toBeInTheDocument();
-    });
-
-    await userEvent.type(screen.getByRole("textbox"), "D");
-    await waitFor(() => {
-      expect(screen.queryByText("AE")).not.toBeInTheDocument();
-    });
-
-    await userEvent.click(screen.getByRole("button", { name: /clear/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText("AE")).toBeInTheDocument();
-    });
-    expect(screen.getByText("DM")).toBeInTheDocument();
-    expect(screen.getByText("VS")).toBeInTheDocument();
-  });
-
   it("says when there are no missions", async () => {
     mockInvoke.mockImplementation((command: string) => {
       if (command === "list_missions_by_project") return Promise.resolve([]);
@@ -335,6 +338,232 @@ describe("the mission assignment page", () => {
     await renderPage();
 
     expect(await screen.findByText(/could not read the missions/i)).toBeInTheDocument();
+  });
+});
+
+describe("the mission filters", () => {
+  /** Open the filter drawer from the table's operations column. */
+  async function openTheDrawer() {
+    await userEvent.click(
+      screen.getByRole("button", { name: /filter the missions/i }),
+    );
+    await screen.findByRole("heading", { name: /filter missions/i });
+  }
+
+  it("keeps the search and the assignee selection off the page", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    // Both filters live in the drawer now, so the page carries neither.
+    expect(
+      screen.queryByLabelText(/search by mission code/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: /assignees/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the filter drawer from the table's operations column", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await openTheDrawer();
+
+    expect(
+      screen.getByLabelText(/mission code or description/i),
+    ).toBeInTheDocument();
+  });
+
+  it("narrows the list to the missions whose code matches", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await openTheDrawer();
+    // The needle is in a different case from the code it finds: the
+    // search does not care how the reader types the code.
+    await userEvent.type(
+      screen.getByLabelText(/mission code or description/i),
+      "dm",
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("AE")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("DM")).toBeInTheDocument();
+    expect(screen.queryByText("VS")).not.toBeInTheDocument();
+  });
+
+  it("narrows the list to the missions whose description matches", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await openTheDrawer();
+    await userEvent.type(
+      screen.getByLabelText(/mission code or description/i),
+      "AE form",
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("DM")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("AE")).toBeInTheDocument();
+    expect(screen.queryByText("VS")).not.toBeInTheDocument();
+  });
+
+  it("narrows the list to the missions a chosen person is on", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await openTheDrawer();
+    await userEvent.click(screen.getByRole("combobox", { name: /assignee/i }));
+    await userEvent.click(await screen.findByRole("option", { name: "Bob" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("AE")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("DM")).toBeInTheDocument();
+  });
+
+  it("empties both filters when the reader clears them", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await openTheDrawer();
+
+    // Both filters are set: Bob narrows the list to the mission he is
+    // on, and the search narrows it to one code.
+    await userEvent.click(screen.getByRole("combobox", { name: /assignee/i }));
+    await userEvent.click(await screen.findByRole("option", { name: "Bob" }));
+    await waitFor(() => {
+      expect(screen.queryByText("AE")).not.toBeInTheDocument();
+    });
+
+    await userEvent.type(
+      screen.getByLabelText(/mission code or description/i),
+      "DM",
+    );
+    await waitFor(() => {
+      expect(screen.queryByText("VS")).not.toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /^clear$/i }));
+
+    // Clear puts both back: AE comes back because the person is no
+    // longer picked, and VS because the search is gone.
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+    expect(screen.getByText("DM")).toBeInTheDocument();
+    expect(screen.getByText("VS")).toBeInTheDocument();
+  });
+
+  it("offers the filter to a member who is not a leader", async () => {
+    const member: UserView = { ...user, code: "carol", name: "Carol" };
+    mockInvoke.mockImplementation((command: string) => {
+      if (command === "list_missions_by_project") return Promise.resolve(missions);
+      if (command === "get_project_by_code") return Promise.resolve(project);
+      if (command === "list_users") return Promise.resolve(people);
+      if (command === "current_user") return Promise.resolve(member);
+      if (command === "list_project_branches") return Promise.resolve([]);
+      return Promise.resolve({});
+    });
+
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    // Filtering is a read-side affair: a reader narrows the list too.
+    expect(
+      screen.getByRole("button", { name: /filter the missions/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /create a mission/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the filters when the drawer is closed", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await openTheDrawer();
+    await userEvent.type(
+      screen.getByLabelText(/mission code or description/i),
+      "DM",
+    );
+    await waitFor(() => {
+      expect(screen.queryByText("AE")).not.toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /^close$/i }));
+
+    // The drawer is dismissed to get at the list, not to abandon the
+    // filter.
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: /filter missions/i }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText("AE")).not.toBeInTheDocument();
+    expect(screen.getByText("DM")).toBeInTheDocument();
+  });
+});
+
+describe("the search box", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("settles the search before it filters the list", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderPage();
+
+    await screen.findByText("AE");
+
+    await user.click(screen.getByRole("button", { name: /filter the missions/i }));
+    const input = screen.getByLabelText(/mission code or description/i);
+    await user.click(input);
+
+    await user.keyboard("V");
+
+    // The keystroke has not settled yet, so the list is still whole.
+    // Without the debounce it would have narrowed on the keystroke.
+    expect(screen.getByText("AE")).toBeInTheDocument();
+    expect(screen.getByText("DM")).toBeInTheDocument();
+
+    // Once it settles, the list narrows on what was typed — "V" finds
+    // the VS mission and no other.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(screen.queryByText("AE")).not.toBeInTheDocument();
+    expect(screen.queryByText("DM")).not.toBeInTheDocument();
+    expect(screen.getByText("VS")).toBeInTheDocument();
   });
 });
 
@@ -434,6 +663,71 @@ describe("what a leader may do on the mission assignment page", () => {
         projectCode: "AEGIS-1",
         missionKind: "crf",
         missionCode: "PK",
+        missionDescription: null,
+        assignees: [],
+      });
+    });
+  });
+
+  it("makes a mission with the description the leader wrote", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /create a mission/i }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /mission code/i }),
+      "PK",
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /^description$/i }),
+      "Build the pharmacokinetics form",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^create$/i }));
+
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("create_mission", {
+        projectCode: "AEGIS-1",
+        missionKind: "crf",
+        missionCode: "PK",
+        missionDescription: "Build the pharmacokinetics form",
+        assignees: [],
+      });
+    });
+  });
+
+  it("sends no description when the leader wrote only spaces", async () => {
+    await renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /create a mission/i }),
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /mission code/i }),
+      "PK",
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /^description$/i }),
+      "   ",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^create$/i }));
+
+    // A description that is present but says nothing is not a
+    // description: the domain refuses one, so the desktop sends none.
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("create_mission", {
+        projectCode: "AEGIS-1",
+        missionKind: "crf",
+        missionCode: "PK",
+        missionDescription: null,
         assignees: [],
       });
     });

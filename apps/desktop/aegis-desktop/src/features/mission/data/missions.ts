@@ -5,6 +5,7 @@ import {
   type ApiError,
   type AssigneeDataArg,
   type AssigneeViewResponse,
+  type BatchMissionInput,
   type CreateMissionInput,
   type MissionKind,
   type MissionViewResponse,
@@ -122,9 +123,9 @@ export function useBatchCreateMissions(
   kind: MissionKind,
 ) {
   const qc = useQueryClient();
-  return useMutation<MissionViewResponse[], ApiError, string[]>({
-    mutationFn: (missionCodes: string[]) =>
-      api.batchCreateMissions(projectCode, kind, missionCodes),
+  return useMutation<MissionViewResponse[], ApiError, BatchMissionInput[]>({
+    mutationFn: (missions: BatchMissionInput[]) =>
+      api.batchCreateMissions(projectCode, kind, missions),
     onSuccess: () => {
       void qc.invalidateQueries({
         queryKey: queryKeys.mission.byProject(projectCode, kind),

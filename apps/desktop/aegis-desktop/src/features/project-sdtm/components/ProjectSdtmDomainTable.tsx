@@ -21,6 +21,8 @@ import { useI18n } from "@aegis/ui/i18n";
 import type { ProjectSdtmDomainView } from "../../../shared/api";
 import { useIsProjectLeader } from "../../mission";
 
+import { pickDescription } from "../data/domains";
+
 import { ProjectSdtmStatusChip } from "./ProjectSdtmStatusChip";
 
 interface Props {
@@ -34,23 +36,6 @@ interface Props {
   onFilter: () => void;
   onDelete: (row: ProjectSdtmDomainView) => void;
   onOpenDetail: (row: ProjectSdtmDomainView) => void;
-}
-
-/**
- * The description shown for a domain.
- *
- * A domain carries one description per language. The project's
- * language wins; when the domain has no description in that language
- * the first available one is used, so the column is never blank for a
- * domain that has a description at all.
- */
-export function pickDescription(
-  domain: ProjectSdtmDomainView,
-  language: string,
-): string {
-  const match = domain.descriptions.find((d) => d.lang === language);
-  const chosen = match ?? domain.descriptions[0];
-  return chosen?.details.description ?? "";
 }
 
 export function ProjectSdtmDomainTable({

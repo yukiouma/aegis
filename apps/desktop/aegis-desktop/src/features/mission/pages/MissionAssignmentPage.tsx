@@ -1,20 +1,13 @@
 import { useCallback, useMemo, useState } from "react";
 import {
   Alert,
-  Autocomplete,
   Box,
   Chip,
   CircularProgress,
   IconButton,
-  InputAdornment,
-  TextField,
   Tooltip,
 } from "@aegis/ui/mui";
-import {
-  FilterAltOff as FilterAltOffIcon,
-  Search as SearchIcon,
-  SmartToy as SmartToyIcon,
-} from "@aegis/ui/icons";
+import { SmartToy as SmartToyIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 import { useNavigate, useParams } from "@tanstack/react-router";
 
@@ -23,9 +16,11 @@ import { useProjectMembers } from "../../project-list";
 import { useUserNameMap } from "../../user";
 import type { MissionViewResponse } from "../../../shared/api";
 import { errorMessage } from "../../../shared/api/error";
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 
 import { MissionAssignmentTable } from "../components/MissionAssignmentTable";
 import { MissionAssignDrawer } from "../components/MissionAssignDrawer";
+import { MissionFilterDrawer } from "../components/MissionFilterDrawer";
 import { AutoMissionAssignmentDrawer } from "../components/AutoMissionAssignmentDrawer";
 import { CreateMissionDialog } from "../components/CreateMissionDialog";
 import { DeleteMissionDialog } from "../components/DeleteMissionDialog";
@@ -46,9 +41,10 @@ import { useIsProjectLeader } from "../data/leader";
  * member of the project may read it; what they may change is another
  * matter.
  *
- * The header carries the back control, the title and the kind, and
- * beneath them the two filters: the mission code, and the people on
- * the project.
+ * The header carries the back control, the title and the kind. The
+ * filters — the search, and the people on the project — live in a
+ * drawer the table opens, so that the page itself carries the missions
+ * and not the controls that narrow them.
  */
 export function MissionAssignmentPage() {
   const { projectCode, missionKind } = useParams({ strict: false }) as {
@@ -76,12 +72,20 @@ export function MissionAssignmentPage() {
   const createMission = useCreateMission(projectCode, kind ?? "crf");
   const deleteMission = useDeleteMission(projectCode, kind ?? "crf");
 
-  const [code, setCode] = useState("");
+  const [search, setSearch] = useState("");
   const [assignees, setAssignees] = useState<string[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [assignFor, setAssignFor] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteFor, setDeleteFor] = useState<MissionViewResponse | null>(null);
   const [autoOpen, setAutoOpen] = useState(false);
+
+  // The search settles before it filters, so that typing narrows the
+  // list once the typing pauses rather than on every keystroke.
+  const settledSearch = useDebouncedValue(search, {
+    delayMs: 300,
+    maxWaitMs: 1000,
+  });
 
   /**
    * The missions the page shows.
@@ -89,20 +93,25 @@ export function MissionAssignmentPage() {
    * The server lists them in the order it holds them; the page shows
    * them in mission-code order, because the code is how a mission is
    * named and how it is asked for.
+   *
+   * The search matches a mission's code or its description, so one box
+   * finds a mission by its name or by what it is for. A mission with no
+   * description cannot match on that, and is found by its code alone.
    */
   const filtered = useMemo(() => {
     const sorted = [...missions].sort((a, b) =>
       a.missionCode.localeCompare(b.missionCode),
     );
-    const wanted = code.trim().toLowerCase();
+    const wanted = settledSearch.trim().toLowerCase();
     if (wanted === "" && assignees.length === 0) return sorted;
 
     return sorted.filter((mission) => {
-      if (
-        wanted !== "" &&
-        !mission.missionCode.toLowerCase().includes(wanted)
-      ) {
-        return false;
+      if (wanted !== "") {
+        const code = mission.missionCode.toLowerCase();
+        const description = (mission.missionDescription ?? "").toLowerCase();
+        if (!code.includes(wanted) && !description.includes(wanted)) {
+          return false;
+        }
       }
       if (
         assignees.length > 0 &&
@@ -114,7 +123,7 @@ export function MissionAssignmentPage() {
       }
       return true;
     });
-  }, [missions, code, assignees]);
+  }, [missions, settledSearch, assignees]);
 
   /**
    * Where the back control goes.
@@ -149,8 +158,6 @@ export function MissionAssignmentPage() {
     );
   }
 
-  const filtersAreSet = code.trim() !== "" || assignees.length > 0;
-
   return (
     <Box sx={{ p: 4, display: "flex", flexDirection: "column", gap: 2 }}>
       <Box
@@ -181,66 +188,6 @@ export function MissionAssignmentPage() {
         )}
       </Box>
 
-      <Box
-        sx={{
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 2,
-        }}
-      >
-        <TextField
-          size="small"
-          label={t("missionAssignment.filter.code")}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            },
-          }}
-          sx={{ flex: 1 }}
-        />
-        <Autocomplete
-          multiple
-          size="small"
-          options={members}
-          getOptionLabel={(member) => member.name}
-          value={members.filter((member) => assignees.includes(member.code))}
-          onChange={(_event, chosen) =>
-            setAssignees(chosen.map((member) => member.code))
-          }
-          isOptionEqualToValue={(option, value) => option.code === value.code}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label={t("missionAssignment.filter.assignee")}
-            />
-          )}
-          sx={{ width: 320 }}
-        />
-        <Tooltip title={t("missionAssignment.filter.clear")}>
-          <span>
-            <IconButton
-              size="small"
-              aria-label={t("missionAssignment.filter.clear")}
-              disabled={!filtersAreSet}
-              onClick={() => {
-                setCode("");
-                setAssignees([]);
-              }}
-            >
-              <FilterAltOffIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
-      </Box>
-
       {missionsQuery.isError && (
         <Alert severity="error">
           {t("missionAssignment.list.loadFailed", {
@@ -265,8 +212,23 @@ export function MissionAssignmentPage() {
         resolveName={resolveName}
         canManage={canManage}
         onCreate={() => setCreateOpen(true)}
+        onFilter={() => setFilterOpen(true)}
         onAssign={(mission) => setAssignFor(mission.missionCode)}
         onDelete={(mission) => setDeleteFor(mission)}
+      />
+
+      <MissionFilterDrawer
+        open={filterOpen}
+        search={search}
+        onSearchChange={setSearch}
+        members={members}
+        assignees={assignees}
+        onAssigneesChange={setAssignees}
+        onClear={() => {
+          setSearch("");
+          setAssignees([]);
+        }}
+        onClose={() => setFilterOpen(false)}
       />
 
       <MissionAssignDrawer
@@ -297,12 +259,13 @@ export function MissionAssignmentPage() {
         open={createOpen}
         canMutate={canManage}
         onClose={() => setCreateOpen(false)}
-        onCreate={(missionCode) => {
+        onCreate={(missionCode, missionDescription) => {
           createMission.mutate(
             {
               projectCode,
               missionKind: kind,
               missionCode,
+              missionDescription,
               assignees: [],
             },
             { onSuccess: () => setCreateOpen(false) },

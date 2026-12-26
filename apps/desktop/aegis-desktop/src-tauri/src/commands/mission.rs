@@ -182,6 +182,7 @@ pub async fn create_mission(
     project_code: String,
     mission_kind: String,
     mission_code: String,
+    mission_description: Option<String>,
     assignees: Vec<CreateMissionAssigneeArg>,
 ) -> Result<MissionViewResponse, ApiError> {
     let req_ctx = RequestContext {
@@ -194,6 +195,7 @@ pub async fn create_mission(
         project_code,
         mission_kind,
         mission_code,
+        mission_description,
         assignees,
     )
     .await
@@ -205,6 +207,7 @@ pub async fn create_mission_impl(
     project_code: String,
     mission_kind: String,
     mission_code: String,
+    mission_description: Option<String>,
     assignees: Vec<CreateMissionAssigneeArg>,
 ) -> Result<MissionViewResponse, ApiError> {
     let span = tracing::info_span!(
@@ -232,6 +235,7 @@ pub async fn create_mission_impl(
                         project_code,
                         mission_kind: parse_kind(&mission_kind)?,
                         mission_code,
+                        mission_description,
                         assignees,
                     },
                 )
@@ -520,7 +524,7 @@ pub async fn batch_create_missions(
     app_state: tauri::State<'_, SharedAppState>,
     project_code: String,
     mission_kind: String,
-    mission_codes: Vec<String>,
+    missions: Vec<mission::BatchMissionRequest>,
 ) -> Result<Vec<mission::MissionViewResponse>, ApiError> {
     let req_ctx = RequestContext {
         trace_id: app_state.trace_id_generator().client_side(),
@@ -531,7 +535,7 @@ pub async fn batch_create_missions(
         &req_ctx,
         project_code,
         mission_kind,
-        mission_codes,
+        missions,
     )
     .await
 }
@@ -541,7 +545,7 @@ pub async fn batch_create_missions_impl(
     req_ctx: &RequestContext,
     project_code: String,
     mission_kind: String,
-    mission_codes: Vec<String>,
+    missions: Vec<mission::BatchMissionRequest>,
 ) -> Result<Vec<mission::MissionViewResponse>, ApiError> {
     let span = tracing::info_span!(
         "command",
@@ -559,7 +563,7 @@ pub async fn batch_create_missions_impl(
                     mission::BatchCreateMissionsRequest {
                         project_code,
                         mission_kind: kind,
-                        mission_codes,
+                        missions,
                     },
                 )
                 .await
@@ -584,18 +588,21 @@ mod tests {
     //!   add_assignee:             { missionId, body: { userCode, role } }
     //!   remove_assignee:          { missionId, assigneeId }
     //!   create_mission:           { projectCode, missionKind, missionCode,
+    //!                              missionDescription?,
     //!                              assignees: [{ userCode, role }] }
     //!   list_issues_by_mission:   { missionId, state? }
     //!   create_issue:             { missionId, body: { targetItem?, description } }
     //!   patch_issue_state:        { issueId, state: "opened"|"closed" }
     //!   update_issue_description: { issueId, body: { description } }
     //!   append_comment:           { issueId, body: { content } }
-    //!   batch_create_missions:    { projectCode, missionKind, missionCodes }
+    //!   batch_create_missions:    { projectCode, missionKind,
+    //!                              missions: [{ missionCode, missionDescription? }] }
     //!
-    //! These tests pin the deserialization shape of the only nested
-    //! struct (`CreateMissionAssigneeArg`) and assert the camelCase
-    //! convention holds, so a future rename can't silently desync
-    //! Rust and TS.
+    //! These tests pin the deserialization shape of the nested structs
+    //! the payload carries — `CreateMissionAssigneeArg`, and the
+    //! transport's own mission requests, taken straight from the HTTP
+    //! layer — and assert the camelCase convention holds, so a future
+    //! rename can't silently desync Rust and TS.
 
     use super::*;
     use crate::commands::test_support::assert_invoke_keys;
@@ -605,7 +612,17 @@ mod tests {
     const EXPECTED_INVOKE_KEYS: &[(&str, &[&str])] = &[
         (
             "batch_create_missions",
-            &["projectCode", "missionKind", "missionCodes"],
+            &["projectCode", "missionKind", "missions"],
+        ),
+        (
+            "create_mission",
+            &[
+                "projectCode",
+                "missionKind",
+                "missionCode",
+                "missionDescription",
+                "assignees",
+            ],
         ),
         ("delete_mission", &["id"]),
     ];
@@ -636,6 +653,40 @@ mod tests {
         assert!(
             result.is_err(),
             "snake_case user_code must not parse against camelCase CreateMissionAssigneeArg"
+        );
+    }
+
+    #[test]
+    fn batch_mission_request_deserializes_camel_case_payload() {
+        // The frontend sends { projectCode, missionKind, missions: [
+        // { missionCode, missionDescription? } ] }. The nested struct is
+        // the transport's own, so the keys it reads are the keys the
+        // frontend must send — a rename on either side would be a
+        // runtime failure, not a compile failure.
+        let raw = json!({
+            "projectCode": "p1",
+            "missionKind": "crf",
+            "missions": [
+                { "missionCode": "AE" },
+                { "missionCode": "DM", "missionDescription": "Build the data model" },
+            ]
+        });
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Wrapper {
+            project_code: String,
+            mission_kind: String,
+            missions: Vec<mission::BatchMissionRequest>,
+        }
+        let w: Wrapper = serde_json::from_value(raw).unwrap();
+        assert_eq!(w.project_code, "p1");
+        assert_eq!(w.mission_kind, "crf");
+        assert_eq!(w.missions.len(), 2);
+        assert_eq!(w.missions[0].mission_code, "AE");
+        assert_eq!(w.missions[0].mission_description, None);
+        assert_eq!(
+            w.missions[1].mission_description.as_deref(),
+            Some("Build the data model")
         );
     }
 

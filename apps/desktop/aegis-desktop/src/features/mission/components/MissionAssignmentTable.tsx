@@ -15,10 +15,24 @@ import {
   Add as AddIcon,
   AssignmentInd as AssignmentIndIcon,
   Delete as DeleteIcon,
+  FilterList as FilterListIcon,
 } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 
 import type { MissionViewResponse } from "../../../shared/api";
+
+/**
+ * A description is prose, not an identifier.
+ *
+ * It wraps rather than being cut off, because cutting it off would lose
+ * the thing the column exists for, and the width keeps it from pushing
+ * the columns that name the people on the mission off the screen.
+ */
+const DESCRIPTION_CELL = {
+  maxWidth: 320,
+  whiteSpace: "normal",
+  wordBreak: "break-word",
+} as const;
 
 export interface MissionAssignmentTableProps {
   /** The missions to list, in the order they are to be shown. */
@@ -29,6 +43,8 @@ export interface MissionAssignmentTableProps {
   canManage: boolean;
   /** A mission is to be made. */
   onCreate: () => void;
+  /** The list is to be narrowed. */
+  onFilter: () => void;
   /** The mission's people are to be changed. */
   onAssign: (mission: MissionViewResponse) => void;
   /** The mission is to be removed. */
@@ -41,18 +57,22 @@ export interface MissionAssignmentTableProps {
  * A mission carries its people in a role each, so the roles are the
  * columns: who is building it, and who is checking it. The mission's
  * code is the first column — a mission names the work it is, and the
- * work's own name belongs to the thing the work is about.
+ * work's own name belongs to the thing the work is about. Its
+ * description says what the mission is for, and sits beside the code
+ * because the two name the same thing from two sides.
  *
- * The operations column belongs to a leader of the project alone. Its
- * header makes a mission; its cells staff one and remove one. The
- * table is shown even when it has no rows, because the header is where
- * the control that makes the first mission lives.
+ * The operations column belongs to every reader, because narrowing the
+ * list is a read-side affair. Its header filters the list; the controls
+ * that make, staff and remove a mission stay with a leader of the
+ * project alone. The table is shown even when it has no rows, because
+ * the header is where the control that makes the first mission lives.
  */
 export function MissionAssignmentTable({
   missions,
   resolveName,
   canManage,
   onCreate,
+  onFilter,
   onAssign,
   onDelete,
 }: MissionAssignmentTableProps) {
@@ -64,10 +84,11 @@ export function MissionAssignmentTable({
         <TableHead>
           <TableRow>
             <TableCell>{t("missionAssignment.table.column.code")}</TableCell>
+            <TableCell>{t("missionAssignment.table.column.description")}</TableCell>
             <TableCell>{t("missionAssignment.table.column.dev")}</TableCell>
             <TableCell>{t("missionAssignment.table.column.qc")}</TableCell>
-            {canManage && (
-              <TableCell align="right">
+            <TableCell align="right">
+              {canManage && (
                 <Tooltip title={t("missionAssignment.action.create")}>
                   <IconButton
                     size="small"
@@ -77,14 +98,23 @@ export function MissionAssignmentTable({
                     <AddIcon />
                   </IconButton>
                 </Tooltip>
-              </TableCell>
-            )}
+              )}
+              <Tooltip title={t("missionAssignment.action.filter")}>
+                <IconButton
+                  size="small"
+                  aria-label={t("missionAssignment.action.filter")}
+                  onClick={onFilter}
+                >
+                  <FilterListIcon />
+                </IconButton>
+              </Tooltip>
+            </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {missions.length === 0 && (
             <TableRow>
-              <TableCell colSpan={canManage ? 4 : 3} align="center">
+              <TableCell colSpan={5} align="center">
                 <Box sx={{ py: 3, color: "text.secondary" }}>
                   {t("common.noData")}
                 </Box>
@@ -94,6 +124,9 @@ export function MissionAssignmentTable({
           {missions.map((mission) => (
             <TableRow key={mission.id}>
               <TableCell>{mission.missionCode}</TableCell>
+              <TableCell sx={DESCRIPTION_CELL}>
+                <MissionDescription description={mission.missionDescription} />
+              </TableCell>
               <TableCell>
                 <Assignees
                   mission={mission}
@@ -108,35 +141,52 @@ export function MissionAssignmentTable({
                   resolveName={resolveName}
                 />
               </TableCell>
-              {canManage && (
-                <TableCell align="right">
-                  <Tooltip title={t("missionAssignment.action.assign")}>
-                    <IconButton
-                      size="small"
-                      aria-label={t("missionAssignment.action.assign")}
-                      onClick={() => onAssign(mission)}
-                    >
-                      <AssignmentIndIcon />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title={t("missionAssignment.action.delete")}>
-                    <IconButton
-                      size="small"
-                      color="error"
-                      aria-label={t("missionAssignment.action.delete")}
-                      onClick={() => onDelete(mission)}
-                    >
-                      <DeleteIcon />
-                    </IconButton>
-                  </Tooltip>
-                </TableCell>
-              )}
+              <TableCell align="right">
+                {canManage && (
+                  <>
+                    <Tooltip title={t("missionAssignment.action.assign")}>
+                      <IconButton
+                        size="small"
+                        aria-label={t("missionAssignment.action.assign")}
+                        onClick={() => onAssign(mission)}
+                      >
+                        <AssignmentIndIcon />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title={t("missionAssignment.action.delete")}>
+                      <IconButton
+                        size="small"
+                        color="error"
+                        aria-label={t("missionAssignment.action.delete")}
+                        onClick={() => onDelete(mission)}
+                      >
+                        <DeleteIcon />
+                      </IconButton>
+                    </Tooltip>
+                  </>
+                )}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
     </TableContainer>
   );
+}
+
+/**
+ * What the mission is for.
+ *
+ * A mission may carry a description — free text saying what it is for.
+ * It is optional, and a mission with none is the normal case, so the
+ * absence says so quietly rather than with a sentence.
+ */
+function MissionDescription({ description }: { description: string | null }) {
+  if (!description) {
+    return <Box sx={{ color: "text.secondary" }}>—</Box>;
+  }
+
+  return <>{description}</>;
 }
 
 /**
