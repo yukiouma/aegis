@@ -117,10 +117,16 @@ const LEADER_PROJECT: MockProject = {
   unblindMembers: { leaders: [{ code: "u", name: "U" }], workers: [] },
 };
 
-function form(id: number, code: string, name: string, approved = false): CrfForm {
+function form(
+  id: number,
+  code: string,
+  name: string,
+  approved = false,
+  versionId = 7,
+): CrfForm {
   return {
     id,
-    versionId: 7,
+    versionId,
     code,
     name,
     order: id,
@@ -134,6 +140,10 @@ function form(id: number, code: string, name: string, approved = false): CrfForm
 
 function mockCrfListPage(options: {
   forms: CrfForm[];
+  /** The versions of the project. One by default. */
+  versions?: { id: number; name: string }[];
+  /** The forms of each version. Every version has `forms` by default. */
+  formsByVersion?: Record<number, CrfForm[]>;
   missions?: MissionViewResponse[] | Promise<MissionViewResponse[]>;
   /** The agent missions the project already has. */
   agentMissions?: AgentMissionViewResponse[];
@@ -150,9 +160,13 @@ function mockCrfListPage(options: {
     is_logged_in: () => true,
     current_user: () => USER,
     list_crf_versions: () => ({
-      versions: [{ id: 7, projectCode: "abc", name: "v1" }],
+      versions:
+        options.versions ?? [{ id: 7, projectCode: "abc", name: "v1" }],
     }),
-    list_crf_forms_by_version: () => ({ forms: options.forms }),
+    list_crf_forms_by_version: (args) => ({
+      forms:
+        options.formsByVersion?.[Number(args?.versionId)] ?? options.forms,
+    }),
     list_missions_by_project: () => options.missions ?? [],
     list_agent_missions_by_project: () => options.agentMissions ?? [],
     get_project_by_code: () => options.project ?? PROJECT,
@@ -1119,16 +1133,110 @@ describe("the CRF form list hands over to the mission assignment page", () => {
     await userEvent.click(await theMissionAssignmentEntry());
 
     // The missing missions are made in one batch first: a form with no
-    // mission is work that cannot be staffed.
+    // mission is work that cannot be staffed. Each mission carries the
+    // form's name, which says what the mission is for.
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
         projectCode: "abc",
         missionKind: "crf",
-        missions: [{ missionCode: "AE" }, { missionCode: "DM" }],
+        missions: [
+          { missionCode: "AE", missionDescription: "Adverse Events" },
+          { missionCode: "DM", missionDescription: "Demographics" },
+        ],
       });
     });
 
     // And the reader is taken to the page once they are made.
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/abc/missions/crf");
+    });
+  });
+
+  it("names the mission after the form in the version being looked at", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [
+        { id: 7, name: "v1" },
+        { id: 8, name: "v2" },
+      ],
+      formsByVersion: {
+        7: [form(11, "AE", "Adverse Events", false, 7)],
+        8: [form(21, "AE", "Adverse Events (revised)", false, 8)],
+      },
+      project: LEADER_PROJECT,
+      extra: {
+        batch_create_missions: () => [],
+      },
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=8"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events (revised)")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+    await userEvent.click(await theMissionAssignmentEntry());
+
+    // The version being looked at is the one whose name the reader can
+    // see, so it is the name the mission takes.
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
+        projectCode: "abc",
+        missionKind: "crf",
+        missions: [
+          { missionCode: "AE", missionDescription: "Adverse Events (revised)" },
+        ],
+      });
+    });
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/abc/missions/crf");
+    });
+  });
+
+  it("names a mission after the newest version that has its form", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [
+        { id: 7, name: "v1" },
+        { id: 8, name: "v2" },
+        { id: 9, name: "v3" },
+      ],
+      formsByVersion: {
+        7: [form(11, "LB", "Lab Results", false, 7)],
+        8: [form(21, "LB", "Lab Results (revised)", false, 8)],
+        9: [form(31, "AE", "Adverse Events", false, 9)],
+      },
+      project: LEADER_PROJECT,
+      extra: {
+        batch_create_missions: () => [],
+      },
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=9"]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Adverse Events")).toBeInTheDocument();
+    });
+
+    await openTheToolsMenu();
+    await userEvent.click(await theMissionAssignmentEntry());
+
+    // LB is not in the version being looked at, so it takes the newest
+    // name it was given — not the first. The batch carries the
+    // project's forms in version order.
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
+        projectCode: "abc",
+        missionKind: "crf",
+        missions: [
+          { missionCode: "LB", missionDescription: "Lab Results (revised)" },
+          { missionCode: "AE", missionDescription: "Adverse Events" },
+        ],
+      });
+    });
+
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/project/abc/missions/crf");
     });

@@ -461,16 +461,62 @@ describe("the project SDTM domain list hands over to the mission assignment page
     await userEvent.click(await theMissionAssignmentEntry());
 
     // The missing missions are made in one batch first: a domain with no
-    // mission is work that cannot be staffed. AE already has one.
+    // mission is work that cannot be staffed. AE already has one. Each
+    // mission carries the domain's description, which says what the
+    // mission is for.
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
         projectCode: "abc",
         missionKind: "sdtm",
-        missions: [{ missionCode: "DM" }],
+        missions: [
+          { missionCode: "DM", missionDescription: "Demographics" },
+        ],
       });
     });
 
     // And the reader is taken to the page once they are made.
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/abc/missions/sdtm");
+    });
+  });
+
+  it("names the mission after the domain's description in the project's language", async () => {
+    mockBackend({
+      get_project_by_code: () => ({
+        ...PROJECT,
+        configurations: { language: "zh-CN", tags: [] },
+      }),
+      list_project_sdtm_domains_by_version: () => ({
+        domains: [
+          {
+            ...domain(12, "DM", "人口统计", "zh-CN"),
+            descriptions: [
+              { lang: "en", details: { description: "Demographics", structure: "" } },
+              { lang: "zh-CN", details: { description: "人口统计", structure: "" } },
+            ],
+          },
+        ],
+      }),
+      batch_create_missions: () => [],
+    });
+
+    const { router } = await renderPage(["/project/abc/sdtm?versionId=7"]);
+
+    await screen.findByText("人口统计");
+
+    await openTheToolsMenu();
+    await userEvent.click(await theMissionAssignmentEntry());
+
+    // The description the reader reads is the one in the project's
+    // language, so it is the one the mission takes.
+    await waitFor(() => {
+      expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
+        projectCode: "abc",
+        missionKind: "sdtm",
+        missions: [{ missionCode: "DM", missionDescription: "人口统计" }],
+      });
+    });
+
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/project/abc/missions/sdtm");
     });

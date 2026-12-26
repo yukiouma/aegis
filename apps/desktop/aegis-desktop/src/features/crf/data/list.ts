@@ -116,13 +116,22 @@ export function useSetCrfFormApproved() {
 }
 
 /**
- * The codes of the CRF forms the project holds, across its versions.
+ * The CRF forms the project holds, across its versions, by their code
+ * and their name.
  *
  * A mission is named by a form's code, and the mission belongs to the
- * project: the same code in two versions is one mission. So the codes of
- * every version are the codes the project's missions are named by.
+ * project: the same code in two versions is one mission. So the forms of
+ * every version are the forms the project's missions are named by.
+ *
+ * A form's name is what the mission is for, and it becomes the
+ * mission's description. The name of the version the reader is looking
+ * at wins — that is the name they are looking at. A form that is only
+ * in older versions takes the newest name it was given.
  */
-export function useCrfFormCodesByProject(projectCode: string | null) {
+export function useCrfFormWorkByProject(
+  projectCode: string | null,
+  selectedVersionId: number | null,
+) {
   const versionsQuery = useListCrfVersions(projectCode);
   const versions = versionsQuery.data ?? [];
   const queries = useQueries({
@@ -132,17 +141,28 @@ export function useCrfFormCodesByProject(projectCode: string | null) {
     })),
   });
 
-  const codes = new Set<string>();
+  // The versions arrive oldest first, so the last form seen for a code
+  // carries the newest name it was given.
+  const names = new Map<string, string>();
   for (const query of queries) {
     for (const form of query.data ?? []) {
-      codes.add(form.code);
+      names.set(form.code, form.name);
     }
   }
 
+  // The version being looked at overrides it: that is the name the
+  // reader can see.
+  const viewed = versions.findIndex(
+    (version) => version.id === selectedVersionId,
+  );
+  for (const form of queries[viewed]?.data ?? []) {
+    names.set(form.code, form.name);
+  }
+
   return {
-    /** The codes of the project's forms. */
-    codes: [...codes],
-    /** Whether the codes are still being read. */
+    /** The project's forms, by their code and the name that names them. */
+    work: [...names].map(([code, description]) => ({ code, description })),
+    /** Whether the forms are still being read. */
     loading:
       versionsQuery.isLoading ||
       queries.some((query) => query.isLoading),

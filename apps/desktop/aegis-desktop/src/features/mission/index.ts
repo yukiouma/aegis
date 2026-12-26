@@ -10,6 +10,7 @@ export {
   useRemoveAssignee,
 } from "./data";
 export { useIsProjectLeader } from "./data/leader";
+export type { MissionWork } from "./data";
 export {
   useAppendComment,
   useCreateIssue,
