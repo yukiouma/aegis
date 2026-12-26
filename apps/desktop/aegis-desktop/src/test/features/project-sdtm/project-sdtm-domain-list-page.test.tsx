@@ -466,7 +466,7 @@ describe("the project SDTM domain list hands over to the mission assignment page
       expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
         projectCode: "abc",
         missionKind: "sdtm",
-        missionCodes: ["DM"],
+        missions: [{ missionCode: "DM" }],
       });
     });
 

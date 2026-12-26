@@ -205,6 +205,7 @@ describe("the Involved filter", () => {
           projectCode: "abc",
           missionKind: "crf",
           missionCode: "AE",
+          missionDescription: null,
           assignees: [
             {
               id: 99,
@@ -441,6 +442,7 @@ describe("the status filter", () => {
           projectCode: "abc",
           missionKind: "crf",
           missionCode: "AE",
+          missionDescription: null,
           assignees: [
             { id: 99, userCode: "u", role: "qc", createdAt: "", updatedAt: "" },
           ],
@@ -1122,7 +1124,7 @@ describe("the CRF form list hands over to the mission assignment page", () => {
       expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
         projectCode: "abc",
         missionKind: "crf",
-        missionCodes: ["AE", "DM"],
+        missions: [{ missionCode: "AE" }, { missionCode: "DM" }],
       });
     });
 
@@ -1141,6 +1143,7 @@ describe("the CRF form list hands over to the mission assignment page", () => {
           projectCode: "abc",
           missionKind: "crf",
           missionCode: "AE",
+          missionDescription: null,
           assignees: [],
           createdAt: "",
           updatedAt: "",

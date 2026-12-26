@@ -15,6 +15,7 @@ import type {
   AssigneeDataArg,
   AssigneeViewResponse,
   BatchCreateAgentMissionsInput,
+  BatchMissionInput,
   CodeItemListQuery,
   CodeItemListResponse,
   CodeItemView,
@@ -760,12 +761,12 @@ export const api = {
   batchCreateMissions: (
     projectCode: string,
     missionKind: MissionKind,
-    missionCodes: string[],
+    missions: BatchMissionInput[],
   ): Promise<MissionViewResponse[]> =>
     call<MissionViewResponse[]>("batch_create_missions", {
       projectCode,
       missionKind,
-      missionCodes,
+      missions,
     }),
   deleteMission: (id: number): Promise<void> =>
     call<void>("delete_mission", { id }),
@@ -962,6 +963,7 @@ export type {
   AssigneeViewResponse,
   AnnotationOwner,
   BatchCreateAgentMissionsInput,
+  BatchMissionInput,
   CodeItemListQuery,
   CodeItemListResponse,
   CodeItemView,

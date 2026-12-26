@@ -92,12 +92,18 @@ export function useMissionAssignmentHandover({
       return;
     }
     setCreating(true);
-    createMissions.mutate(missing, {
-      onSuccess: () => {
-        setCreating(false);
-        goToThePage();
+    // A handover is machine-made: it makes one mission per code it was
+    // given, and there is no prose to give it. Each mission carries no
+    // description, which is the normal case for a mission.
+    createMissions.mutate(
+      missing.map((code) => ({ missionCode: code })),
+      {
+        onSuccess: () => {
+          setCreating(false);
+          goToThePage();
+        },
       },
-    });
+    );
   }, [canManage, missions, codes, createMissions, goToThePage]);
 
   return {

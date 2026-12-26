@@ -28,6 +28,7 @@ const mission: MissionViewResponse = {
   projectCode: "alpha",
   missionKind: "crf",
   missionCode: "AE",
+  missionDescription: null,
   assignees: [
     {
       id: 100,

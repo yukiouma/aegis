@@ -787,6 +787,14 @@ export interface MissionViewResponse {
   projectCode: string;
   missionKind: MissionKind;
   missionCode: string;
+  /**
+   * Free text saying what the mission is for.
+   *
+   * `null` when the mission carries none — the server always sends the
+   * key, and the absence reads as an absence rather than as an empty
+   * string.
+   */
+  missionDescription: string | null;
   assignees: AssigneeViewResponse[];
   createdAt: string;
   updatedAt: string;
@@ -796,7 +804,27 @@ export interface CreateMissionInput {
   projectCode: string;
   missionKind: MissionKind;
   missionCode: string;
+  /**
+   * Free text saying what the mission is for.
+   *
+   * Optional: a mission with no description is a normal mission, and a
+   * description that is present but says nothing is refused by the
+   * domain.
+   */
+  missionDescription?: string | null;
   assignees: AssigneeDataArg[];
+}
+
+/**
+ * One mission in a batch create — the code that names it and the
+ * description it carries.
+ *
+ * The description is optional: a mission in a batch may have nothing to
+ * say. A batch made by the desktop is machine-made, so it says nothing.
+ */
+export interface BatchMissionInput {
+  missionCode: string;
+  missionDescription?: string | null;
 }
 
 // Agent mission
