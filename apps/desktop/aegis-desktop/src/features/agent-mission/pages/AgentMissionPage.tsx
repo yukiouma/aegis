@@ -5,6 +5,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { AgentChat, PageBackButton, useAgentConversation } from "../../agent";
 import { useCurrentUser } from "../../auth";
+import { useIsProjectLeader } from "../../mission";
 import { errorMessage } from "../../../shared/api/error";
 import type {
   AgentMissionAttemptViewResponse,
@@ -31,7 +32,6 @@ import {
  * as it comes: it is the server's words about its own work.
  */
 const REFUSALS: Record<string, TranslationKey> = {
-  agent_mission_may_not_run: "agentMission.error.mayNotRun",
   agent_mission_may_not_lead: "agentMission.error.mayNotLead",
 };
 
@@ -88,6 +88,23 @@ export function AgentMissionPage() {
   const startMissions = useStartAgentMissions(projectCode, kind);
   const interruptMission = useInterruptAgentMission(projectCode, kind);
   const stopMissions = useStopAgentMissions(projectCode, kind);
+
+  /**
+   * Whether the reader may set the agent to work on this project.
+   *
+   * The agent's work belongs to one project, and the leader of that
+   * project is the person who may set it going — the desktop's own
+   * controller refuses the run otherwise, and so does the server behind
+   * it. The controls that run and stop the work are therefore offered
+   * to a leader alone, and they are absent rather than disabled: a
+   * control that is present and grey promises what the page cannot
+   * deliver.
+   *
+   * While the answer is still unknown the controls are absent too, so
+   * that none of them appears and then vanishes as the answer arrives.
+   */
+  const isLeader = useIsProjectLeader(projectCode);
+  const canRun = isLeader === true;
 
   const startError =
     startMission.error ??
@@ -197,23 +214,27 @@ export function AgentMissionPage() {
         <Typography variant="h6">{t("agentMission.title")}</Typography>
         <Chip size="small" label={t(`agentMission.kind.${kind}`)} />
         <Box sx={{ flexGrow: 1 }} />
-        <Button
-          variant="contained"
-          size="small"
-          disabled={startMissions.isPending}
-          onClick={() => startMissions.mutate()}
-        >
-          {t("agentMission.startAll")}
-        </Button>
-        <Button
-          variant="outlined"
-          size="small"
-          color="error"
-          disabled={stopMissions.isPending}
-          onClick={() => stopMissions.mutate()}
-        >
-          {t("agentMission.stopAll")}
-        </Button>
+        {canRun && (
+          <Button
+            variant="contained"
+            size="small"
+            disabled={startMissions.isPending}
+            onClick={() => startMissions.mutate()}
+          >
+            {t("agentMission.startAll")}
+          </Button>
+        )}
+        {canRun && (
+          <Button
+            variant="outlined"
+            size="small"
+            color="error"
+            disabled={stopMissions.isPending}
+            onClick={() => stopMissions.mutate()}
+          >
+            {t("agentMission.stopAll")}
+          </Button>
+        )}
       </Box>
 
       {missionsQuery.isError && (
@@ -235,6 +256,7 @@ export function AgentMissionPage() {
           <AgentMissionList
             rows={missions}
             loading={missionsQuery.isFetching}
+            canRun={canRun}
             selectedId={selectedId}
             onSelect={(mission) => setSelectedId(mission.id)}
             onStart={(mission) => {

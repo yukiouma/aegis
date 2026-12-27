@@ -23,6 +23,16 @@ export interface AgentMissionListProps {
   rows: AgentMissionRow[];
   /** Whether the list is being read. */
   loading: boolean;
+  /**
+   * Whether the reader may set the agent to work.
+   *
+   * The agent's work belongs to one project, and the leader of that
+   * project is the person who may set it going. The controls that run
+   * and stop the work are offered to a leader alone, and they are
+   * absent rather than disabled: a control that is present and grey
+   * promises what the page cannot deliver.
+   */
+  canRun: boolean;
   /** The mission that is selected, if one is. */
   selectedId?: string | null;
   /** The mission was selected. */
@@ -46,12 +56,17 @@ export interface AgentMissionListProps {
  * A mission the agent is working on, or waiting to work on, offers no way
  * to start it again; the one it is working on offers a way to stop it.
  *
+ * The controls that run and stop the work are offered to a leader of the
+ * project alone, and they are absent rather than disabled — a control
+ * that is present and grey promises what the page cannot deliver.
+ *
  * The absence of rows is never the answer to a failed read — a spinner
  * holds the place until the list arrives.
  */
 export function AgentMissionList({
   rows,
   loading,
+  canRun,
   selectedId,
   onSelect,
   onStart,
@@ -88,7 +103,7 @@ export function AgentMissionList({
           >
             <ListItemText primary={row.missionCode} />
             <AgentMissionStateIndicator state={row.state} />
-            {onStart && !inFlight && (
+            {canRun && onStart && !inFlight && (
               <Tooltip title={t("agentMission.start")}>
                 <IconButton
                   size="small"
@@ -104,7 +119,7 @@ export function AgentMissionList({
                 </IconButton>
               </Tooltip>
             )}
-            {onInterrupt && running && (
+            {canRun && onInterrupt && running && (
               <Tooltip title={t("agentMission.interrupt")}>
                 <IconButton
                   size="small"

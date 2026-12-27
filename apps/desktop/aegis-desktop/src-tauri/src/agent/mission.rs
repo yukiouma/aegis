@@ -30,7 +30,7 @@ use crate::http::agent::agent_mission::{
 use crate::http::agent::custom_agent::CustomAgentViewResponse;
 use crate::http::crf::form;
 use crate::http::crf::version;
-use crate::http::dto::{ApiError, Role};
+use crate::http::dto::ApiError;
 use crate::http::project;
 use crate::state::SharedAppState;
 use crate::system::jwt_claims;
@@ -569,10 +569,10 @@ async fn remove_attempt(app_state: &SharedAppState, attempt_id: Uuid) {
 
 /// Whether the signed-in user may record the application's work.
 ///
-/// The server's rules decide this: only an admin or a root may record an
-/// attempt the application owns, and only a project leader may write the
-/// mission's summary. The role is in the access token, and the project's
-/// leaders are in the project.
+/// The server's rules decide this, and the account's role is not part of
+/// them: the work belongs to one project, and the leader of that project is
+/// the person who may set the agent to work on it. The leaders are in the
+/// project, and the caller's code is in the access token.
 async fn ensure_may_run(app_state: &SharedAppState, project_code: &str) -> Result<(), ApiError> {
     let token = app_state
         .http_client()
@@ -582,10 +582,6 @@ async fn ensure_may_run(app_state: &SharedAppState, project_code: &str) -> Resul
         .ok_or_else(|| ApiError::Store {
             message: "no access token".into(),
         })?;
-    let role = jwt_claims::decode_role(&token)?;
-    if !matches!(role, Role::Root | Role::Admin) {
-        return Err(may_not_run());
-    }
     let user_code = jwt_claims::decode_sub(&token)?;
     let project = project::get_by_code(app_state.http_client(), project_code).await?;
     if !project
@@ -597,21 +593,6 @@ async fn ensure_may_run(app_state: &SharedAppState, project_code: &str) -> Resul
         return Err(may_not_lead());
     }
     Ok(())
-}
-
-/// The error a run that may not be made is reported with.
-///
-/// Only an admin or a root may record an attempt the application owns.
-/// The code is one the page knows, so that it says the refusal in the
-/// reader's own words.
-fn may_not_run() -> ApiError {
-    ApiError::Http {
-        status: 0,
-        code: "agent_mission_may_not_run".into(),
-        message:
-            "the agent mission's work is the application's, and a root or admin user has to run it"
-                .into(),
-    }
 }
 
 /// The error a run that may not be made is reported with.
@@ -1943,8 +1924,35 @@ mod tests {
         );
     }
 
+    /// A run that may be made is not refused: the project's leaders
+    /// decide, and the account's role does not.
+    #[tokio::test]
+    async fn a_leader_of_the_project_may_start_a_mission_whatever_the_account_role() {
+        for role in ["general", "admin", "root"] {
+            let server = MockServer::start().await;
+            mount_agent_mission(&server, 10).await;
+            mount_custom_agent(&server).await;
+            mount_project(&server).await;
+
+            let temp = tempfile::tempdir().unwrap();
+            let state = Arc::new(app_state_as(&server.uri(), &temp, "alice", role).await);
+            let controller = AgentMissionController::new(Arc::clone(&state));
+
+            super::start(&state, &controller, mission_id(10))
+                .await
+                .expect("the mission was started");
+
+            assert_eq!(
+                controller.queued().len(),
+                1,
+                "the mission was not queued for a {role} who leads the project"
+            );
+        }
+    }
+
     /// A run that may not be made is refused at the press: a general
-    /// user cannot record the application's work.
+    /// user who does not lead the project may not record the
+    /// application's work.
     #[tokio::test]
     async fn a_run_that_may_not_be_made_is_refused_before_anything_is_queued() {
         let server = MockServer::start().await;
@@ -1963,9 +1971,9 @@ mod tests {
         let ApiError::Http { code, message, .. } = &error else {
             panic!("the error is an http error: {error:?}");
         };
-        assert_eq!(code, "agent_mission_may_not_run");
+        assert_eq!(code, "agent_mission_may_not_lead");
         assert!(
-            message.contains("root or admin"),
+            message.contains("leader of this project"),
             "the error does not say who has to run it: {message}"
         );
         assert!(
@@ -1999,6 +2007,34 @@ mod tests {
             message.contains("leader of this project"),
             "the error does not say who has to run it: {message}"
         );
+        assert!(
+            controller.queued().is_empty(),
+            "the mission was queued for a user who may not run it"
+        );
+    }
+
+    /// A run that may not be made is refused at the press: a root who
+    /// does not lead the project is refused as well, because the
+    /// account's role does not decide it.
+    #[tokio::test]
+    async fn a_run_that_may_not_be_made_is_refused_for_a_root_who_does_not_lead() {
+        let server = MockServer::start().await;
+        mount_agent_mission(&server, 10).await;
+        mount_custom_agent(&server).await;
+        mount_project(&server).await;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = Arc::new(app_state_as(&server.uri(), &temp, "bob", "root").await);
+        let controller = AgentMissionController::new(Arc::clone(&state));
+
+        let error = super::start(&state, &controller, mission_id(10))
+            .await
+            .expect_err("the mission was not started");
+
+        let ApiError::Http { code, .. } = &error else {
+            panic!("the error is an http error: {error:?}");
+        };
+        assert_eq!(code, "agent_mission_may_not_lead");
         assert!(
             controller.queued().is_empty(),
             "the mission was queued for a user who may not run it"

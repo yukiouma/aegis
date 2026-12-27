@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
@@ -197,6 +197,30 @@ const user = {
 };
 
 /**
+ * The project, with the signed-in user among its leaders.
+ *
+ * The page offers its controls to a leader of the project, so a test
+ * that wants them asks for this project.
+ */
+const projectLedByUser = {
+  id: 1,
+  code: "AEGIS-1",
+  description: "",
+  members: { leaders: [{ code: "u", name: "U" }], workers: [] },
+  unblindMembers: { leaders: [], workers: [] },
+  configurations: { language: null, tags: [] },
+  active: true,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+/** The same project, which the signed-in user does not lead. */
+const projectNotLedByUser = {
+  ...projectLedByUser,
+  members: { leaders: [], workers: [{ code: "u", name: "U" }] },
+};
+
+/**
  * The subscription the desktop holds the running turns on.
  *
  * The store opens it once, and it outlives the page that opened it — so
@@ -215,6 +239,10 @@ function mockSignedIn(handlers: Record<string, () => unknown>) {
     is_logged_in: () => true,
     current_user: () => user,
     agent_subscribe_turns: () => undefined,
+    // The page asks who leads the project before it offers its
+    // controls, and the signed-in user leads it unless a test says
+    // otherwise.
+    get_project_by_code: () => projectLedByUser,
     // Only the mission the agent worked on carries an attempt, so the
     // page finds a conversation for that one and for that one only.
     list_agent_mission_attempts: (args) =>
@@ -355,8 +383,8 @@ describe("AgentMissionPage", () => {
         // refusal with a code the page knows.
         throw httpError(
           0,
-          "agent_mission_may_not_run",
-          "the agent mission's work is the application's, and a root or admin user has to run it",
+          "agent_mission_may_not_lead",
+          "the agent mission's work is the application's, and a leader of this project has to run it",
         );
       },
     });
@@ -373,7 +401,7 @@ describe("AgentMissionPage", () => {
     // The page says it in the page's own words, not in the desktop's.
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "Running an agent mission needs a root or admin user",
+        "Running an agent mission needs a leader of this project",
       );
     });
   });
@@ -394,6 +422,87 @@ describe("AgentMissionPage", () => {
     // three do.
     const starts = screen.getAllByRole("button", { name: "Start" });
     expect(starts).toHaveLength(3);
+  });
+
+  it("offers a member of the project who is not a leader no way to run the work", async () => {
+    // The project is read behind a promise the test holds, so it can
+    // see both moments: the page does not yet know who leads the
+    // project, and the page knows and the answer is no.
+    let releaseProject: () => void = () => {};
+    const projectRead = new Promise<typeof projectNotLedByUser>((resolve) => {
+      releaseProject = () => resolve(projectNotLedByUser);
+    });
+
+    mockSignedIn({
+      list_agent_missions: () => missions,
+      get_project_by_code: () => projectRead,
+    });
+
+    await renderPage();
+
+    await screen.findByText("DEMOG");
+
+    // The project has not been read yet, so the page does not know who
+    // leads it — and the controls are offered to nobody.
+    expect(
+      screen.queryByRole("button", { name: "Start" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start all" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop all" }),
+    ).not.toBeInTheDocument();
+
+    // Now the project arrives, and the answer is no.
+    await act(async () => {
+      releaseProject();
+      await projectRead;
+    });
+
+    // None of the controls that run or stop the work is offered to a
+    // member of the project who does not lead it.
+    expect(
+      screen.queryByRole("button", { name: "Start" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start all" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Stop all" }),
+    ).not.toBeInTheDocument();
+
+    // The page itself is still the reader's: the project's agent
+    // missions are still listed.
+    expect(screen.getByText("DEMOG")).toBeInTheDocument();
+  });
+
+  it("offers a leader of the project every way to run and stop the work", async () => {
+    mockSignedIn({
+      list_agent_missions: () => missions,
+      start_agent_mission: () => undefined,
+    });
+
+    await renderPage();
+
+    // The controls appear once the page knows the reader leads the
+    // project.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Start all" }),
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: "Stop all" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Start" })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: "Stop" })).toHaveLength(1);
   });
 
   it("starts every mission that has not been started at once", async () => {
