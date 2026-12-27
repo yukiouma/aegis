@@ -67,9 +67,13 @@ async function renderPage(
     leader?: boolean;
     versions?: typeof VERSIONS;
     listFails?: boolean;
+    updateFails?: boolean;
     initialEntries?: string[];
   } = {},
 ) {
+  // The versions the mock holds, so a rename is visible when the list
+  // is read again.
+  let versions = [...(opts.versions ?? VERSIONS)];
   mockCommands({
     is_logged_in: () => true,
     current_user: () => USER,
@@ -77,7 +81,18 @@ async function renderPage(
       opts.leader ? LEADER_PROJECT : PROJECT,
     list_crf_versions: () => {
       if (opts.listFails) throw httpError(500, "boom", "cannot read");
-      return { versions: opts.versions ?? VERSIONS };
+      return { versions };
+    },
+    update_crf_version: (args) => {
+      if (opts.updateFails) {
+        throw httpError(409, "duplicate_crf_version", "cannot rename");
+      }
+      const id = Number(args?.id);
+      const body = args?.body as { name: string };
+      versions = versions.map((v) =>
+        v.id === id ? { ...v, name: body.name } : v,
+      );
+      return versions.find((v) => v.id === id);
     },
   });
   const { router } = await renderWithFullRouter({
@@ -198,5 +213,83 @@ describe("CrfVersionManagementPage — the back button", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/project/P1/crf"),
     );
+  });
+});
+
+describe("CrfVersionManagementPage — renaming a version", () => {
+  it("opens the drawer with the version's own name", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText(/version name/i)).toHaveValue("v1"),
+    );
+  });
+
+  it("renames the version and shows the new name in the table", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    const field = await screen.findByLabelText(/version name/i);
+    await userEvent.clear(field);
+    await userEvent.type(field, "v1 renamed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("update_crf_version", {
+        id: 1,
+        body: { name: "v1 renamed" },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("v1 renamed")).toBeInTheDocument(),
+    );
+  });
+
+  it("sends no write when the name was not changed", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    await screen.findByLabelText(/version name/i);
+    // The save button is disabled while the name is the version's own,
+    // so there is no write to make.
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "update_crf_version",
+      expect.anything(),
+    );
+  });
+
+  it("shows the failure in the drawer and keeps the drawer open", async () => {
+    await renderPage({ leader: true, updateFails: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    const field = await screen.findByLabelText(/version name/i);
+    await userEvent.clear(field);
+    await userEvent.type(field, "v1 renamed");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /duplicate_crf_version/,
+      ),
+    );
+    expect(screen.getByLabelText(/version name/i)).toBeInTheDocument();
+  });
+
+  it("offers no edit button to a user who is not a project leader", async () => {
+    await renderPage({ leader: false });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    expect(
+      screen.queryByRole("button", { name: /edit version/i }),
+    ).not.toBeInTheDocument();
   });
 });

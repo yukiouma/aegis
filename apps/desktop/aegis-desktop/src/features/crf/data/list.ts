@@ -9,19 +9,11 @@ import {
   api,
   type ApiError,
   type CrfForm,
-  type CrfVersion,
   type CreateCrfFormInput,
   type UpdateCrfFormInput,
 } from "../../../shared/api";
 import { queryKeys } from "../../../shared/query/keys";
-
-export function useListCrfVersions(projectCode: string | null) {
-  return useQuery<CrfVersion[], ApiError>({
-    queryKey: queryKeys.crf.versionsByProject(projectCode ?? ""),
-    queryFn: () => api.listCrfVersions(projectCode!),
-    enabled: projectCode != null && projectCode !== "",
-  });
-}
+import { useListCrfVersions } from "./versions";
 
 export function useListCrfForms(versionId: number | null) {
   return useQuery<CrfForm[], ApiError>({

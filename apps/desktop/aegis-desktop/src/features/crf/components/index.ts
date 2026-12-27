@@ -10,6 +10,7 @@ export * from "./CrfFormTable";
 export * from "./CrfItemRow";
 export * from "./CrfToolsMenu";
 export * from "./CrfVersionDropdown";
+export * from "./CrfVersionDrawer";
 export * from "./CrfVersionTable";
 export * from "./DeleteAnnotationDialog";
 export * from "./DeleteCrfFormDialog";

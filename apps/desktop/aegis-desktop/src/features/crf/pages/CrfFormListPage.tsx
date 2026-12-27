@@ -32,9 +32,9 @@ import {
   useCrfFormWorkByProject,
   useDeleteCrfForm,
   useListCrfForms,
-  useListCrfVersions,
   useUpdateCrfForm,
 } from "../data/list";
+import { useListCrfVersions } from "../data/versions";
 import {
   CreateMissionsDialog,
   useIsProjectLeader,

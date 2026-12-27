@@ -20,7 +20,7 @@ import { errorMessage } from "../../../shared/api/error";
 import type { ApiError, CrfEdcType } from "../../../shared/api";
 import { queryKeys, queryClient } from "../../../shared/query";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
-import { useListCrfVersions } from "../data/list";
+import { useListCrfVersions } from "../data/versions";
 import { useImportAls } from "../data/import";
 import { AlsDropZone } from "../components/AlsDropZone";
 

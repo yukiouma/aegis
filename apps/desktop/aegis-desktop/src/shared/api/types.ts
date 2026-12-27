@@ -578,6 +578,16 @@ export interface CrfVersionListResponse {
   versions: CrfVersion[];
 }
 
+/**
+ * The body of a version's rename.
+ *
+ * The `active` flag is deliberately absent: it has one write path of its
+ * own, and the general update of a version leaves it alone.
+ */
+export interface UpdateCrfVersionInput {
+  name: string;
+}
+
 export interface CrfForm {
   id: number;
   versionId: number;

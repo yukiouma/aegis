@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import {
+  api,
+  type ApiError,
+  type CrfVersion,
+  type UpdateCrfVersionInput,
+} from "../../../shared/api";
+import { queryKeys } from "../../../shared/query/keys";
+
+/**
+ * The project's CRF versions.
+ *
+ * A **CRF version** may be active — the version of the design in force
+ * — and at most one in a project is, so the list carries the flag that
+ * says which.
+ */
+export function useListCrfVersions(projectCode: string | null) {
+  return useQuery<CrfVersion[], ApiError>({
+    queryKey: queryKeys.crf.versionsByProject(projectCode ?? ""),
+    queryFn: () => api.listCrfVersions(projectCode!),
+    enabled: projectCode != null && projectCode !== "",
+  });
+}
+
+/**
+ * Rename a CRF version.
+ *
+ * The rename is a write of its own: the `active` flag has one write
+ * path on the server, and the general update of a version leaves it
+ * alone. The body carries the name and nothing else.
+ */
+export function useUpdateCrfVersion(projectCode: string) {
+  const qc = useQueryClient();
+  return useMutation<
+    CrfVersion,
+    ApiError,
+    { id: number; body: UpdateCrfVersionInput }
+  >({
+    mutationFn: ({ id, body }) => api.updateCrfVersion(id, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: queryKeys.crf.versionsByProject(projectCode),
+      });
+    },
+  });
+}

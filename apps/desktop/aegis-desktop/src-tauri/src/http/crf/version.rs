@@ -277,6 +277,34 @@ pub async fn create(
     .await
 }
 
+/// The body of the server's rename route.
+///
+/// The server's own request type carries the name as optional, because
+/// a rename is a patch. The desktop renames to a name — it does not
+/// call the route at all when the name has not changed — so the name is
+/// not optional here.
+///
+/// The `active` flag is deliberately absent: the flag has one write
+/// path of its own, and the general update leaves it alone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCrfVersionRequest {
+    pub name: String,
+}
+
+pub async fn update(
+    c: &HttpClient,
+    id: i64,
+    body: UpdateCrfVersionRequest,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    c.request(
+        reqwest::Method::PATCH,
+        &format!("/api/crf/versions/{id}"),
+        Some(&body),
+    )
+    .await
+}
+
 /// Top-level orchestrator for `commands::crf::version::import_als`.
 ///
 /// Steps:
@@ -414,7 +442,7 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
     use std::sync::Arc;
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::http::client::{HttpClient, MemoryStore, TokenStore};
@@ -474,6 +502,32 @@ mod tests {
             err.to_string().contains("active"),
             "the error should name the missing field, got: {err}"
         );
+    }
+
+    #[tokio::test]
+    async fn update_renames_the_version_and_returns_the_updated_view() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/crf/versions/7"))
+            .and(body_json(serde_json::json!({ "name": "v2" })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 7, "projectCode": "P1", "name": "v2", "active": false,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+        let resp = update(
+            &client(&server),
+            7,
+            UpdateCrfVersionRequest {
+                name: "v2".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.id, 7);
+        assert_eq!(resp.name, "v2");
     }
 
     #[tokio::test]

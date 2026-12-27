@@ -1,12 +1,14 @@
+import { useState } from "react";
 import { Alert, Box, CircularProgress, IconButton, Tooltip, Typography } from "@aegis/ui/mui";
 import { ArrowBack as ArrowBackIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 import { useNavigate, useParams, useRouter } from "@tanstack/react-router";
 
-import { CrfVersionTable } from "../components";
-import { useListCrfVersions } from "../data/list";
+import { CrfVersionDrawer, CrfVersionTable } from "../components";
+import { useListCrfVersions, useUpdateCrfVersion } from "../data/versions";
 import { useIsProjectLeader } from "../../mission";
 import { errorMessage } from "../../../shared/api/error";
+import type { CrfVersion } from "../../../shared/api";
 
 /**
  * The project's CRF versions, and which of them is in force.
@@ -32,6 +34,9 @@ export function CrfVersionManagementPage() {
   // user who is not a leader.
   const isLeader = useIsProjectLeader(projectCode);
   const canManage = isLeader === true;
+
+  const updateMutation = useUpdateCrfVersion(projectCode);
+  const [editing, setEditing] = useState<CrfVersion | null>(null);
 
   /**
    * Go back in the browser's history, so the user returns to wherever
@@ -80,6 +85,22 @@ export function CrfVersionManagementPage() {
             params: { projectCode },
           })
         }
+        onEdit={setEditing}
+      />
+
+      <CrfVersionDrawer
+        open={editing != null}
+        row={editing}
+        onClose={() => setEditing(null)}
+        onSave={(id, change) => {
+          if (change.name === undefined) return;
+          updateMutation.mutate(
+            { id, body: { name: change.name } },
+            { onSuccess: () => setEditing(null) },
+          );
+        }}
+        mutationError={updateMutation.error ?? null}
+        mutationPending={updateMutation.isPending}
       />
     </Box>
   );

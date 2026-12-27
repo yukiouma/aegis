@@ -141,6 +141,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             // crf
             commands::crf::version::list_crf_versions,
             commands::crf::version::import_als,
+            commands::crf::version::update_crf_version,
             commands::crf::form::list_crf_forms_by_version,
             commands::crf::form::list_crf_reference_forms,
             commands::crf::form::set_crf_form_reference,

@@ -12,6 +12,7 @@ import {
 } from "@aegis/ui/mui";
 import {
   CheckCircle as CheckCircleIcon,
+  Edit as EditIcon,
   NoteAdd as NoteAddIcon,
   RadioButtonUnchecked as RadioButtonUncheckedIcon,
 } from "@aegis/ui/icons";
@@ -30,6 +31,7 @@ interface Props {
    */
   canManage: boolean;
   onCreate: () => void;
+  onEdit: (row: CrfVersion) => void;
 }
 
 /**
@@ -46,6 +48,7 @@ export function CrfVersionTable({
   error,
   canManage,
   onCreate,
+  onEdit,
 }: Props) {
   const { t } = useI18n();
 
@@ -111,7 +114,19 @@ export function CrfVersionTable({
                   />
                 )}
               </TableCell>
-              {canManage && <TableCell align="right" />}
+              {canManage && (
+                <TableCell align="right">
+                  <Tooltip title={t("crf.versions.action.edit")}>
+                    <IconButton
+                      size="small"
+                      aria-label={t("crf.versions.action.edit")}
+                      onClick={() => onEdit(row)}
+                    >
+                      <EditIcon />
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>
