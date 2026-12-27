@@ -228,9 +228,9 @@ describe("CrfVersionManagementPage — the operations column", () => {
 });
 
 describe("CrfVersionManagementPage — the back button", () => {
-  it("goes back in the browser's history", async () => {
+  it("goes to the project's CRF form list", async () => {
     const { router } = await renderPage({
-      initialEntries: ["/project/P1/crf", "/project/P1/crf/versions"],
+      initialEntries: ["/project/P1/crf/versions"],
     });
     await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -239,9 +239,11 @@ describe("CrfVersionManagementPage — the back button", () => {
     );
   });
 
-  it("goes to the CRF form list when there is no history to go back to", async () => {
+  it("goes to the CRF form list even when the history holds somewhere else", async () => {
+    // The history holds the dashboard, not the CRF form list. The back
+    // button does not follow it there.
     const { router } = await renderPage({
-      initialEntries: ["/project/P1/crf/versions"],
+      initialEntries: ["/project/P1/dashboard", "/project/P1/crf/versions"],
     });
     await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "Back" }));

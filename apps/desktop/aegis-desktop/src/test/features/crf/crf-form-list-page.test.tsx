@@ -5,6 +5,7 @@ import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
 import { AegisThemeProvider } from "@aegis/ui/theme";
+import { useTheme } from "@aegis/ui/mui";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -27,13 +28,33 @@ import {
 } from "../../helpers/tauri-mock";
 import { TestQueryProvider } from "../../helpers/test-query-provider";
 
+/**
+ * The colour the current theme gives its main text.
+ *
+ * The version's name is drawn in it, so a test reads the theme rather
+ * than a fixed value: the theme is a placeholder today and will be
+ * replaced with real tokens.
+ */
+function ThemeMainTextColour() {
+  const theme = useTheme();
+  return (
+    <span
+      data-testid="theme-main-text-colour"
+      style={{ color: theme.palette.text.primary }}
+    />
+  );
+}
+
 function renderPage(initialEntries: string[]) {
   return renderWithFullRouter({
     initialEntries,
     wrapper: ({ children }) => (
       <AegisThemeProvider>
         <TestQueryProvider>
-          <AegisI18nProvider>{children}</AegisI18nProvider>
+          <AegisI18nProvider>
+            {children}
+            <ThemeMainTextColour />
+          </AegisI18nProvider>
         </TestQueryProvider>
       </AegisThemeProvider>
     ),
@@ -1333,6 +1354,21 @@ describe("the active CRF version", () => {
 
     expect(await screen.findByText("v1")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("shows the version's name as text in the theme's main colour", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    const name = await screen.findByText("v1");
+    // Plain text, not a chip.
+    expect(name.closest(".MuiChip-root")).toBeNull();
+    // In the theme's main text colour.
+    const main = getComputedStyle(
+      screen.getByTestId("theme-main-text-colour"),
+    ).color;
+    expect(getComputedStyle(name).color).toBe(main);
   });
 
   it("shows the forms of the version in force", async () => {

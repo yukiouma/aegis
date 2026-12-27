@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Box, CircularProgress, IconButton, Tooltip, Typography } from "@aegis/ui/mui";
 import { ArrowBack as ArrowBackIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
-import { useNavigate, useParams, useRouter } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 
 import {
   CrfVersionDrawer,
@@ -33,7 +33,6 @@ export function CrfVersionManagementPage() {
     projectCode: string;
   };
   const navigate = useNavigate();
-  const router = useRouter();
   const { t } = useI18n();
 
   const versionsQuery = useListCrfVersions(projectCode);
@@ -84,15 +83,12 @@ export function CrfVersionManagementPage() {
   }
 
   /**
-   * Go back in the browser's history, so the user returns to wherever
-   * they came from. With no history to go back to — the page opened
-   * directly — the CRF form list is where there is to go.
+   * Go back to the project's CRF form list — where the version's forms
+   * are. The button does not follow the browser's history: the form
+   * list is where the version in force is being worked on, and that is
+   * where going back means.
    */
   function goBack() {
-    if (router.history.canGoBack()) {
-      router.history.back();
-      return;
-    }
     navigate({
       to: "/project/$projectCode/crf",
       params: { projectCode },

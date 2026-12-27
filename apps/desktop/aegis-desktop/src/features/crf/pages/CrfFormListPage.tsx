@@ -2,16 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
-  Chip,
   CircularProgress,
   IconButton,
   Tooltip,
   Typography,
 } from "@aegis/ui/mui";
-import {
-  CheckCircle as CheckCircleIcon,
-  SmartToy as SmartToyIcon,
-} from "@aegis/ui/icons";
+import { SmartToy as SmartToyIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 import {
   useNavigate,
@@ -332,13 +328,10 @@ export function CrfFormListPage() {
       }}
     >
       {activeVersion ? (
-        <Chip
-          icon={<CheckCircleIcon fontSize="small" color="success" />}
-          label={activeVersion.name}
-          size="small"
-          color="success"
-          variant="outlined"
-        />
+        // The version in force, named in the theme's main text colour.
+        <Typography variant="body2" color="text.primary">
+          {activeVersion.name}
+        </Typography>
       ) : versionsKnown ? (
         // The hint is a statement about the project, so it waits until
         // the project's versions have been read: until then the page
