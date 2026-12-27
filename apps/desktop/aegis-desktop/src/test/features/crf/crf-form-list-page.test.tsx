@@ -566,14 +566,18 @@ describe("the status column header", () => {
     ).toBeInTheDocument();
   });
 
-  it("re-derives the mark when another version is selected", async () => {
+  it("re-derives the mark when the active version changes", async () => {
+    // The project's active version is the one the list follows, so the
+    // mark follows the version in force rather than a version the
+    // reader picked.
+    let v2IsActive = false;
     mockCommands({
       is_logged_in: () => true,
       current_user: () => USER,
       list_crf_versions: () => ({
         versions: [
-          { id: 7, projectCode: "abc", name: "v1", active: true },
-          { id: 8, projectCode: "abc", name: "v2", active: false },
+          { id: 7, projectCode: "abc", name: "v1", active: !v2IsActive },
+          { id: 8, projectCode: "abc", name: "v2", active: v2IsActive },
         ],
       }),
       list_crf_forms_by_version: (args) => ({
@@ -586,15 +590,23 @@ describe("the status column header", () => {
       get_project_by_code: () => PROJECT,
     });
 
-    renderPage(["/project/abc/crf?versionId=7"]);
+    const { client } = await renderPageWithClient([
+      "/project/abc/crf?versionId=7",
+    ]);
 
     // The first version's form is not approved.
     expect(
       await screen.findByTestId("crf-form-table-status-pending"),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByLabelText(/^version$/i));
-    await userEvent.click(await screen.findByRole("option", { name: "v2" }));
+    // The project's active version changes — which is what the version
+    // management page does when it activates a version.
+    v2IsActive = true;
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: ["crf", "versionsByProject", "abc"],
+      });
+    });
 
     // The second version's form is approved.
     await waitFor(() =>
@@ -1309,5 +1321,72 @@ describe("the CRF form list hands over to the mission assignment page", () => {
         ([command]) => command === "batch_create_missions",
       ),
     ).toBe(false);
+  });
+});
+
+describe("the active CRF version", () => {
+  it("names the version in force instead of offering a dropdown", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(await screen.findByText("v1")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("shows the forms of the version in force", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [
+        { id: 7, name: "v1", active: false },
+        { id: 8, name: "v2", active: true },
+      ],
+      formsByVersion: {
+        7: [form(11, "AE", "Old Events", false, 7)],
+        8: [form(21, "AE", "Adverse Events", false, 8)],
+      },
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(screen.queryByText("Old Events")).not.toBeInTheDocument();
+  });
+
+  it("says so plainly when the project has no active version", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [{ id: 7, name: "v1", active: false }],
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(
+      await screen.findByText(/no active crf version/i),
+    ).toBeInTheDocument();
+  });
+
+  it("rewrites its address to name the version in force", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [{ id: 8, name: "v2", active: true }],
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ versionId: 8 }),
+    );
+  });
+
+  it("has no button for creating a version", async () => {
+    mockCrfListPage({ forms: [] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await screen.findByText("v1");
+    expect(
+      screen.queryByRole("button", { name: /create version/i }),
+    ).not.toBeInTheDocument();
   });
 });
