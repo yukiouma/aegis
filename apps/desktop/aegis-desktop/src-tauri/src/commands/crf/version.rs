@@ -144,7 +144,7 @@ pub async fn update_crf_version_impl(
         tracing::info!("enter");
         let result = TRACE_ID
             .scope(req_ctx.trace_id.clone(), async {
-                version::update(&app_state.http_client(), id, body).await
+                version::update(app_state.http_client(), id, body).await
             })
             .await;
         match &result {
@@ -186,7 +186,7 @@ pub async fn set_crf_version_active_impl(
         tracing::info!("enter");
         let result = TRACE_ID
             .scope(req_ctx.trace_id.clone(), async {
-                version::set_active(&app_state.http_client(), id, body).await
+                version::set_active(app_state.http_client(), id, body).await
             })
             .await;
         match &result {
@@ -226,7 +226,7 @@ pub async fn delete_crf_version_impl(
         tracing::info!("enter");
         let result = TRACE_ID
             .scope(req_ctx.trace_id.clone(), async {
-                version::delete(&app_state.http_client(), id).await
+                version::delete(app_state.http_client(), id).await
             })
             .await;
         match &result {

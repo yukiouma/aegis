@@ -67,6 +67,7 @@ async function renderPage(
     leader?: boolean;
     versions?: typeof VERSIONS;
     listFails?: boolean;
+    pendingVersions?: Promise<void>;
     updateFails?: boolean;
     activateFails?: boolean;
     deleteFails?: boolean;
@@ -81,7 +82,8 @@ async function renderPage(
     current_user: () => USER,
     get_project_by_code: () =>
       opts.leader ? LEADER_PROJECT : PROJECT,
-    list_crf_versions: () => {
+    list_crf_versions: async () => {
+      if (opts.pendingVersions) await opts.pendingVersions;
       if (opts.listFails) throw httpError(500, "boom", "cannot read");
       return { versions };
     },
@@ -170,6 +172,17 @@ describe("CrfVersionManagementPage — the versions it lists", () => {
     await waitFor(() =>
       expect(screen.getByText(/no crf version/i)).toBeInTheDocument(),
     );
+  });
+
+  it("shows the loading state while the versions are being read", async () => {
+    let release: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await renderPage({ pendingVersions: pending });
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
   });
 
   it("shows the failure when the versions cannot be read", async () => {
@@ -480,6 +493,14 @@ describe("CrfVersionManagementPage — deleting a version", () => {
       expect.anything(),
     );
     expect(screen.getByText("v1")).toBeInTheDocument();
+  });
+
+  it("puts the delete button in the error colour", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    expect(
+      within(rowFor("v1")).getByRole("button", { name: /delete version/i }),
+    ).toHaveClass("MuiIconButton-colorError");
   });
 
   it("offers no delete button to a user who is not a project leader", async () => {
