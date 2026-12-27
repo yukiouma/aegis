@@ -11,9 +11,9 @@ import {
   Tooltip,
 } from "@aegis/ui/mui";
 import {
-  CheckCircle as CheckCircleIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
+  FiberManualRecord as FiberManualRecordIcon,
   NoteAdd as NoteAddIcon,
   RadioButtonUnchecked as RadioButtonUncheckedIcon,
 } from "@aegis/ui/icons";
@@ -104,7 +104,7 @@ export function CrfVersionTable({
               <TableCell>{row.name}</TableCell>
               <TableCell>
                 {row.active ? (
-                  <CheckCircleIcon
+                  <FiberManualRecordIcon
                     fontSize="small"
                     color="success"
                     aria-label={t("crf.versions.state.active")}

@@ -589,7 +589,6 @@ export const zhCN = {
   "crf.versions.heading": "CRF 版本管理",
   "crf.versions.column.name": "版本",
   "crf.versions.column.active": "生效中",
-  "crf.versions.column.actions": "操作",
   "crf.versions.state.active": "生效中",
   "crf.versions.state.inactive": "未生效",
   "crf.versions.empty": "该项目尚无 CRF 版本。",

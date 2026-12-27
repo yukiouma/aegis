@@ -511,3 +511,33 @@ describe("CrfVersionManagementPage — deleting a version", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("CrfVersionManagementPage — saving both at once", () => {
+  it("makes both writes when the name and the active state both changed", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    const field = await screen.findByLabelText(/version name/i);
+    await userEvent.clear(field);
+    await userEvent.type(field, "v1 renamed");
+    await userEvent.click(
+      screen.getByRole("switch", { name: /set to active version/i }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("update_crf_version", {
+        id: 1,
+        body: { name: "v1 renamed" },
+      }),
+    );
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("set_crf_version_active", {
+        id: 1,
+        body: { active: true },
+      }),
+    );
+  });
+});

@@ -17,6 +17,7 @@ import {
   computeNewFullOrder,
   matchesStatusFilter,
 } from "../../../features/crf/pages/CrfFormListPage";
+import { queryKeys } from "../../../shared/query/keys";
 import { renderWithFullRouter } from "../../helpers/file-route-utils";
 import {
   httpError,
@@ -604,7 +605,7 @@ describe("the status column header", () => {
     v2IsActive = true;
     await act(async () => {
       await client.invalidateQueries({
-        queryKey: ["crf", "versionsByProject", "abc"],
+        queryKey: queryKeys.crf.versionsByProject("abc"),
       });
     });
 
@@ -1430,5 +1431,36 @@ describe("the CRF tools menu", () => {
     expect(
       await screen.findByRole("menuitem", { name: /version management/i }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the active CRF version — while it is still unknown", () => {
+  it("says nothing about the project until its versions have been read", async () => {
+    let release: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => USER,
+      list_crf_versions: async () => {
+        await pending;
+        return { versions: [{ id: 7, projectCode: "abc", name: "v1", active: true }] };
+      },
+      list_crf_forms_by_version: () => ({ forms: [] }),
+      list_missions_by_project: () => [],
+      get_project_by_code: () => PROJECT,
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    // The page does not know yet that the project has no version in
+    // force, so it does not say so.
+    expect(
+      screen.queryByText(/no active crf version/i),
+    ).not.toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
   });
 });

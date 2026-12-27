@@ -8,6 +8,7 @@ import {
   CrfVersionDrawer,
   CrfVersionTable,
   DeleteCrfVersionDialog,
+  type CrfVersionChange,
 } from "../components";
 import {
   useDeleteCrfVersion,
@@ -49,6 +50,38 @@ export function CrfVersionManagementPage() {
   const deleteMutation = useDeleteCrfVersion(projectCode);
   const [editing, setEditing] = useState<CrfVersion | null>(null);
   const [deleting, setDeleting] = useState<CrfVersion | null>(null);
+
+  /**
+   * Save what the drawer changed.
+   *
+   * The name and the flag are two writes: the flag has one write path
+   * of its own, and the general update of a version leaves it alone.
+   * So a change to one is not a change to the other, and a drawer that
+   * changed both makes both writes.
+   *
+   * The drawer closes when they are all done. A failure leaves it open
+   * with the error, so the user can read what went wrong and try
+   * again.
+   */
+  async function save(id: number, change: CrfVersionChange) {
+    try {
+      if (change.name !== undefined) {
+        await updateMutation.mutateAsync({
+          id,
+          body: { name: change.name },
+        });
+      }
+      if (change.active !== undefined) {
+        await activeMutation.mutateAsync({
+          id,
+          body: { active: change.active },
+        });
+      }
+      setEditing(null);
+    } catch {
+      // The failure is on the mutation, and the drawer renders it.
+    }
+  }
 
   /**
    * Go back in the browser's history, so the user returns to wherever
@@ -104,24 +137,10 @@ export function CrfVersionManagementPage() {
       <CrfVersionDrawer
         open={editing != null}
         row={editing}
+        canMutate={canManage}
         onClose={() => setEditing(null)}
         onSave={(id, change) => {
-          // The name and the flag are separate writes: the flag has one
-          // write path of its own, and the general update leaves it
-          // alone. Only the ones that changed are made.
-          if (change.name !== undefined) {
-            updateMutation.mutate(
-              { id, body: { name: change.name } },
-              { onSuccess: () => setEditing(null) },
-            );
-            return;
-          }
-          if (change.active !== undefined) {
-            activeMutation.mutate(
-              { id, body: { active: change.active } },
-              { onSuccess: () => setEditing(null) },
-            );
-          }
+          void save(id, change);
         }}
         mutationError={updateMutation.error ?? activeMutation.error ?? null}
         mutationPending={

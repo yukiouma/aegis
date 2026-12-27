@@ -628,7 +628,6 @@ export const en = {
   "crf.versions.heading": "CRF Version Management",
   "crf.versions.column.name": "Version",
   "crf.versions.column.active": "Active",
-  "crf.versions.column.actions": "Operations",
   "crf.versions.state.active": "Active",
   "crf.versions.state.inactive": "Not active",
   "crf.versions.empty": "This project has no CRF version yet.",

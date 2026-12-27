@@ -685,6 +685,49 @@ mod tests {
         );
     }
 
+    /// An activation that fails reports the failure and leaves the
+    /// version and its forms in place: the import rolls nothing back.
+    #[tokio::test]
+    async fn an_import_whose_activation_fails_reports_the_failure() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/projects/P1/versions"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(version_json(7, "v1", false)))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/forms/bulk"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(bulk_form_json()))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/active"))
+            .respond_with(ResponseTemplate::new(409).set_body_json(serde_json::json!({
+                "code": "cannot_activate", "message": "cannot activate"
+            })))
+            .mount(&server)
+            .await;
+
+        let err = create_with_forms(&client(&server), "P1", "v1", &one_form_project(), true)
+            .await
+            .unwrap_err();
+        match err {
+            ApiError::Http { status, code, .. } => {
+                assert_eq!(status, 409);
+                assert_eq!(code, "cannot_activate");
+            }
+            other => panic!("expected an HTTP failure, got {other:?}"),
+        }
+
+        // The version and its forms were made, and nothing was rolled
+        // back: the failure was only in the activation.
+        let paths = the_paths_the_server_saw(&server).await;
+        assert!(
+            paths.iter().any(|p| p.ends_with("/forms/bulk")),
+            "the version's forms were made: {paths:?}"
+        );
+    }
+
     // --- helpers for the import tests ---
 
     fn version_json(id: i64, name: &str, active: bool) -> serde_json::Value {

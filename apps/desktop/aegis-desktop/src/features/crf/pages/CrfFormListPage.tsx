@@ -124,13 +124,14 @@ export function CrfFormListPage() {
       : null;
 
   const versionsQuery = useListCrfVersions(projectCode);
-  const versions = versionsQuery.data ?? [];
+  const versions = versionsQuery.data;
+  const versionsKnown = versions !== undefined;
 
   // The version in force. At most one CRF version in a project is
   // active, and a project may have none — the server holds that
   // pointer, not the reader: the version a person works against is the
   // project's, not theirs to pick.
-  const activeVersion = versions.find((v) => v.active) ?? null;
+  const activeVersion = (versions ?? []).find((v) => v.active) ?? null;
   const activeVersionId = activeVersion?.id ?? null;
 
   const isLeader = useIsProjectLeader(projectCode);
@@ -338,11 +339,14 @@ export function CrfFormListPage() {
           color="success"
           variant="outlined"
         />
-      ) : (
+      ) : versionsKnown ? (
+        // The hint is a statement about the project, so it waits until
+        // the project's versions have been read: until then the page
+        // does not know that there is none in force.
         <Typography variant="body2" color="text.secondary">
           {t("crf.formList.noActiveVersion")}
         </Typography>
-      )}
+      ) : null}
       <Box sx={{ flexGrow: 1 }} />
       {canSendFormsToAgent && (
         <Tooltip title={t("crf.toolbar.agentMissions")}>
@@ -393,11 +397,11 @@ export function CrfFormListPage() {
           navigate({
             to: "/project/$projectCode/crf/$formId",
             params: { projectCode, formId: String(row.id) },
-            // Carry the selected version onto the detail URL so the
+            // Carry the version in force onto the detail URL so the
             // back navigation in `CrfDetailPage` can hand it back to
             // the list via `search: (prev) => prev`. Without this the
-            // detail page's search is empty and the list falls back
-            // to `versions[0]` on remount.
+            // detail page's search is empty, and the list rewrites
+            // the address to the version in force on remount.
             search: { versionId: activeVersionId ?? undefined },
           })
         }

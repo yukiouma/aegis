@@ -59,6 +59,7 @@ function simulateDrop(paths: string[]) {
 async function renderPage(opts: {
   versions?: { id: number; name: string; active: boolean }[];
   mockImport?: () => unknown;
+  pendingVersions?: Promise<void>;
 } = {}) {
   mockCommands({
     is_logged_in: () => true,
@@ -72,7 +73,10 @@ async function renderPage(opts: {
       updatedAt: "2026-01-01T00:00:00Z",
     }),
     import_als: () => (opts.mockImport ? opts.mockImport() : happyVersion),
-    list_crf_versions: () => ({ versions: opts.versions ?? [] }),
+    list_crf_versions: async () => {
+      if (opts.pendingVersions) await opts.pendingVersions;
+      return { versions: opts.versions ?? [] };
+    },
   });
   const { router } = await renderWithFullRouter({
     initialEntries: ["/project/P1/crf/versions/new"],
@@ -294,5 +298,21 @@ describe("CreateCrfVersionPage — the active switch", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/project/P1/crf/versions"),
     );
+  });
+});
+
+describe("CreateCrfVersionPage — the switch before the versions are read", () => {
+  it("holds the switch disabled until the project's versions have been read", async () => {
+    let release: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await renderPage({ pendingVersions: pending });
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    expect(toggle).toBeDisabled();
+    release();
+    await waitFor(() => expect(toggle).toBeEnabled());
   });
 });

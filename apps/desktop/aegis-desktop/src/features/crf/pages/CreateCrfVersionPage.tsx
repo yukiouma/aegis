@@ -31,13 +31,15 @@ import { AlsDropZone } from "../components/AlsDropZone";
  *
  * User enters a version name (with duplicate check against the
  * project's existing versions), selects an EDC source type
- * (RAVE / eCollect V6 / eCollect Legacy), and picks an ALS file
- * (.xls / .xlsx / .xml). Submit sends { name, projectCode, filepath,
- * edcType } to the Rust `import_als` command, which parses the
- * ALS, pre-validates against the same kind-shape rules the server
- * enforces on `bulk_create_form`, creates the version, then issues
- * one bulk form-create per form. On success, navigates back to the
- * CRF form list with the new version id selected.
+ * (RAVE / eCollect V6 / eCollect Legacy), picks an ALS file
+ * (.xls / .xlsx / .xml), and says whether the version is to be the
+ * one in force. Submit sends { name, projectCode, filepath, edcType,
+ * active } to the Rust `import_als` command, which parses the ALS,
+ * pre-validates against the same kind-shape rules the server
+ * enforces on `bulk_create_form`, creates the version, issues one
+ * bulk form-create per form, and — when asked — makes the version the
+ * one in force once its forms are in. On success, navigates to the
+ * version management page, where the new version is listed.
  */
 export function CreateCrfVersionPage() {
   const navigate = useNavigate();

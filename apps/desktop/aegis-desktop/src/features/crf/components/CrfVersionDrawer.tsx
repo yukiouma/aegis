@@ -30,6 +30,11 @@ export interface CrfVersionChange {
 interface Props {
   open: boolean;
   row: CrfVersion | null;
+  /**
+   * Whether the project's leader may change its versions. The drawer
+   * disables its inputs and its submit together when it may not.
+   */
+  canMutate: boolean;
   onClose: () => void;
   onSave: (id: number, change: CrfVersionChange) => void;
   mutationError: ApiError | null;
@@ -46,6 +51,7 @@ interface Props {
 export function CrfVersionDrawer({
   open,
   row,
+  canMutate,
   onClose,
   onSave,
   mutationError,
@@ -64,7 +70,8 @@ export function CrfVersionDrawer({
   const trimmed = name.trim();
   const nameChanged = row != null && trimmed !== "" && trimmed !== row.name;
   const activeChanged = row != null && active !== row.active;
-  const submitDisabled = mutationPending || (!nameChanged && !activeChanged);
+  const submitDisabled =
+    mutationPending || !canMutate || (!nameChanged && !activeChanged);
 
   /**
    * Report what changed, and nothing else. The name and the flag are
@@ -95,12 +102,13 @@ export function CrfVersionDrawer({
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            slotProps={{ htmlInput: { maxLength: 128 } }}
+            disabled={!canMutate}
           />
           <FormControlLabel
             control={
               <Switch
                 checked={active}
+                disabled={!canMutate}
                 onChange={(e) => setActive(e.target.checked)}
               />
             }
