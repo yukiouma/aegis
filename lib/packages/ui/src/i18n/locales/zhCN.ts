@@ -584,6 +584,7 @@ export const zhCN = {
   "crf.toolbar.globalSearch": "全局搜索",
   "crf.toolbar.toolsMenuHint": "Open CRF tools",
   "crf.toolbar.createVersion": "新建版本",
+  "crf.toolbar.versionManagement": "CRF 版本管理",
   "crf.toolbar.agentMissions": "把表单交给智能体",
   "crf.versions.heading": "CRF 版本管理",
   "crf.versions.column.name": "版本",

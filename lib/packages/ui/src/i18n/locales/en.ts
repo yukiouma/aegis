@@ -623,6 +623,7 @@ export const en = {
   "crf.toolbar.globalSearch": "Global Search",
   "crf.toolbar.toolsMenuHint": "Open CRF tools",
   "crf.toolbar.createVersion": "Create version",
+  "crf.toolbar.versionManagement": "CRF Version Management",
   "crf.toolbar.agentMissions": "Send the forms to the agent",
   "crf.versions.heading": "CRF Version Management",
   "crf.versions.column.name": "Version",

@@ -11,6 +11,7 @@ import {
   Widgets as WidgetsIcon,
   Search as SearchIcon,
   AssignmentInd as AssignmentIndIcon,
+  Settings as SettingsIcon,
 } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 import { useNavigate } from "@tanstack/react-router";
@@ -89,6 +90,20 @@ export function CrfToolsMenu({
             <SearchIcon fontSize="small" />
           </ListItemIcon>
           <ListItemText>{t("crf.toolbar.globalSearch")}</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setAnchorEl(null);
+            navigate({
+              to: "/project/$projectCode/crf/versions",
+              params: { projectCode },
+            });
+          }}
+        >
+          <ListItemIcon>
+            <SettingsIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t("crf.toolbar.versionManagement")}</ListItemText>
         </MenuItem>
         {onMissionAssignment && (
           <MenuItem

@@ -1390,3 +1390,45 @@ describe("the active CRF version", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("the CRF tools menu", () => {
+  async function openTheToolsMenu() {
+    await userEvent.click(
+      screen.getByRole("button", { name: /open crf tools/i }),
+    );
+  }
+
+  it("opens the version management page", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+    await screen.findByText("Adverse Events");
+
+    await openTheToolsMenu();
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: /version management/i }),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/project/abc/crf/versions",
+      ),
+    );
+  });
+
+  it("offers the entry to a member who is not a project leader", async () => {
+    mockCrfListPage({
+      forms: [form(11, "AE", "Adverse Events")],
+      project: PROJECT,
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+    await screen.findByText("Adverse Events");
+
+    await openTheToolsMenu();
+
+    expect(
+      await screen.findByRole("menuitem", { name: /version management/i }),
+    ).toBeInTheDocument();
+  });
+});
