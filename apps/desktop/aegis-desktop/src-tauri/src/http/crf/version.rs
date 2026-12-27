@@ -652,15 +652,9 @@ mod tests {
         let server = MockServer::start().await;
         mount_the_import_routes(&server, true).await;
 
-        let resp = create_with_forms(
-            &client(&server),
-            "P1",
-            "v1",
-            &one_form_project(),
-            true,
-        )
-        .await
-        .unwrap();
+        let resp = create_with_forms(&client(&server), "P1", "v1", &one_form_project(), true)
+            .await
+            .unwrap();
         assert!(resp.active);
 
         assert_eq!(
@@ -679,15 +673,9 @@ mod tests {
         let server = MockServer::start().await;
         mount_the_import_routes(&server, false).await;
 
-        let resp = create_with_forms(
-            &client(&server),
-            "P1",
-            "v1",
-            &one_form_project(),
-            false,
-        )
-        .await
-        .unwrap();
+        let resp = create_with_forms(&client(&server), "P1", "v1", &one_form_project(), false)
+            .await
+            .unwrap();
         assert!(!resp.active);
 
         let paths = the_paths_the_server_saw(&server).await;
@@ -769,9 +757,7 @@ mod tests {
             Mock::given(method("POST"))
                 .and(path("/api/crf/versions/7/active"))
                 .and(body_json(serde_json::json!({ "active": true })))
-                .respond_with(
-                    ResponseTemplate::new(200).set_body_json(version_json(7, "v1", true)),
-                )
+                .respond_with(ResponseTemplate::new(200).set_body_json(version_json(7, "v1", true)))
                 .mount(server)
                 .await;
         }
