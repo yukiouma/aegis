@@ -69,6 +69,7 @@ async function renderPage(
     listFails?: boolean;
     updateFails?: boolean;
     activateFails?: boolean;
+    deleteFails?: boolean;
     initialEntries?: string[];
   } = {},
 ) {
@@ -95,6 +96,14 @@ async function renderPage(
         active: v.id === id ? body.active : false,
       }));
       return versions.find((v) => v.id === id);
+    },
+    delete_crf_version: (args) => {
+      if (opts.deleteFails) {
+        throw httpError(409, "cannot_delete", "cannot delete");
+      }
+      const id = Number(args?.id);
+      versions = versions.filter((v) => v.id !== id);
+      return undefined;
     },
     update_crf_version: (args) => {
       if (opts.updateFails) {
@@ -403,5 +412,81 @@ describe("CrfVersionManagementPage — setting a version active", () => {
     expect(
       screen.getByRole("switch", { name: /set to active version/i }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("CrfVersionManagementPage — deleting a version", () => {
+  it("names the version and says its forms go with it", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /delete version/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("v1");
+    expect(dialog).toHaveTextContent(/forms and their annotations are deleted/i);
+  });
+
+  it("warns that the project is left with no active version when the version is the one in force", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v2")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v2")).getByRole("button", { name: /delete version/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(/no active crf version/i);
+  });
+
+  it("says no such thing about a version that is not the one in force", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /delete version/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).not.toHaveTextContent(/leaves the project with no active/i);
+  });
+
+  it("removes the version and drops the row", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /delete version/i }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("delete_crf_version", { id: 1 }),
+    );
+    await waitFor(() => expect(screen.queryByText("v1")).not.toBeInTheDocument());
+  });
+
+  it("leaves the version alone when the confirmation is cancelled", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /delete version/i }),
+    );
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    );
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "delete_crf_version",
+      expect.anything(),
+    );
+    expect(screen.getByText("v1")).toBeInTheDocument();
+  });
+
+  it("offers no delete button to a user who is not a project leader", async () => {
+    await renderPage({ leader: false });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    expect(
+      screen.queryByRole("button", { name: /delete version/i }),
+    ).not.toBeInTheDocument();
   });
 });

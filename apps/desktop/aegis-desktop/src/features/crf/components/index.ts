@@ -14,6 +14,7 @@ export * from "./CrfVersionDrawer";
 export * from "./CrfVersionTable";
 export * from "./DeleteAnnotationDialog";
 export * from "./DeleteCrfFormDialog";
+export * from "./DeleteCrfVersionDialog";
 export * from "./DeleteDomainAnnotationDialog";
 export * from "./DomainAnnotationDialog";
 export * from "./NotSubmittedChip";

@@ -593,6 +593,13 @@ export const zhCN = {
   "crf.versions.state.inactive": "未生效",
   "crf.versions.empty": "该项目尚无 CRF 版本。",
   "crf.versions.action.edit": "编辑版本",
+  "crf.versions.action.delete": "删除版本",
+  "crf.versions.delete.title": "删除 CRF 版本",
+  "crf.versions.delete.message":
+    "删除“{name}”？其 CRF 表单及其标注将一并删除。",
+  "crf.versions.delete.activeWarning":
+    "这是项目生效中的版本。删除后项目将没有生效的 CRF 版本。",
+  "crf.versions.delete.submit": "删除",
   "crf.versions.drawer.title": "编辑 CRF 版本",
   "crf.versions.drawer.field.name": "版本名称",
   "crf.versions.drawer.field.active": "设为生效版本",

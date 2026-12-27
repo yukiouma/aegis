@@ -4,8 +4,17 @@ import { ArrowBack as ArrowBackIcon } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 import { useNavigate, useParams, useRouter } from "@tanstack/react-router";
 
-import { CrfVersionDrawer, CrfVersionTable } from "../components";
-import { useListCrfVersions, useSetCrfVersionActive, useUpdateCrfVersion } from "../data/versions";
+import {
+  CrfVersionDrawer,
+  CrfVersionTable,
+  DeleteCrfVersionDialog,
+} from "../components";
+import {
+  useDeleteCrfVersion,
+  useListCrfVersions,
+  useSetCrfVersionActive,
+  useUpdateCrfVersion,
+} from "../data/versions";
 import { useIsProjectLeader } from "../../mission";
 import { errorMessage } from "../../../shared/api/error";
 import type { CrfVersion } from "../../../shared/api";
@@ -37,7 +46,9 @@ export function CrfVersionManagementPage() {
 
   const updateMutation = useUpdateCrfVersion(projectCode);
   const activeMutation = useSetCrfVersionActive(projectCode);
+  const deleteMutation = useDeleteCrfVersion(projectCode);
   const [editing, setEditing] = useState<CrfVersion | null>(null);
+  const [deleting, setDeleting] = useState<CrfVersion | null>(null);
 
   /**
    * Go back in the browser's history, so the user returns to wherever
@@ -87,6 +98,7 @@ export function CrfVersionManagementPage() {
           })
         }
         onEdit={setEditing}
+        onDelete={setDeleting}
       />
 
       <CrfVersionDrawer
@@ -115,6 +127,20 @@ export function CrfVersionManagementPage() {
         mutationPending={
           updateMutation.isPending || activeMutation.isPending
         }
+      />
+
+      <DeleteCrfVersionDialog
+        open={deleting != null}
+        row={deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={(row) => {
+          deleteMutation.mutate(
+            { id: row.id },
+            { onSuccess: () => setDeleting(null) },
+          );
+        }}
+        mutationError={deleteMutation.error ?? null}
+        mutationPending={deleteMutation.isPending}
       />
     </Box>
   );

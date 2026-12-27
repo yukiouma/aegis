@@ -71,3 +71,22 @@ export function useSetCrfVersionActive(projectCode: string) {
     },
   });
 }
+
+/**
+ * Delete a CRF version.
+ *
+ * A hard delete: the version's forms go with it, and through them the
+ * items, options, units and annotations. The confirmation is where
+ * that consequence is made visible.
+ */
+export function useDeleteCrfVersion(projectCode: string) {
+  const qc = useQueryClient();
+  return useMutation<void, ApiError, { id: number }>({
+    mutationFn: ({ id }) => api.deleteCrfVersion(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({
+        queryKey: queryKeys.crf.versionsByProject(projectCode),
+      });
+    },
+  });
+}

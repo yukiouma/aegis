@@ -331,6 +331,23 @@ pub async fn set_active(
     .await
 }
 
+/// Delete a CRF version.
+///
+/// A hard delete: the version's forms go with it, and through them the
+/// items, options, units and annotations. The route answers `204 No
+/// Content`, so the body is read as bytes — decoding an empty body as
+/// JSON fails a delete that had succeeded.
+pub async fn delete(c: &HttpClient, id: i64) -> Result<(), ApiError> {
+    let _ = c
+        .request_bytes(
+            reqwest::Method::DELETE,
+            &format!("/api/crf/versions/{id}"),
+            None::<&()>,
+        )
+        .await?;
+    Ok(())
+}
+
 /// Top-level orchestrator for `commands::crf::version::import_als`.
 ///
 /// Steps:
@@ -580,6 +597,20 @@ mod tests {
         .unwrap();
         assert_eq!(resp.id, 7);
         assert!(resp.active);
+    }
+
+    /// The delete route answers `204 No Content`, so the body is read
+    /// as bytes rather than decoded as JSON — an empty body is not
+    /// JSON, and decoding it would fail a delete that had succeeded.
+    #[tokio::test]
+    async fn delete_removes_the_version_and_succeeds_on_an_empty_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/crf/versions/7"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        delete(&client(&server), 7).await.unwrap();
     }
 
     #[tokio::test]

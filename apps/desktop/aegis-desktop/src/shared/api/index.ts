@@ -572,6 +572,8 @@ export const api = {
     body: SetCrfVersionActiveInput,
   ): Promise<CrfVersion> =>
     call<CrfVersion>("set_crf_version_active", { id, body: { ...body } }),
+  deleteCrfVersion: (id: number): Promise<void> =>
+    call<void>("delete_crf_version", { id }),
   updateCrfForm: (
     id: number,
     body: UpdateCrfFormInput,

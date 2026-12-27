@@ -632,6 +632,13 @@ export const en = {
   "crf.versions.state.inactive": "Not active",
   "crf.versions.empty": "This project has no CRF version yet.",
   "crf.versions.action.edit": "Edit version",
+  "crf.versions.action.delete": "Delete version",
+  "crf.versions.delete.title": "Delete CRF Version",
+  "crf.versions.delete.message":
+    "Delete \"{name}\"? Its CRF forms and their annotations are deleted with it.",
+  "crf.versions.delete.activeWarning":
+    "This is the project's active version. Deleting it leaves the project with no active CRF version.",
+  "crf.versions.delete.submit": "Delete",
   "crf.versions.drawer.title": "Edit CRF Version",
   "crf.versions.drawer.field.name": "Version name",
   "crf.versions.drawer.field.active": "Set to active version",
