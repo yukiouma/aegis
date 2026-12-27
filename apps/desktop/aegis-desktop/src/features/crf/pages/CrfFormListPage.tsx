@@ -2,12 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
+  Chip,
   CircularProgress,
   IconButton,
   Tooltip,
   Typography,
 } from "@aegis/ui/mui";
-import { SmartToy as SmartToyIcon } from "@aegis/ui/icons";
+import {
+  Explore as ExploreIcon,
+  SmartToy as SmartToyIcon,
+} from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
 import {
   useNavigate,
@@ -328,15 +332,26 @@ export function CrfFormListPage() {
       }}
     >
       {activeVersion ? (
-        // The version in force, named in the theme's main text colour.
-        <Typography variant="body2" color="text.primary">
-          {activeVersion.name}
-        </Typography>
+        // The version in force. The prefix says what the name is, and
+        // the name itself is carried by a chip, so it reads as the
+        // answer rather than as part of the label.
+        <Box sx={{ display: "flex", gap: 0.5 }}>
+          <Typography color="textPrimary">
+            {t("crf.formList.currentVersion")}
+          </Typography>
+          <Chip
+            icon={<ExploreIcon />}
+            label={activeVersion.name}
+            color="primary"
+            variant="outlined"
+            size="small"
+          />
+        </Box>
       ) : versionsKnown ? (
         // The hint is a statement about the project, so it waits until
         // the project's versions have been read: until then the page
         // does not know that there is none in force.
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {t("crf.formList.noActiveVersion")}
         </Typography>
       ) : null}

@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
@@ -29,19 +29,29 @@ import {
 import { TestQueryProvider } from "../../helpers/test-query-provider";
 
 /**
- * The colour the current theme gives its main text.
+ * The colours the current theme gives its text.
  *
- * The version's name is drawn in it, so a test reads the theme rather
- * than a fixed value: the theme is a placeholder today and will be
- * replaced with real tokens.
+ * The version's name and the prefix that names it are drawn in two of
+ * them, so a test reads the theme rather than fixed values: the theme
+ * is a placeholder today and will be replaced with real tokens.
  */
-function ThemeMainTextColour() {
+function ThemeTextColours() {
   const theme = useTheme();
   return (
-    <span
-      data-testid="theme-main-text-colour"
-      style={{ color: theme.palette.text.primary }}
-    />
+    <>
+      <span
+        data-testid="theme-main-text-colour"
+        style={{ color: theme.palette.text.primary }}
+      />
+      <span
+        data-testid="theme-secondary-text-colour"
+        style={{ color: theme.palette.text.secondary }}
+      />
+      <span
+        data-testid="theme-primary-colour"
+        style={{ backgroundColor: theme.palette.primary.main }}
+      />
+    </>
   );
 }
 
@@ -53,7 +63,7 @@ function renderPage(initialEntries: string[]) {
         <TestQueryProvider>
           <AegisI18nProvider>
             {children}
-            <ThemeMainTextColour />
+            <ThemeTextColours />
           </AegisI18nProvider>
         </TestQueryProvider>
       </AegisThemeProvider>
@@ -1346,6 +1356,14 @@ describe("the CRF form list hands over to the mission assignment page", () => {
   });
 });
 
+/**
+ * A colour's channels without its alpha: "rgba(25, 118, 210, 0.7)"
+ * and "rgb(25, 118, 210)" are the same colour at two opacities.
+ */
+function channels(colour: string): string {
+  return (colour.match(/[\d.]+/g) ?? []).slice(0, 3).join(", ");
+}
+
 describe("the active CRF version", () => {
   it("names the version in force instead of offering a dropdown", async () => {
     mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
@@ -1356,19 +1374,55 @@ describe("the active CRF version", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
-  it("shows the version's name as text in the theme's main colour", async () => {
+  it("names the version in force as the current CRF version", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(await screen.findByText("v1")).toBeInTheDocument();
+    expect(screen.getByText(/current crf version/i)).toBeInTheDocument();
+  });
+
+  it("shows the version's name in an outlined chip of the theme's primary colour", async () => {
     mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
 
     await renderPage(["/project/abc/crf?versionId=7"]);
 
     const name = await screen.findByText("v1");
-    // Plain text, not a chip.
-    expect(name.closest(".MuiChip-root")).toBeNull();
-    // In the theme's main text colour.
-    const main = getComputedStyle(
-      screen.getByTestId("theme-main-text-colour"),
-    ).color;
-    expect(getComputedStyle(name).color).toBe(main);
+    // The name is in a chip...
+    const chip = name.closest(".MuiChip-root");
+    expect(chip).not.toBeNull();
+    // ...outlined in the theme's primary colour. The border is drawn
+    // at an alpha of MUI's choosing, so the channels are compared.
+    const primary = getComputedStyle(
+      screen.getByTestId("theme-primary-colour"),
+    ).backgroundColor;
+    expect(channels(getComputedStyle(chip as Element).borderColor)).toBe(
+      channels(primary),
+    );
+    expect(getComputedStyle(name).color).toBe(primary);
+  });
+
+  it("carries the explore icon in the chip's prefix", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    const name = await screen.findByText("v1");
+    const chip = name.closest(".MuiChip-root") as HTMLElement;
+    expect(within(chip).getByTestId("ExploreIcon")).toBeInTheDocument();
+  });
+
+  it("shows the prefix that names it in the theme's main text colour", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await screen.findByText("v1");
+    const prefix = screen.getByText(/current crf version/i);
+    expect(getComputedStyle(prefix).color).toBe(
+      getComputedStyle(screen.getByTestId("theme-main-text-colour")).color,
+    );
   });
 
   it("shows the forms of the version in force", async () => {

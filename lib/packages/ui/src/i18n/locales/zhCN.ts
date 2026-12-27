@@ -602,6 +602,7 @@ export const zhCN = {
   "crf.versions.delete.submit": "删除",
   "crf.import.setActive": "设为生效版本",
   "crf.formList.noActiveVersion": "该项目没有生效中的 CRF 版本。",
+  "crf.formList.currentVersion": "当前 CRF 版本：",
   "crf.versions.drawer.title": "编辑 CRF 版本",
   "crf.versions.drawer.field.name": "版本名称",
   "crf.versions.drawer.field.active": "设为生效版本",

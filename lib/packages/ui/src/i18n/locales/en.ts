@@ -641,6 +641,7 @@ export const en = {
   "crf.versions.delete.submit": "Delete",
   "crf.import.setActive": "Set to active version",
   "crf.formList.noActiveVersion": "This project has no active CRF version.",
+  "crf.formList.currentVersion": "Current CRF Version:",
   "crf.versions.drawer.title": "Edit CRF Version",
   "crf.versions.drawer.field.name": "Version name",
   "crf.versions.drawer.field.active": "Set to active version",
