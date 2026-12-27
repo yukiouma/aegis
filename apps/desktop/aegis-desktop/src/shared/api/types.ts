@@ -565,6 +565,11 @@ export interface CrfVersion {
   id: number;
   projectCode: string;
   name: string;
+  /**
+   * Whether this version is the one in force for its project. At most
+   * one version in a project is active, and a project may have none.
+   */
+  active: boolean;
   createdAt: string;
   updatedAt: string;
 }

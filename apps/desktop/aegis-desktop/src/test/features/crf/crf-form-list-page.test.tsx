@@ -141,7 +141,7 @@ function form(
 function mockCrfListPage(options: {
   forms: CrfForm[];
   /** The versions of the project. One by default. */
-  versions?: { id: number; name: string }[];
+  versions?: { id: number; name: string; active: boolean }[];
   /** The forms of each version. Every version has `forms` by default. */
   formsByVersion?: Record<number, CrfForm[]>;
   missions?: MissionViewResponse[] | Promise<MissionViewResponse[]>;
@@ -161,7 +161,9 @@ function mockCrfListPage(options: {
     current_user: () => USER,
     list_crf_versions: () => ({
       versions:
-        options.versions ?? [{ id: 7, projectCode: "abc", name: "v1" }],
+        options.versions ?? [
+          { id: 7, projectCode: "abc", name: "v1", active: true },
+        ],
     }),
     list_crf_forms_by_version: (args) => ({
       forms:
@@ -262,7 +264,7 @@ describe("the Involved filter", () => {
       is_logged_in: () => true,
       current_user: () => USER,
       list_crf_versions: () => ({
-        versions: [{ id: 7, projectCode: "abc", name: "v1" }],
+        versions: [{ id: 7, projectCode: "abc", name: "v1", active: true }],
       }),
       list_crf_forms_by_version: () => ({
         forms: [
@@ -570,8 +572,8 @@ describe("the status column header", () => {
       current_user: () => USER,
       list_crf_versions: () => ({
         versions: [
-          { id: 7, projectCode: "abc", name: "v1" },
-          { id: 8, projectCode: "abc", name: "v2" },
+          { id: 7, projectCode: "abc", name: "v1", active: true },
+          { id: 8, projectCode: "abc", name: "v2", active: false },
         ],
       }),
       list_crf_forms_by_version: (args) => ({
@@ -738,8 +740,8 @@ describe("the agent missions control", () => {
       current_user: () => USER,
       list_crf_versions: () => ({
         versions: [
-          { id: 7, projectCode: "abc", name: "v1" },
-          { id: 8, projectCode: "abc", name: "v2" },
+          { id: 7, projectCode: "abc", name: "v1", active: true },
+          { id: 8, projectCode: "abc", name: "v2", active: false },
         ],
       }),
       list_crf_forms_by_version: (args) => ({
@@ -1156,8 +1158,8 @@ describe("the CRF form list hands over to the mission assignment page", () => {
     mockCrfListPage({
       forms: [],
       versions: [
-        { id: 7, name: "v1" },
-        { id: 8, name: "v2" },
+        { id: 7, name: "v1", active: false },
+        { id: 8, name: "v2", active: true },
       ],
       formsByVersion: {
         7: [form(11, "AE", "Adverse Events", false, 7)],
@@ -1199,9 +1201,9 @@ describe("the CRF form list hands over to the mission assignment page", () => {
     mockCrfListPage({
       forms: [],
       versions: [
-        { id: 7, name: "v1" },
-        { id: 8, name: "v2" },
-        { id: 9, name: "v3" },
+        { id: 7, name: "v1", active: false },
+        { id: 8, name: "v2", active: false },
+        { id: 9, name: "v3", active: true },
       ],
       formsByVersion: {
         7: [form(11, "LB", "Lab Results", false, 7)],

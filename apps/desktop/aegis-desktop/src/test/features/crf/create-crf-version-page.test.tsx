@@ -57,7 +57,7 @@ function simulateDrop(paths: string[]) {
 }
 
 async function renderPage(opts: {
-  versions?: { id: number; name: string }[];
+  versions?: { id: number; name: string; active: boolean }[];
   mockImport?: () => unknown;
 } = {}) {
   mockCommands({
@@ -102,7 +102,7 @@ describe("CreateCrfVersionPage — empty form", () => {
 
 describe("CreateCrfVersionPage — duplicate detection", () => {
   it("shows the duplicate warning when name collides with an existing version", async () => {
-    await renderPage({ versions: [{ id: 1, name: "v1" }] });
+    await renderPage({ versions: [{ id: 1, name: "v1", active: true }] });
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/version name/i), "v1");
     // wait past the debounce window so the duplicate check fires

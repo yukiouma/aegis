@@ -18,6 +18,14 @@ pub struct CrfVersionViewResponse {
     pub id: i64,
     pub project_code: String,
     pub name: String,
+    /// Whether this version is the one in force for its project. At
+    /// most one version in a project is active, and a project may have
+    /// none.
+    ///
+    /// Required rather than defaulted: a response that arrives without
+    /// it is a stale server, and reading that as "not active" would
+    /// show every version as inactive — hiding the one in force.
+    pub active: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -431,7 +439,7 @@ mod tests {
             .and(path("/api/crf/projects/abc/versions"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "versions": [{
-                    "id": 1, "projectCode": "abc", "name": "v1",
+                    "id": 1, "projectCode": "abc", "name": "v1", "active": true,
                     "createdAt": "2026-01-01T00:00:00Z",
                     "updatedAt": "2026-01-02T00:00:00Z"
                 }]
@@ -443,9 +451,28 @@ mod tests {
         assert_eq!(resp.versions[0].id, 1);
         assert_eq!(resp.versions[0].project_code, "abc");
         assert_eq!(resp.versions[0].name, "v1");
+        assert!(resp.versions[0].active);
         assert_eq!(
             resp.versions[0].created_at,
             Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+        );
+    }
+
+    /// The `active` flag is required, not defaulted. A server that
+    /// answered without it is a stale server, and reading that as
+    /// "not active" would show every version as inactive — hiding the
+    /// one that is in force.
+    #[test]
+    fn a_version_view_without_the_active_flag_is_refused() {
+        let json = serde_json::json!({
+            "id": 1, "projectCode": "abc", "name": "v1",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-02T00:00:00Z"
+        });
+        let err = serde_json::from_value::<CrfVersionViewResponse>(json).unwrap_err();
+        assert!(
+            err.to_string().contains("active"),
+            "the error should name the missing field, got: {err}"
         );
     }
 
@@ -455,7 +482,7 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/api/crf/projects/P1/versions"))
             .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
-                "id": 7, "projectCode": "P1", "name": "v1",
+                "id": 7, "projectCode": "P1", "name": "v1", "active": false,
                 "createdAt": "2026-01-01T00:00:00Z",
                 "updatedAt": "2026-01-01T00:00:00Z"
             })))
