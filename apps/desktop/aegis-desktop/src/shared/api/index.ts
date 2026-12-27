@@ -98,6 +98,8 @@ import type {
   UpdateAgentMissionSummaryInput,
   UpdateCodeListInput,
   UpdateCrfFormInput,
+  UpdateCrfVersionInput,
+  SetCrfVersionActiveInput,
   UpdateCrfItemInput,
   UpdateCrfOptionInput,
   UpdateCrfUnitInput,
@@ -558,8 +560,27 @@ export const api = {
     projectCode: string,
     filepath: string,
     edcType: CrfEdcType,
+    active: boolean,
   ): Promise<CrfVersion> =>
-    call<CrfVersion>("import_als", { name, projectCode, filepath, edcType }),
+    call<CrfVersion>("import_als", {
+      name,
+      projectCode,
+      filepath,
+      edcType,
+      active,
+    }),
+  updateCrfVersion: (
+    id: number,
+    body: UpdateCrfVersionInput,
+  ): Promise<CrfVersion> =>
+    call<CrfVersion>("update_crf_version", { id, body: { ...body } }),
+  setCrfVersionActive: (
+    id: number,
+    body: SetCrfVersionActiveInput,
+  ): Promise<CrfVersion> =>
+    call<CrfVersion>("set_crf_version_active", { id, body: { ...body } }),
+  deleteCrfVersion: (id: number): Promise<void> =>
+    call<void>("delete_crf_version", { id }),
   updateCrfForm: (
     id: number,
     body: UpdateCrfFormInput,
@@ -1078,6 +1099,8 @@ export type {
   UpdateCredentialBody,
   UpdateCodeListInput,
   UpdateCrfFormInput,
+  UpdateCrfVersionInput,
+  SetCrfVersionActiveInput,
   UpdateCrfItemInput,
   UpdateCrfOptionInput,
   UpdateCrfUnitInput,

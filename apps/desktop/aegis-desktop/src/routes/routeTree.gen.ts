@@ -52,6 +52,7 @@ import { Route as AuthedProjectProjectCodeMissionsMissionKindRouteImport } from 
 import { Route as AuthedProjectProjectCodeSdtmIndexRouteImport } from './_authed/project/$projectCode/sdtm/index'
 import { Route as AuthedProjectProjectCodeSdtmDomainIdRouteImport } from './_authed/project/$projectCode/sdtm/$domainId'
 import { Route as AuthedLayoutTerminologyKindCodelistsCodelistIdRouteImport } from './_authed/_layout/terminology/$kind/codelists/$codelistId'
+import { Route as AuthedProjectProjectCodeCrfVersionsIndexRouteImport } from './_authed/project/$projectCode/crf/versions/index'
 import { Route as AuthedProjectProjectCodeCrfVersionsNewRouteImport } from './_authed/project/$projectCode/crf/versions/new'
 
 const AuthedRouteRoute = AuthedRouteRouteImport.update({
@@ -298,6 +299,12 @@ const AuthedLayoutTerminologyKindCodelistsCodelistIdRoute =
     path: '/terminology/$kind/codelists/$codelistId',
     getParentRoute: () => AuthedLayoutRouteRoute,
   } as any)
+const AuthedProjectProjectCodeCrfVersionsIndexRoute =
+  AuthedProjectProjectCodeCrfVersionsIndexRouteImport.update({
+    id: '/crf/versions/',
+    path: '/crf/versions/',
+    getParentRoute: () => AuthedProjectProjectCodeRouteRoute,
+  } as any)
 const AuthedProjectProjectCodeCrfVersionsNewRoute =
   AuthedProjectProjectCodeCrfVersionsNewRouteImport.update({
     id: '/crf/versions/new',
@@ -348,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/project/$projectCode/sdtm/': typeof AuthedProjectProjectCodeSdtmIndexRoute
   '/terminology/$kind/codelists/$codelistId': typeof AuthedLayoutTerminologyKindCodelistsCodelistIdRoute
   '/project/$projectCode/crf/versions/new': typeof AuthedProjectProjectCodeCrfVersionsNewRoute
+  '/project/$projectCode/crf/versions/': typeof AuthedProjectProjectCodeCrfVersionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthedLayoutIndexRoute
@@ -390,6 +398,7 @@ export interface FileRoutesByTo {
   '/project/$projectCode/sdtm': typeof AuthedProjectProjectCodeSdtmIndexRoute
   '/terminology/$kind/codelists/$codelistId': typeof AuthedLayoutTerminologyKindCodelistsCodelistIdRoute
   '/project/$projectCode/crf/versions/new': typeof AuthedProjectProjectCodeCrfVersionsNewRoute
+  '/project/$projectCode/crf/versions': typeof AuthedProjectProjectCodeCrfVersionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -437,6 +446,7 @@ export interface FileRoutesById {
   '/_authed/project/$projectCode/sdtm/': typeof AuthedProjectProjectCodeSdtmIndexRoute
   '/_authed/_layout/terminology/$kind/codelists/$codelistId': typeof AuthedLayoutTerminologyKindCodelistsCodelistIdRoute
   '/_authed/project/$projectCode/crf/versions/new': typeof AuthedProjectProjectCodeCrfVersionsNewRoute
+  '/_authed/project/$projectCode/crf/versions/': typeof AuthedProjectProjectCodeCrfVersionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -483,6 +493,7 @@ export interface FileRouteTypes {
     | '/project/$projectCode/sdtm/'
     | '/terminology/$kind/codelists/$codelistId'
     | '/project/$projectCode/crf/versions/new'
+    | '/project/$projectCode/crf/versions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -525,6 +536,7 @@ export interface FileRouteTypes {
     | '/project/$projectCode/sdtm'
     | '/terminology/$kind/codelists/$codelistId'
     | '/project/$projectCode/crf/versions/new'
+    | '/project/$projectCode/crf/versions'
   id:
     | '__root__'
     | '/_authed'
@@ -571,6 +583,7 @@ export interface FileRouteTypes {
     | '/_authed/project/$projectCode/sdtm/'
     | '/_authed/_layout/terminology/$kind/codelists/$codelistId'
     | '/_authed/project/$projectCode/crf/versions/new'
+    | '/_authed/project/$projectCode/crf/versions/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -883,6 +896,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedLayoutTerminologyKindCodelistsCodelistIdRouteImport
       parentRoute: typeof AuthedLayoutRouteRoute
     }
+    '/_authed/project/$projectCode/crf/versions/': {
+      id: '/_authed/project/$projectCode/crf/versions/'
+      path: '/crf/versions'
+      fullPath: '/project/$projectCode/crf/versions/'
+      preLoaderRoute: typeof AuthedProjectProjectCodeCrfVersionsIndexRouteImport
+      parentRoute: typeof AuthedProjectProjectCodeRouteRoute
+    }
     '/_authed/project/$projectCode/crf/versions/new': {
       id: '/_authed/project/$projectCode/crf/versions/new'
       path: '/crf/versions/new'
@@ -1001,6 +1021,7 @@ interface AuthedProjectProjectCodeRouteRouteChildren {
   AuthedProjectProjectCodeCrfIndexRoute: typeof AuthedProjectProjectCodeCrfIndexRoute
   AuthedProjectProjectCodeSdtmIndexRoute: typeof AuthedProjectProjectCodeSdtmIndexRoute
   AuthedProjectProjectCodeCrfVersionsNewRoute: typeof AuthedProjectProjectCodeCrfVersionsNewRoute
+  AuthedProjectProjectCodeCrfVersionsIndexRoute: typeof AuthedProjectProjectCodeCrfVersionsIndexRoute
 }
 
 const AuthedProjectProjectCodeRouteRouteChildren: AuthedProjectProjectCodeRouteRouteChildren =
@@ -1026,6 +1047,8 @@ const AuthedProjectProjectCodeRouteRouteChildren: AuthedProjectProjectCodeRouteR
       AuthedProjectProjectCodeSdtmIndexRoute,
     AuthedProjectProjectCodeCrfVersionsNewRoute:
       AuthedProjectProjectCodeCrfVersionsNewRoute,
+    AuthedProjectProjectCodeCrfVersionsIndexRoute:
+      AuthedProjectProjectCodeCrfVersionsIndexRoute,
   }
 
 const AuthedProjectProjectCodeRouteRouteWithChildren =

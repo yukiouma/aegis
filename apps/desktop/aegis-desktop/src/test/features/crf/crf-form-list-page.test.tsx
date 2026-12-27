@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
 import { AegisThemeProvider } from "@aegis/ui/theme";
+import { useTheme } from "@aegis/ui/mui";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -17,6 +18,7 @@ import {
   computeNewFullOrder,
   matchesStatusFilter,
 } from "../../../features/crf/pages/CrfFormListPage";
+import { queryKeys } from "../../../shared/query/keys";
 import { renderWithFullRouter } from "../../helpers/file-route-utils";
 import {
   httpError,
@@ -26,13 +28,43 @@ import {
 } from "../../helpers/tauri-mock";
 import { TestQueryProvider } from "../../helpers/test-query-provider";
 
+/**
+ * The colours the current theme gives its text.
+ *
+ * The version's name and the prefix that names it are drawn in two of
+ * them, so a test reads the theme rather than fixed values: the theme
+ * is a placeholder today and will be replaced with real tokens.
+ */
+function ThemeTextColours() {
+  const theme = useTheme();
+  return (
+    <>
+      <span
+        data-testid="theme-main-text-colour"
+        style={{ color: theme.palette.text.primary }}
+      />
+      <span
+        data-testid="theme-secondary-text-colour"
+        style={{ color: theme.palette.text.secondary }}
+      />
+      <span
+        data-testid="theme-primary-colour"
+        style={{ backgroundColor: theme.palette.primary.main }}
+      />
+    </>
+  );
+}
+
 function renderPage(initialEntries: string[]) {
   return renderWithFullRouter({
     initialEntries,
     wrapper: ({ children }) => (
       <AegisThemeProvider>
         <TestQueryProvider>
-          <AegisI18nProvider>{children}</AegisI18nProvider>
+          <AegisI18nProvider>
+            {children}
+            <ThemeTextColours />
+          </AegisI18nProvider>
         </TestQueryProvider>
       </AegisThemeProvider>
     ),
@@ -141,7 +173,7 @@ function form(
 function mockCrfListPage(options: {
   forms: CrfForm[];
   /** The versions of the project. One by default. */
-  versions?: { id: number; name: string }[];
+  versions?: { id: number; name: string; active: boolean }[];
   /** The forms of each version. Every version has `forms` by default. */
   formsByVersion?: Record<number, CrfForm[]>;
   missions?: MissionViewResponse[] | Promise<MissionViewResponse[]>;
@@ -161,7 +193,9 @@ function mockCrfListPage(options: {
     current_user: () => USER,
     list_crf_versions: () => ({
       versions:
-        options.versions ?? [{ id: 7, projectCode: "abc", name: "v1" }],
+        options.versions ?? [
+          { id: 7, projectCode: "abc", name: "v1", active: true },
+        ],
     }),
     list_crf_forms_by_version: (args) => ({
       forms:
@@ -262,7 +296,7 @@ describe("the Involved filter", () => {
       is_logged_in: () => true,
       current_user: () => USER,
       list_crf_versions: () => ({
-        versions: [{ id: 7, projectCode: "abc", name: "v1" }],
+        versions: [{ id: 7, projectCode: "abc", name: "v1", active: true }],
       }),
       list_crf_forms_by_version: () => ({
         forms: [
@@ -564,14 +598,18 @@ describe("the status column header", () => {
     ).toBeInTheDocument();
   });
 
-  it("re-derives the mark when another version is selected", async () => {
+  it("re-derives the mark when the active version changes", async () => {
+    // The project's active version is the one the list follows, so the
+    // mark follows the version in force rather than a version the
+    // reader picked.
+    let v2IsActive = false;
     mockCommands({
       is_logged_in: () => true,
       current_user: () => USER,
       list_crf_versions: () => ({
         versions: [
-          { id: 7, projectCode: "abc", name: "v1" },
-          { id: 8, projectCode: "abc", name: "v2" },
+          { id: 7, projectCode: "abc", name: "v1", active: !v2IsActive },
+          { id: 8, projectCode: "abc", name: "v2", active: v2IsActive },
         ],
       }),
       list_crf_forms_by_version: (args) => ({
@@ -584,15 +622,23 @@ describe("the status column header", () => {
       get_project_by_code: () => PROJECT,
     });
 
-    renderPage(["/project/abc/crf?versionId=7"]);
+    const { client } = await renderPageWithClient([
+      "/project/abc/crf?versionId=7",
+    ]);
 
     // The first version's form is not approved.
     expect(
       await screen.findByTestId("crf-form-table-status-pending"),
     ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByLabelText(/^version$/i));
-    await userEvent.click(await screen.findByRole("option", { name: "v2" }));
+    // The project's active version changes — which is what the version
+    // management page does when it activates a version.
+    v2IsActive = true;
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: queryKeys.crf.versionsByProject("abc"),
+      });
+    });
 
     // The second version's form is approved.
     await waitFor(() =>
@@ -738,8 +784,8 @@ describe("the agent missions control", () => {
       current_user: () => USER,
       list_crf_versions: () => ({
         versions: [
-          { id: 7, projectCode: "abc", name: "v1" },
-          { id: 8, projectCode: "abc", name: "v2" },
+          { id: 7, projectCode: "abc", name: "v1", active: true },
+          { id: 8, projectCode: "abc", name: "v2", active: false },
         ],
       }),
       list_crf_forms_by_version: (args) => ({
@@ -1156,8 +1202,8 @@ describe("the CRF form list hands over to the mission assignment page", () => {
     mockCrfListPage({
       forms: [],
       versions: [
-        { id: 7, name: "v1" },
-        { id: 8, name: "v2" },
+        { id: 7, name: "v1", active: false },
+        { id: 8, name: "v2", active: true },
       ],
       formsByVersion: {
         7: [form(11, "AE", "Adverse Events", false, 7)],
@@ -1199,9 +1245,9 @@ describe("the CRF form list hands over to the mission assignment page", () => {
     mockCrfListPage({
       forms: [],
       versions: [
-        { id: 7, name: "v1" },
-        { id: 8, name: "v2" },
-        { id: 9, name: "v3" },
+        { id: 7, name: "v1", active: false },
+        { id: 8, name: "v2", active: false },
+        { id: 9, name: "v3", active: true },
       ],
       formsByVersion: {
         7: [form(11, "LB", "Lab Results", false, 7)],
@@ -1307,5 +1353,204 @@ describe("the CRF form list hands over to the mission assignment page", () => {
         ([command]) => command === "batch_create_missions",
       ),
     ).toBe(false);
+  });
+});
+
+/**
+ * A colour's channels without its alpha: "rgba(25, 118, 210, 0.7)"
+ * and "rgb(25, 118, 210)" are the same colour at two opacities.
+ */
+function channels(colour: string): string {
+  return (colour.match(/[\d.]+/g) ?? []).slice(0, 3).join(", ");
+}
+
+describe("the active CRF version", () => {
+  it("names the version in force instead of offering a dropdown", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(await screen.findByText("v1")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("names the version in force as the current CRF version", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(await screen.findByText("v1")).toBeInTheDocument();
+    expect(screen.getByText(/current crf version/i)).toBeInTheDocument();
+  });
+
+  it("shows the version's name in an outlined chip of the theme's primary colour", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    const name = await screen.findByText("v1");
+    // The name is in a chip...
+    const chip = name.closest(".MuiChip-root");
+    expect(chip).not.toBeNull();
+    // ...outlined in the theme's primary colour. The border is drawn
+    // at an alpha of MUI's choosing, so the channels are compared.
+    const primary = getComputedStyle(
+      screen.getByTestId("theme-primary-colour"),
+    ).backgroundColor;
+    expect(channels(getComputedStyle(chip as Element).borderColor)).toBe(
+      channels(primary),
+    );
+    expect(getComputedStyle(name).color).toBe(primary);
+  });
+
+  it("carries the explore icon in the chip's prefix", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    const name = await screen.findByText("v1");
+    const chip = name.closest(".MuiChip-root") as HTMLElement;
+    expect(within(chip).getByTestId("ExploreIcon")).toBeInTheDocument();
+  });
+
+  it("shows the prefix that names it in the theme's main text colour", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await screen.findByText("v1");
+    const prefix = screen.getByText(/current crf version/i);
+    expect(getComputedStyle(prefix).color).toBe(
+      getComputedStyle(screen.getByTestId("theme-main-text-colour")).color,
+    );
+  });
+
+  it("shows the forms of the version in force", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [
+        { id: 7, name: "v1", active: false },
+        { id: 8, name: "v2", active: true },
+      ],
+      formsByVersion: {
+        7: [form(11, "AE", "Old Events", false, 7)],
+        8: [form(21, "AE", "Adverse Events", false, 8)],
+      },
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(await screen.findByText("Adverse Events")).toBeInTheDocument();
+    expect(screen.queryByText("Old Events")).not.toBeInTheDocument();
+  });
+
+  it("says so plainly when the project has no active version", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [{ id: 7, name: "v1", active: false }],
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    expect(
+      await screen.findByText(/no active crf version/i),
+    ).toBeInTheDocument();
+  });
+
+  it("rewrites its address to name the version in force", async () => {
+    mockCrfListPage({
+      forms: [],
+      versions: [{ id: 8, name: "v2", active: true }],
+    });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ versionId: 8 }),
+    );
+  });
+
+  it("has no button for creating a version", async () => {
+    mockCrfListPage({ forms: [] });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    await screen.findByText("v1");
+    expect(
+      screen.queryByRole("button", { name: /create version/i }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("the CRF tools menu", () => {
+  async function openTheToolsMenu() {
+    await userEvent.click(
+      screen.getByRole("button", { name: /open crf tools/i }),
+    );
+  }
+
+  it("opens the version management page", async () => {
+    mockCrfListPage({ forms: [form(11, "AE", "Adverse Events")] });
+
+    const { router } = await renderPage(["/project/abc/crf?versionId=7"]);
+    await screen.findByText("Adverse Events");
+
+    await openTheToolsMenu();
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: /version management/i }),
+    );
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/project/abc/crf/versions",
+      ),
+    );
+  });
+
+  it("offers the entry to a member who is not a project leader", async () => {
+    mockCrfListPage({
+      forms: [form(11, "AE", "Adverse Events")],
+      project: PROJECT,
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+    await screen.findByText("Adverse Events");
+
+    await openTheToolsMenu();
+
+    expect(
+      await screen.findByRole("menuitem", { name: /version management/i }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the active CRF version — while it is still unknown", () => {
+  it("says nothing about the project until its versions have been read", async () => {
+    let release: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockCommands({
+      is_logged_in: () => true,
+      current_user: () => USER,
+      list_crf_versions: async () => {
+        await pending;
+        return { versions: [{ id: 7, projectCode: "abc", name: "v1", active: true }] };
+      },
+      list_crf_forms_by_version: () => ({ forms: [] }),
+      list_missions_by_project: () => [],
+      get_project_by_code: () => PROJECT,
+    });
+
+    await renderPage(["/project/abc/crf?versionId=7"]);
+
+    // The page does not know yet that the project has no version in
+    // force, so it does not say so.
+    expect(
+      screen.queryByText(/no active crf version/i),
+    ).not.toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
   });
 });

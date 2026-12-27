@@ -565,12 +565,37 @@ export interface CrfVersion {
   id: number;
   projectCode: string;
   name: string;
+  /**
+   * Whether this version is the one in force for its project. At most
+   * one version in a project is active, and a project may have none.
+   */
+  active: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface CrfVersionListResponse {
   versions: CrfVersion[];
+}
+
+/**
+ * The body of a version's rename.
+ *
+ * The `active` flag is deliberately absent: it has one write path of its
+ * own, and the general update of a version leaves it alone.
+ */
+export interface UpdateCrfVersionInput {
+  name: string;
+}
+
+/**
+ * The body of a version's activation.
+ *
+ * The flag has one write path of its own, separate from the general
+ * update of a version.
+ */
+export interface SetCrfVersionActiveInput {
+  active: boolean;
 }
 
 export interface CrfForm {

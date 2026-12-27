@@ -15,6 +15,7 @@ const versionA: CrfVersion = {
   id: 1,
   projectCode: "DEMO-001",
   name: "CRF v1.0",
+  active: true,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
 };
@@ -23,6 +24,7 @@ const versionB: CrfVersion = {
   id: 2,
   projectCode: "DEMO-001",
   name: "CRF v2.0",
+  active: false,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
 };

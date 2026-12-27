@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
+  Chip,
   CircularProgress,
   IconButton,
   Tooltip,
+  Typography,
 } from "@aegis/ui/mui";
 import {
-  NoteAdd as NoteAddIcon,
+  Explore as ExploreIcon,
   SmartToy as SmartToyIcon,
 } from "@aegis/ui/icons";
 import { useI18n } from "@aegis/ui/i18n";
@@ -24,7 +26,6 @@ import {
   type CrfStatusFilter,
   CrfFormTable,
   CrfToolsMenu,
-  CrfVersionDropdown,
   DeleteCrfFormDialog,
 } from "../components";
 import {
@@ -32,9 +33,9 @@ import {
   useCrfFormWorkByProject,
   useDeleteCrfForm,
   useListCrfForms,
-  useListCrfVersions,
   useUpdateCrfForm,
 } from "../data/list";
+import { useListCrfVersions } from "../data/versions";
 import {
   CreateMissionsDialog,
   useIsProjectLeader,
@@ -123,14 +124,17 @@ export function CrfFormListPage() {
       : null;
 
   const versionsQuery = useListCrfVersions(projectCode);
-  const versions = versionsQuery.data ?? [];
+  const versions = versionsQuery.data;
+  const versionsKnown = versions !== undefined;
 
-  // Hide the create-version affordance for non-leaders. The table
-  // itself gates per-row actions on its own copy of `canAssign` —
-  // duplicating the call here keeps the page's toolbar decision
-  // independent of the table's render lifecycle.
+  // The version in force. At most one CRF version in a project is
+  // active, and a project may have none — the server holds that
+  // pointer, not the reader: the version a person works against is the
+  // project's, not theirs to pick.
+  const activeVersion = (versions ?? []).find((v) => v.active) ?? null;
+  const activeVersionId = activeVersion?.id ?? null;
+
   const isLeader = useIsProjectLeader(projectCode);
-  const canManageVersions = isLeader === true;
 
   // The agent missions are the application's work on the project's forms,
   // and setting that work going is a leader's call: the server refuses
@@ -142,29 +146,29 @@ export function CrfFormListPage() {
 
   const currentUserQuery = useCurrentUser();
 
-  // Reconcile ?versionId URL ↔ first version fallback.
+  // The address names the version in force. The page derives that
+  // version from the server and rewrites the parameter to it, so a link
+  // copied to a colleague opens the version the project is working on
+  // — and the CRF detail page's back navigation and the CRF tools
+  // menu's hand-off to the global search page keep working.
   useEffect(() => {
-    if (versions.length === 0) return;
-    const valid =
-      selectedVersionId != null &&
-      versions.some((v) => v.id === selectedVersionId);
-    if (!valid) {
-      navigate({
-        to: "/project/$projectCode/crf",
-        params: { projectCode },
-        search: { versionId: versions[0].id },
-        replace: true,
-      });
-    }
-  }, [versions, selectedVersionId, projectCode, navigate]);
+    if (activeVersionId == null) return;
+    if (selectedVersionId === activeVersionId) return;
+    navigate({
+      to: "/project/$projectCode/crf",
+      params: { projectCode },
+      search: { versionId: activeVersionId },
+      replace: true,
+    });
+  }, [activeVersionId, selectedVersionId, projectCode, navigate]);
 
-  const formsQuery = useListCrfForms(selectedVersionId);
+  const formsQuery = useListCrfForms(activeVersionId);
   const allRows = formsQuery.data ?? [];
 
   // The project's forms, across its versions: a mission is the
   // project's, and it is named by a form's code. The form's name
   // becomes the mission's description.
-  const projectFormWork = useCrfFormWorkByProject(projectCode, selectedVersionId);
+  const projectFormWork = useCrfFormWorkByProject(projectCode, activeVersionId);
 
   // The handover to the mission assignment page. It reads the
   // project's missions — the page's "Involved" filter reads them too —
@@ -327,34 +331,30 @@ export function CrfFormListPage() {
         gap: 2,
       }}
     >
-      {canManageVersions && (
-        <Tooltip title={t("crf.toolbar.createVersion")}>
-          <IconButton
+      {activeVersion ? (
+        // The version in force. The prefix says what the name is, and
+        // the name itself is carried by a chip, so it reads as the
+        // answer rather than as part of the label.
+        <Box sx={{ display: "flex", gap: 0.5 }}>
+          <Typography color="textPrimary">
+            {t("crf.formList.currentVersion")}
+          </Typography>
+          <Chip
+            icon={<ExploreIcon />}
+            label={activeVersion.name}
+            color="primary"
+            variant="outlined"
             size="small"
-            aria-label={t("crf.toolbar.createVersion")}
-            onClick={() =>
-              navigate({
-                to: "/project/$projectCode/crf/versions/new",
-                params: { projectCode },
-              })
-            }
-          >
-            <NoteAddIcon />
-          </IconButton>
-        </Tooltip>
-      )}
-      <CrfVersionDropdown
-        versions={versions}
-        value={selectedVersionId}
-        onChange={(versionId) =>
-          navigate({
-            to: "/project/$projectCode/crf",
-            params: { projectCode },
-            search: { versionId },
-          })
-        }
-        disabled={versions.length === 0}
-      />
+          />
+        </Box>
+      ) : versionsKnown ? (
+        // The hint is a statement about the project, so it waits until
+        // the project's versions have been read: until then the page
+        // does not know that there is none in force.
+        <Typography variant="body2" color="textSecondary">
+          {t("crf.formList.noActiveVersion")}
+        </Typography>
+      ) : null}
       <Box sx={{ flexGrow: 1 }} />
       {canSendFormsToAgent && (
         <Tooltip title={t("crf.toolbar.agentMissions")}>
@@ -372,7 +372,7 @@ export function CrfFormListPage() {
       )}
       <CrfToolsMenu
         projectCode={projectCode}
-        versionId={selectedVersionId}
+        versionId={activeVersionId}
         onMissionAssignment={handleGoToMissionAssignment}
         missionAssignmentReady={missionAssignmentReady}
       />
@@ -396,7 +396,7 @@ export function CrfFormListPage() {
         projectCode={projectCode}
         loading={formsQuery.isFetching}
         error={formsQuery.error}
-        canAddFilter={selectedVersionId != null}
+        canAddFilter={activeVersionId != null}
         onAdd={() => setDrawer({ mode: "create" })}
         onFilter={() => setFilterOpen(true)}
         onEdit={(row) => setDrawer({ mode: "edit", row })}
@@ -405,12 +405,12 @@ export function CrfFormListPage() {
           navigate({
             to: "/project/$projectCode/crf/$formId",
             params: { projectCode, formId: String(row.id) },
-            // Carry the selected version onto the detail URL so the
+            // Carry the version in force onto the detail URL so the
             // back navigation in `CrfDetailPage` can hand it back to
             // the list via `search: (prev) => prev`. Without this the
-            // detail page's search is empty and the list falls back
-            // to `versions[0]` on remount.
-            search: { versionId: selectedVersionId ?? undefined },
+            // detail page's search is empty, and the list rewrites
+            // the address to the version in force on remount.
+            search: { versionId: activeVersionId ?? undefined },
           })
         }
         onReorder={handleReorder}
@@ -422,10 +422,10 @@ export function CrfFormListPage() {
         row={drawer?.mode === "edit" ? drawer.row : undefined}
         onClose={() => setDrawer(null)}
         onCreate={(input) => {
-          if (selectedVersionId == null) return;
+          if (activeVersionId == null) return;
           input.order = allRows.length + 1;
           createMutation.mutate(
-            { versionId: selectedVersionId, body: input },
+            { versionId: activeVersionId, body: input },
             { onSuccess: () => setDrawer(null) },
           );
         }}

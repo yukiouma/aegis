@@ -79,6 +79,7 @@ describe("CrfReferenceFormListPage", () => {
             id: 7,
             projectCode: "STUDY-1",
             name: "Draft 1",
+            active: true,
             createdAt: "2026-01-01T00:00:00Z",
             updatedAt: "2026-01-01T00:00:00Z",
           },

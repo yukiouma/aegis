@@ -1,5 +1,6 @@
 export * from "./pages";
 export * from "./data/list";
+export * from "./data/versions";
 
 // The pieces the reference feature reuses. The reference form view is
 // the project's form view without its editing, so it needs the item

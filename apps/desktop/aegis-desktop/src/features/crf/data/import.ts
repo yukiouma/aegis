@@ -8,11 +8,17 @@ export interface ImportAlsInput {
   projectCode: string;
   filepath: string;
   edcType: CrfEdcType;
+  /**
+   * Whether the version being made is the one in force. The import
+   * carries it: the server's create never sets the flag, so the import
+   * asks for it afterwards — once the version's forms are in.
+   */
+  active: boolean;
 }
 
 export function useImportAls() {
   return useMutation<CrfVersion, ApiError, ImportAlsInput>({
-    mutationFn: ({ name, projectCode, filepath, edcType }) =>
-      api.importAls(name, projectCode, filepath, edcType),
+    mutationFn: ({ name, projectCode, filepath, edcType, active }) =>
+      api.importAls(name, projectCode, filepath, edcType, active),
   });
 }

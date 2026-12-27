@@ -1422,6 +1422,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "versions": [{
                     "id": 3, "projectCode": "AEGIS-1", "name": "Version 1",
+                    "active": true,
                     "createdAt": "2026-01-01T00:00:00Z",
                     "updatedAt": "2026-01-01T00:00:00Z"
                 }]

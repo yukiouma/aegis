@@ -18,6 +18,14 @@ pub struct CrfVersionViewResponse {
     pub id: i64,
     pub project_code: String,
     pub name: String,
+    /// Whether this version is the one in force for its project. At
+    /// most one version in a project is active, and a project may have
+    /// none.
+    ///
+    /// Required rather than defaulted: a response that arrives without
+    /// it is a stale server, and reading that as "not active" would
+    /// show every version as inactive — hiding the one in force.
+    pub active: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -269,6 +277,77 @@ pub async fn create(
     .await
 }
 
+/// The body of the server's rename route.
+///
+/// The server's own request type carries the name as optional, because
+/// a rename is a patch. The desktop renames to a name — it does not
+/// call the route at all when the name has not changed — so the name is
+/// not optional here.
+///
+/// The `active` flag is deliberately absent: the flag has one write
+/// path of its own, and the general update leaves it alone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCrfVersionRequest {
+    pub name: String,
+}
+
+pub async fn update(
+    c: &HttpClient,
+    id: i64,
+    body: UpdateCrfVersionRequest,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    c.request(
+        reqwest::Method::PATCH,
+        &format!("/api/crf/versions/{id}"),
+        Some(&body),
+    )
+    .await
+}
+
+/// The body of the server's set-active route.
+///
+/// The flag has one write path across the contract, and this is it: the
+/// general update of a version carries the name and leaves the flag
+/// alone. Activating a version deactivates the project's other active
+/// version, so the project never has two — and clearing the flag leaves
+/// the project with no active version.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCrfVersionActiveRequest {
+    pub active: bool,
+}
+
+pub async fn set_active(
+    c: &HttpClient,
+    id: i64,
+    body: SetCrfVersionActiveRequest,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    c.request(
+        reqwest::Method::POST,
+        &format!("/api/crf/versions/{id}/active"),
+        Some(&body),
+    )
+    .await
+}
+
+/// Delete a CRF version.
+///
+/// A hard delete: the version's forms go with it, and through them the
+/// items, options, units and annotations. The route answers `204 No
+/// Content`, so the body is read as bytes — decoding an empty body as
+/// JSON fails a delete that had succeeded.
+pub async fn delete(c: &HttpClient, id: i64) -> Result<(), ApiError> {
+    let _ = c
+        .request_bytes(
+            reqwest::Method::DELETE,
+            &format!("/api/crf/versions/{id}"),
+            None::<&()>,
+        )
+        .await?;
+    Ok(())
+}
+
 /// Top-level orchestrator for `commands::crf::version::import_als`.
 ///
 /// Steps:
@@ -293,6 +372,7 @@ pub async fn import_als(
     name: &str,
     filepath: &str,
     edc_type: EdcType,
+    active: bool,
 ) -> Result<CrfVersionViewResponse, ApiError> {
     use std::io::BufReader;
 
@@ -326,7 +406,28 @@ pub async fn import_als(
         });
     }
 
-    // 3. create version
+    // 3. create the version, put its forms in, and make it the one in
+    //    force when the user asked for that.
+    create_with_forms(c, project_code, name, &parsed, active).await
+}
+
+/// Create the **CRF version**, put its **CRF forms** in, and — when
+/// asked — make it the one in force.
+///
+/// The activation comes last. A version that fails part-way through
+/// its forms is never the version in force: the project keeps working
+/// against the version it was working against.
+///
+/// The flag has one write path on the server, and this is it — the
+/// server's own create never sets it.
+pub async fn create_with_forms(
+    c: &HttpClient,
+    project_code: &str,
+    name: &str,
+    parsed: &als_resolver::Project,
+    active: bool,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    // 1. create version
     let version_view = create(
         c,
         project_code,
@@ -398,6 +499,16 @@ pub async fn import_als(
         .await?;
     }
 
+    // 3. make it the one in force, when the user asked for that
+    if active {
+        return set_active(
+            c,
+            version_view.id,
+            SetCrfVersionActiveRequest { active: true },
+        )
+        .await;
+    }
+
     Ok(version_view)
 }
 
@@ -406,7 +517,7 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
     use std::sync::Arc;
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{body_json, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::http::client::{HttpClient, MemoryStore, TokenStore};
@@ -431,7 +542,7 @@ mod tests {
             .and(path("/api/crf/projects/abc/versions"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "versions": [{
-                    "id": 1, "projectCode": "abc", "name": "v1",
+                    "id": 1, "projectCode": "abc", "name": "v1", "active": true,
                     "createdAt": "2026-01-01T00:00:00Z",
                     "updatedAt": "2026-01-02T00:00:00Z"
                 }]
@@ -443,10 +554,267 @@ mod tests {
         assert_eq!(resp.versions[0].id, 1);
         assert_eq!(resp.versions[0].project_code, "abc");
         assert_eq!(resp.versions[0].name, "v1");
+        assert!(resp.versions[0].active);
         assert_eq!(
             resp.versions[0].created_at,
             Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
         );
+    }
+
+    /// The `active` flag is required, not defaulted. A server that
+    /// answered without it is a stale server, and reading that as
+    /// "not active" would show every version as inactive — hiding the
+    /// one that is in force.
+    #[test]
+    fn a_version_view_without_the_active_flag_is_refused() {
+        let json = serde_json::json!({
+            "id": 1, "projectCode": "abc", "name": "v1",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-02T00:00:00Z"
+        });
+        let err = serde_json::from_value::<CrfVersionViewResponse>(json).unwrap_err();
+        assert!(
+            err.to_string().contains("active"),
+            "the error should name the missing field, got: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn update_renames_the_version_and_returns_the_updated_view() {
+        let server = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/crf/versions/7"))
+            .and(body_json(serde_json::json!({ "name": "v2" })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 7, "projectCode": "P1", "name": "v2", "active": false,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+        let resp = update(
+            &client(&server),
+            7,
+            UpdateCrfVersionRequest {
+                name: "v2".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.id, 7);
+        assert_eq!(resp.name, "v2");
+    }
+
+    /// The flag has one write path of its own, separate from the
+    /// general update of a version.
+    #[tokio::test]
+    async fn set_active_posts_the_flag_and_returns_the_updated_view() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/active"))
+            .and(body_json(serde_json::json!({ "active": true })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 7, "projectCode": "P1", "name": "v1", "active": true,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+        let resp = set_active(
+            &client(&server),
+            7,
+            SetCrfVersionActiveRequest { active: true },
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.id, 7);
+        assert!(resp.active);
+    }
+
+    /// The delete route answers `204 No Content`, so the body is read
+    /// as bytes rather than decoded as JSON — an empty body is not
+    /// JSON, and decoding it would fail a delete that had succeeded.
+    #[tokio::test]
+    async fn delete_removes_the_version_and_succeeds_on_an_empty_body() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/crf/versions/7"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        delete(&client(&server), 7).await.unwrap();
+    }
+
+    /// The activation comes last: a version that fails part-way
+    /// through its forms is never the version in force.
+    #[tokio::test]
+    async fn an_import_asked_to_be_active_is_made_active_after_its_forms_are_in() {
+        let server = MockServer::start().await;
+        mount_the_import_routes(&server, true).await;
+
+        let resp = create_with_forms(&client(&server), "P1", "v1", &one_form_project(), true)
+            .await
+            .unwrap();
+        assert!(resp.active);
+
+        assert_eq!(
+            the_paths_the_server_saw(&server).await,
+            vec![
+                "/api/crf/projects/P1/versions".to_string(),
+                "/api/crf/versions/7/forms/bulk".to_string(),
+                "/api/crf/versions/7/active".to_string(),
+            ],
+            "the activation must come after the version's forms are in"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_import_not_asked_to_be_active_makes_no_activation() {
+        let server = MockServer::start().await;
+        mount_the_import_routes(&server, false).await;
+
+        let resp = create_with_forms(&client(&server), "P1", "v1", &one_form_project(), false)
+            .await
+            .unwrap();
+        assert!(!resp.active);
+
+        let paths = the_paths_the_server_saw(&server).await;
+        assert!(
+            !paths.iter().any(|p| p.ends_with("/active")),
+            "no activation was asked for, so none was made: {paths:?}"
+        );
+    }
+
+    /// An activation that fails reports the failure and leaves the
+    /// version and its forms in place: the import rolls nothing back.
+    #[tokio::test]
+    async fn an_import_whose_activation_fails_reports_the_failure() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/projects/P1/versions"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(version_json(7, "v1", false)))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/forms/bulk"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(bulk_form_json()))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/active"))
+            .respond_with(ResponseTemplate::new(409).set_body_json(serde_json::json!({
+                "code": "cannot_activate", "message": "cannot activate"
+            })))
+            .mount(&server)
+            .await;
+
+        let err = create_with_forms(&client(&server), "P1", "v1", &one_form_project(), true)
+            .await
+            .unwrap_err();
+        match err {
+            ApiError::Http { status, code, .. } => {
+                assert_eq!(status, 409);
+                assert_eq!(code, "cannot_activate");
+            }
+            other => panic!("expected an HTTP failure, got {other:?}"),
+        }
+
+        // The version and its forms were made, and nothing was rolled
+        // back: the failure was only in the activation.
+        let paths = the_paths_the_server_saw(&server).await;
+        assert!(
+            paths.iter().any(|p| p.ends_with("/forms/bulk")),
+            "the version's forms were made: {paths:?}"
+        );
+    }
+
+    // --- helpers for the import tests ---
+
+    fn version_json(id: i64, name: &str, active: bool) -> serde_json::Value {
+        serde_json::json!({
+            "id": id, "projectCode": "P1", "name": name, "active": active,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        })
+    }
+
+    fn bulk_form_json() -> serde_json::Value {
+        serde_json::json!({
+            "form": {
+                "id": 11, "versionId": 7, "code": "F1", "name": "Form 1",
+                "order": 0, "notSubmitted": false, "approved": false,
+                "reference": false,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-01T00:00:00Z"
+            },
+            "items": [{
+                "id": 21, "formId": 11, "code": "I1", "name": "Item 1",
+                "kind": "text", "order": 0, "notSubmitted": false,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-01T00:00:00Z"
+            }]
+        })
+    }
+
+    /// A project holding one form with one text item — a shape the
+    /// pre-validation accepts.
+    fn one_form_project() -> als_resolver::Project {
+        use entities::project::{CRFForm, CRFItem, ControlType};
+        als_resolver::Project {
+            forms: vec![CRFForm {
+                name: "F1".into(),
+                description: "Form 1".into(),
+                order: 0,
+                items: vec![CRFItem {
+                    name: "I1".into(),
+                    label: "Item 1".into(),
+                    item_option: None,
+                    annotations: vec![],
+                    format: String::new(),
+                    control_type: ControlType::TEXT,
+                    item_unit: None,
+                    not_variable: None,
+                }],
+                domains: vec![],
+                annotations: vec![],
+            }],
+            visit: vec![],
+        }
+    }
+
+    /// Mount the three routes an import walks: create the version, put
+    /// its forms in, and — when the import is asked to be active — make
+    /// it the one in force.
+    async fn mount_the_import_routes(server: &MockServer, with_activation: bool) {
+        Mock::given(method("POST"))
+            .and(path("/api/crf/projects/P1/versions"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(version_json(7, "v1", false)))
+            .mount(server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/forms/bulk"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(bulk_form_json()))
+            .mount(server)
+            .await;
+        if with_activation {
+            Mock::given(method("POST"))
+                .and(path("/api/crf/versions/7/active"))
+                .and(body_json(serde_json::json!({ "active": true })))
+                .respond_with(ResponseTemplate::new(200).set_body_json(version_json(7, "v1", true)))
+                .mount(server)
+                .await;
+        }
+    }
+
+    /// The paths the server was asked for, in the order it was asked.
+    async fn the_paths_the_server_saw(server: &MockServer) -> Vec<String> {
+        server
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .map(|r| r.url.path().to_string())
+            .collect()
     }
 
     #[tokio::test]
@@ -455,7 +823,7 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/api/crf/projects/P1/versions"))
             .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
-                "id": 7, "projectCode": "P1", "name": "v1",
+                "id": 7, "projectCode": "P1", "name": "v1", "active": false,
                 "createdAt": "2026-01-01T00:00:00Z",
                 "updatedAt": "2026-01-01T00:00:00Z"
             })))
@@ -489,6 +857,7 @@ mod tests {
             "v1",
             tmpfile_als_path().to_str().unwrap(),
             EdcType::Rave,
+            false,
         )
         .await;
         match res.unwrap_err() {
