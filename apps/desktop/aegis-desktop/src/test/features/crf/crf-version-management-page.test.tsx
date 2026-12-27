@@ -68,6 +68,7 @@ async function renderPage(
     versions?: typeof VERSIONS;
     listFails?: boolean;
     updateFails?: boolean;
+    activateFails?: boolean;
     initialEntries?: string[];
   } = {},
 ) {
@@ -82,6 +83,18 @@ async function renderPage(
     list_crf_versions: () => {
       if (opts.listFails) throw httpError(500, "boom", "cannot read");
       return { versions };
+    },
+    set_crf_version_active: (args) => {
+      if (opts.activateFails) {
+        throw httpError(409, "cannot_activate", "cannot activate");
+      }
+      const id = Number(args?.id);
+      const body = args?.body as { active: boolean };
+      versions = versions.map((v) => ({
+        ...v,
+        active: v.id === id ? body.active : false,
+      }));
+      return versions.find((v) => v.id === id);
     },
     update_crf_version: (args) => {
       if (opts.updateFails) {
@@ -291,5 +304,104 @@ describe("CrfVersionManagementPage — renaming a version", () => {
     expect(
       screen.queryByRole("button", { name: /edit version/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("CrfVersionManagementPage — setting a version active", () => {
+  it("carries the version's active state in the drawer", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v2")).getByRole("button", { name: /edit version/i }),
+    );
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    expect(toggle).toBeChecked();
+  });
+
+  it("makes the version the one in force and moves the marker", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("set_crf_version_active", {
+        id: 1,
+        body: { active: true },
+      }),
+    );
+    // The marker moves to the version that is now in force, and away
+    // from the one that was.
+    await waitFor(() =>
+      expect(within(rowFor("v1")).getByLabelText("Active")).toBeInTheDocument(),
+    );
+    expect(within(rowFor("v2")).getByLabelText("Not active")).toBeInTheDocument();
+  });
+
+  it("carries the flag through the set-active route, not the rename", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith("set_crf_version_active", {
+        id: 1,
+        body: { active: true },
+      }),
+    );
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "update_crf_version",
+      expect.anything(),
+    );
+  });
+
+  it("sends no write when the switch was not moved", async () => {
+    await renderPage({ leader: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    await screen.findByRole("switch", { name: /set to active version/i });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(mockInvoke).not.toHaveBeenCalledWith(
+      "set_crf_version_active",
+      expect.anything(),
+    );
+  });
+
+  it("shows the failure in the drawer and keeps the drawer open", async () => {
+    await renderPage({ leader: true, activateFails: true });
+    await waitFor(() => expect(screen.getByText("v1")).toBeInTheDocument());
+    await userEvent.click(
+      within(rowFor("v1")).getByRole("button", { name: /edit version/i }),
+    );
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(/cannot_activate/),
+    );
+    expect(
+      screen.getByRole("switch", { name: /set to active version/i }),
+    ).toBeInTheDocument();
   });
 });

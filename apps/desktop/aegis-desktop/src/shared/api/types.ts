@@ -588,6 +588,16 @@ export interface UpdateCrfVersionInput {
   name: string;
 }
 
+/**
+ * The body of a version's activation.
+ *
+ * The flag has one write path of its own, separate from the general
+ * update of a version.
+ */
+export interface SetCrfVersionActiveInput {
+  active: boolean;
+}
+
 export interface CrfForm {
   id: number;
   versionId: number;

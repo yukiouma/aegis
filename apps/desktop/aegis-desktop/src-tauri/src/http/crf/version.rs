@@ -305,6 +305,32 @@ pub async fn update(
     .await
 }
 
+/// The body of the server's set-active route.
+///
+/// The flag has one write path across the contract, and this is it: the
+/// general update of a version carries the name and leaves the flag
+/// alone. Activating a version deactivates the project's other active
+/// version, so the project never has two — and clearing the flag leaves
+/// the project with no active version.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetCrfVersionActiveRequest {
+    pub active: bool,
+}
+
+pub async fn set_active(
+    c: &HttpClient,
+    id: i64,
+    body: SetCrfVersionActiveRequest,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    c.request(
+        reqwest::Method::POST,
+        &format!("/api/crf/versions/{id}/active"),
+        Some(&body),
+    )
+    .await
+}
+
 /// Top-level orchestrator for `commands::crf::version::import_als`.
 ///
 /// Steps:
@@ -528,6 +554,32 @@ mod tests {
         .unwrap();
         assert_eq!(resp.id, 7);
         assert_eq!(resp.name, "v2");
+    }
+
+    /// The flag has one write path of its own, separate from the
+    /// general update of a version.
+    #[tokio::test]
+    async fn set_active_posts_the_flag_and_returns_the_updated_view() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/active"))
+            .and(body_json(serde_json::json!({ "active": true })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": 7, "projectCode": "P1", "name": "v1", "active": true,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-02T00:00:00Z"
+            })))
+            .mount(&server)
+            .await;
+        let resp = set_active(
+            &client(&server),
+            7,
+            SetCrfVersionActiveRequest { active: true },
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.id, 7);
+        assert!(resp.active);
     }
 
     #[tokio::test]

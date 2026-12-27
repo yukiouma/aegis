@@ -5,7 +5,7 @@ import { useI18n } from "@aegis/ui/i18n";
 import { useNavigate, useParams, useRouter } from "@tanstack/react-router";
 
 import { CrfVersionDrawer, CrfVersionTable } from "../components";
-import { useListCrfVersions, useUpdateCrfVersion } from "../data/versions";
+import { useListCrfVersions, useSetCrfVersionActive, useUpdateCrfVersion } from "../data/versions";
 import { useIsProjectLeader } from "../../mission";
 import { errorMessage } from "../../../shared/api/error";
 import type { CrfVersion } from "../../../shared/api";
@@ -36,6 +36,7 @@ export function CrfVersionManagementPage() {
   const canManage = isLeader === true;
 
   const updateMutation = useUpdateCrfVersion(projectCode);
+  const activeMutation = useSetCrfVersionActive(projectCode);
   const [editing, setEditing] = useState<CrfVersion | null>(null);
 
   /**
@@ -93,14 +94,27 @@ export function CrfVersionManagementPage() {
         row={editing}
         onClose={() => setEditing(null)}
         onSave={(id, change) => {
-          if (change.name === undefined) return;
-          updateMutation.mutate(
-            { id, body: { name: change.name } },
-            { onSuccess: () => setEditing(null) },
-          );
+          // The name and the flag are separate writes: the flag has one
+          // write path of its own, and the general update leaves it
+          // alone. Only the ones that changed are made.
+          if (change.name !== undefined) {
+            updateMutation.mutate(
+              { id, body: { name: change.name } },
+              { onSuccess: () => setEditing(null) },
+            );
+            return;
+          }
+          if (change.active !== undefined) {
+            activeMutation.mutate(
+              { id, body: { active: change.active } },
+              { onSuccess: () => setEditing(null) },
+            );
+          }
         }}
-        mutationError={updateMutation.error ?? null}
-        mutationPending={updateMutation.isPending}
+        mutationError={updateMutation.error ?? activeMutation.error ?? null}
+        mutationPending={
+          updateMutation.isPending || activeMutation.isPending
+        }
       />
     </Box>
   );

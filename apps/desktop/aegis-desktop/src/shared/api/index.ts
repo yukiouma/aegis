@@ -99,6 +99,7 @@ import type {
   UpdateCodeListInput,
   UpdateCrfFormInput,
   UpdateCrfVersionInput,
+  SetCrfVersionActiveInput,
   UpdateCrfItemInput,
   UpdateCrfOptionInput,
   UpdateCrfUnitInput,
@@ -566,6 +567,11 @@ export const api = {
     body: UpdateCrfVersionInput,
   ): Promise<CrfVersion> =>
     call<CrfVersion>("update_crf_version", { id, body: { ...body } }),
+  setCrfVersionActive: (
+    id: number,
+    body: SetCrfVersionActiveInput,
+  ): Promise<CrfVersion> =>
+    call<CrfVersion>("set_crf_version_active", { id, body: { ...body } }),
   updateCrfForm: (
     id: number,
     body: UpdateCrfFormInput,
@@ -1085,6 +1091,7 @@ export type {
   UpdateCodeListInput,
   UpdateCrfFormInput,
   UpdateCrfVersionInput,
+  SetCrfVersionActiveInput,
   UpdateCrfItemInput,
   UpdateCrfOptionInput,
   UpdateCrfUnitInput,

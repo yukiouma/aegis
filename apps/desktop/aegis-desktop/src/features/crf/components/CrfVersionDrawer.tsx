@@ -4,7 +4,9 @@ import {
   Box,
   Button,
   Drawer,
+  FormControlLabel,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@aegis/ui/mui";
@@ -51,19 +53,30 @@ export function CrfVersionDrawer({
 }: Props) {
   const { t } = useI18n();
   const [name, setName] = useState("");
+  const [active, setActive] = useState(false);
 
   useEffect(() => {
     if (!open || !row) return;
     setName(row.name);
+    setActive(row.active);
   }, [open, row]);
 
   const trimmed = name.trim();
   const nameChanged = row != null && trimmed !== "" && trimmed !== row.name;
-  const submitDisabled = mutationPending || !nameChanged;
+  const activeChanged = row != null && active !== row.active;
+  const submitDisabled = mutationPending || (!nameChanged && !activeChanged);
 
+  /**
+   * Report what changed, and nothing else. The name and the flag are
+   * separate writes on the server — the flag has one write path of its
+   * own — so a change to one is not a change to the other.
+   */
   function handleSubmit() {
     if (submitDisabled || !row) return;
-    onSave(row.id, { name: trimmed });
+    const change: CrfVersionChange = {};
+    if (nameChanged) change.name = trimmed;
+    if (activeChanged) change.active = active;
+    onSave(row.id, change);
   }
 
   return (
@@ -83,6 +96,15 @@ export function CrfVersionDrawer({
             onChange={(e) => setName(e.target.value)}
             required
             slotProps={{ htmlInput: { maxLength: 128 } }}
+          />
+          <FormControlLabel
+            control={
+              <Switch
+                checked={active}
+                onChange={(e) => setActive(e.target.checked)}
+              />
+            }
+            label={t("crf.versions.drawer.field.active")}
           />
         </Stack>
         {mutationError && (

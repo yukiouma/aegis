@@ -595,6 +595,7 @@ export const zhCN = {
   "crf.versions.action.edit": "编辑版本",
   "crf.versions.drawer.title": "编辑 CRF 版本",
   "crf.versions.drawer.field.name": "版本名称",
+  "crf.versions.drawer.field.active": "设为生效版本",
   "crf.agentMissions.title": "智能体任务",
   "crf.agentMissions.creating": "正在创建智能体任务…",
   "crf.table.column.code": "表单编码",

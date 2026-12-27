@@ -634,6 +634,7 @@ export const en = {
   "crf.versions.action.edit": "Edit version",
   "crf.versions.drawer.title": "Edit CRF Version",
   "crf.versions.drawer.field.name": "Version name",
+  "crf.versions.drawer.field.active": "Set to active version",
   "crf.agentMissions.title": "Agent missions",
   "crf.agentMissions.creating": "Creating the agent missions…",
   "crf.table.column.code": "Form Code",

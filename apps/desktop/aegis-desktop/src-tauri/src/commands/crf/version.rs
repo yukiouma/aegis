@@ -4,7 +4,8 @@ use tracing::Instrument;
 
 use crate::http::client::TRACE_ID;
 use crate::http::crf::version::{
-    self, CrfVersionListResponse, CrfVersionViewResponse, EdcType, UpdateCrfVersionRequest,
+    self, CrfVersionListResponse, CrfVersionViewResponse, EdcType, SetCrfVersionActiveRequest,
+    UpdateCrfVersionRequest,
 };
 use crate::http::dto::ApiError;
 use crate::state::{Caller, RequestContext, SharedAppState};
@@ -140,6 +141,48 @@ pub async fn update_crf_version_impl(
         let result = TRACE_ID
             .scope(req_ctx.trace_id.clone(), async {
                 version::update(&app_state.http_client(), id, body).await
+            })
+            .await;
+        match &result {
+            Ok(_) => tracing::info!("success"),
+            Err(e) => tracing::error!(error = %e, "failed"),
+        }
+        result
+    }
+    .instrument(span)
+    .await
+}
+
+#[tauri::command]
+pub async fn set_crf_version_active(
+    app_state: tauri::State<'_, SharedAppState>,
+    id: i64,
+    body: SetCrfVersionActiveRequest,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    let req_ctx = RequestContext {
+        trace_id: app_state.trace_id_generator().client_side(),
+        caller: Caller::User,
+    };
+    set_crf_version_active_impl(app_state.inner(), &req_ctx, id, body).await
+}
+
+pub async fn set_crf_version_active_impl(
+    app_state: &SharedAppState,
+    req_ctx: &RequestContext,
+    id: i64,
+    body: SetCrfVersionActiveRequest,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    let span = tracing::info_span!(
+        "command",
+        trace_id = %req_ctx.trace_id,
+        caller = %req_ctx.caller,
+        command = "set_crf_version_active"
+    );
+    async move {
+        tracing::info!("enter");
+        let result = TRACE_ID
+            .scope(req_ctx.trace_id.clone(), async {
+                version::set_active(&app_state.http_client(), id, body).await
             })
             .await;
         match &result {
