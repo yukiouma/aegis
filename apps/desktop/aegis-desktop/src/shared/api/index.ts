@@ -560,8 +560,15 @@ export const api = {
     projectCode: string,
     filepath: string,
     edcType: CrfEdcType,
+    active: boolean,
   ): Promise<CrfVersion> =>
-    call<CrfVersion>("import_als", { name, projectCode, filepath, edcType }),
+    call<CrfVersion>("import_als", {
+      name,
+      projectCode,
+      filepath,
+      edcType,
+      active,
+    }),
   updateCrfVersion: (
     id: number,
     body: UpdateCrfVersionInput,

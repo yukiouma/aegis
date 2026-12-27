@@ -6,9 +6,11 @@ import {
   Box,
   Button,
   CircularProgress,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Snackbar,
+  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -47,12 +49,23 @@ export function CreateCrfVersionPage() {
   const [name, setName] = useState("");
   const [edcType, setEdcType] = useState<CrfEdcType | "">("");
   const [filepath, setFilepath] = useState<string | null>(null);
+  // The switch is unset until the user chooses; until then it takes
+  // the default. Once chosen, the choice stands.
+  const [activeChoice, setActiveChoice] = useState<boolean | null>(null);
 
   const debouncedName = useDebouncedValue(name, {
     delayMs: 300,
     maxWaitMs: 1000,
   });
   const versionsQuery = useListCrfVersions(projectCode || null);
+  const versions = versionsQuery.data;
+  const versionsKnown = versions !== undefined;
+  // The project may have no active CRF version, and then the version
+  // being made is the one that should be active — so the switch starts
+  // on. A project that already has one keeps it: creating a version
+  // never quietly replaces the one in force.
+  const hasActiveVersion = (versions ?? []).some((v) => v.active);
+  const setActive = activeChoice ?? (versionsKnown ? !hasActiveVersion : false);
   // Duplicate detection uses the debounced name so we don't refetch
   // versions on every keystroke; submit-gating uses the live name so
   // the button enables as soon as the user types something.
@@ -73,7 +86,7 @@ export function CreateCrfVersionPage() {
 
   function goBack() {
     navigate({
-      to: "/project/$projectCode/crf",
+      to: "/project/$projectCode/crf/versions",
       params: { projectCode },
     });
   }
@@ -91,9 +104,8 @@ export function CreateCrfVersionPage() {
       queryKey: queryKeys.crf.formsByVersion(view.id),
     });
     navigate({
-      to: "/project/$projectCode/crf",
+      to: "/project/$projectCode/crf/versions",
       params: { projectCode },
-      search: { versionId: view.id },
       replace: true,
     });
     // fire once on success only
@@ -107,6 +119,7 @@ export function CreateCrfVersionPage() {
       projectCode,
       filepath,
       edcType: edcType as CrfEdcType,
+      active: setActive,
     });
   }
 
@@ -171,6 +184,17 @@ export function CreateCrfVersionPage() {
               {t("crf.import.edcTypeEcollectLegacy")}
             </MenuItem>
           </TextField>
+
+          <FormControlLabel
+            control={
+              <Switch
+                checked={setActive}
+                disabled={!versionsKnown}
+                onChange={(e) => setActiveChoice(e.target.checked)}
+              />
+            }
+            label={t("crf.import.setActive")}
+          />
 
           <AlsDropZone
             filepath={filepath}

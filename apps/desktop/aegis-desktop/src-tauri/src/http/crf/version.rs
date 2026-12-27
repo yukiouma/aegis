@@ -372,6 +372,7 @@ pub async fn import_als(
     name: &str,
     filepath: &str,
     edc_type: EdcType,
+    active: bool,
 ) -> Result<CrfVersionViewResponse, ApiError> {
     use std::io::BufReader;
 
@@ -405,7 +406,28 @@ pub async fn import_als(
         });
     }
 
-    // 3. create version
+    // 3. create the version, put its forms in, and make it the one in
+    //    force when the user asked for that.
+    create_with_forms(c, project_code, name, &parsed, active).await
+}
+
+/// Create the **CRF version**, put its **CRF forms** in, and — when
+/// asked — make it the one in force.
+///
+/// The activation comes last. A version that fails part-way through
+/// its forms is never the version in force: the project keeps working
+/// against the version it was working against.
+///
+/// The flag has one write path on the server, and this is it — the
+/// server's own create never sets it.
+pub async fn create_with_forms(
+    c: &HttpClient,
+    project_code: &str,
+    name: &str,
+    parsed: &als_resolver::Project,
+    active: bool,
+) -> Result<CrfVersionViewResponse, ApiError> {
+    // 1. create version
     let version_view = create(
         c,
         project_code,
@@ -475,6 +497,16 @@ pub async fn import_als(
             },
         )
         .await?;
+    }
+
+    // 3. make it the one in force, when the user asked for that
+    if active {
+        return set_active(
+            c,
+            version_view.id,
+            SetCrfVersionActiveRequest { active: true },
+        )
+        .await;
     }
 
     Ok(version_view)
@@ -613,6 +645,149 @@ mod tests {
         delete(&client(&server), 7).await.unwrap();
     }
 
+    /// The activation comes last: a version that fails part-way
+    /// through its forms is never the version in force.
+    #[tokio::test]
+    async fn an_import_asked_to_be_active_is_made_active_after_its_forms_are_in() {
+        let server = MockServer::start().await;
+        mount_the_import_routes(&server, true).await;
+
+        let resp = create_with_forms(
+            &client(&server),
+            "P1",
+            "v1",
+            &one_form_project(),
+            true,
+        )
+        .await
+        .unwrap();
+        assert!(resp.active);
+
+        assert_eq!(
+            the_paths_the_server_saw(&server).await,
+            vec![
+                "/api/crf/projects/P1/versions".to_string(),
+                "/api/crf/versions/7/forms/bulk".to_string(),
+                "/api/crf/versions/7/active".to_string(),
+            ],
+            "the activation must come after the version's forms are in"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_import_not_asked_to_be_active_makes_no_activation() {
+        let server = MockServer::start().await;
+        mount_the_import_routes(&server, false).await;
+
+        let resp = create_with_forms(
+            &client(&server),
+            "P1",
+            "v1",
+            &one_form_project(),
+            false,
+        )
+        .await
+        .unwrap();
+        assert!(!resp.active);
+
+        let paths = the_paths_the_server_saw(&server).await;
+        assert!(
+            !paths.iter().any(|p| p.ends_with("/active")),
+            "no activation was asked for, so none was made: {paths:?}"
+        );
+    }
+
+    // --- helpers for the import tests ---
+
+    fn version_json(id: i64, name: &str, active: bool) -> serde_json::Value {
+        serde_json::json!({
+            "id": id, "projectCode": "P1", "name": name, "active": active,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        })
+    }
+
+    fn bulk_form_json() -> serde_json::Value {
+        serde_json::json!({
+            "form": {
+                "id": 11, "versionId": 7, "code": "F1", "name": "Form 1",
+                "order": 0, "notSubmitted": false, "approved": false,
+                "reference": false,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-01T00:00:00Z"
+            },
+            "items": [{
+                "id": 21, "formId": 11, "code": "I1", "name": "Item 1",
+                "kind": "text", "order": 0, "notSubmitted": false,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "updatedAt": "2026-01-01T00:00:00Z"
+            }]
+        })
+    }
+
+    /// A project holding one form with one text item — a shape the
+    /// pre-validation accepts.
+    fn one_form_project() -> als_resolver::Project {
+        use entities::project::{CRFForm, CRFItem, ControlType};
+        als_resolver::Project {
+            forms: vec![CRFForm {
+                name: "F1".into(),
+                description: "Form 1".into(),
+                order: 0,
+                items: vec![CRFItem {
+                    name: "I1".into(),
+                    label: "Item 1".into(),
+                    item_option: None,
+                    annotations: vec![],
+                    format: String::new(),
+                    control_type: ControlType::TEXT,
+                    item_unit: None,
+                    not_variable: None,
+                }],
+                domains: vec![],
+                annotations: vec![],
+            }],
+            visit: vec![],
+        }
+    }
+
+    /// Mount the three routes an import walks: create the version, put
+    /// its forms in, and — when the import is asked to be active — make
+    /// it the one in force.
+    async fn mount_the_import_routes(server: &MockServer, with_activation: bool) {
+        Mock::given(method("POST"))
+            .and(path("/api/crf/projects/P1/versions"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(version_json(7, "v1", false)))
+            .mount(server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/crf/versions/7/forms/bulk"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(bulk_form_json()))
+            .mount(server)
+            .await;
+        if with_activation {
+            Mock::given(method("POST"))
+                .and(path("/api/crf/versions/7/active"))
+                .and(body_json(serde_json::json!({ "active": true })))
+                .respond_with(
+                    ResponseTemplate::new(200).set_body_json(version_json(7, "v1", true)),
+                )
+                .mount(server)
+                .await;
+        }
+    }
+
+    /// The paths the server was asked for, in the order it was asked.
+    async fn the_paths_the_server_saw(server: &MockServer) -> Vec<String> {
+        server
+            .received_requests()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .map(|r| r.url.path().to_string())
+            .collect()
+    }
+
     #[tokio::test]
     async fn create_returns_version_view() {
         let server = MockServer::start().await;
@@ -653,6 +828,7 @@ mod tests {
             "v1",
             tmpfile_als_path().to_str().unwrap(),
             EdcType::Rave,
+            false,
         )
         .await;
         match res.unwrap_err() {

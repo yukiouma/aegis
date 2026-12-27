@@ -57,6 +57,7 @@ pub async fn import_als(
     project_code: String,
     filepath: String,
     edc_type: EdcType,
+    active: bool,
 ) -> Result<CrfVersionViewResponse, ApiError> {
     let req_ctx = RequestContext {
         trace_id: app_state.trace_id_generator().client_side(),
@@ -69,6 +70,7 @@ pub async fn import_als(
         project_code,
         filepath,
         edc_type,
+        active,
     )
     .await
 }
@@ -80,6 +82,7 @@ pub async fn import_als_impl(
     project_code: String,
     filepath: String,
     edc_type: EdcType,
+    active: bool,
 ) -> Result<CrfVersionViewResponse, ApiError> {
     let span = tracing::info_span!(
         "command",
@@ -97,6 +100,7 @@ pub async fn import_als_impl(
                     &name,
                     &filepath,
                     edc_type,
+                    active,
                 )
                 .await
             })

@@ -191,14 +191,14 @@ describe("CreateCrfVersionPage — submit happy path", () => {
         projectCode: "P1",
         filepath: "/abs/path.xls",
         edcType: "rave",
+        active: true,
       }),
     );
-    // On success the page navigates to the form list with the new
-    // version id pre-selected. The source page's success snackbar
-    // unmounts with the page; verify the destination instead.
+    // On success the page navigates to the version management page,
+    // where the new version is listed. The source page's success
+    // snackbar unmounts with the page; verify the destination instead.
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/project/P1/crf");
-      expect(router.state.location.search).toEqual({ versionId: 42 });
+      expect(router.state.location.pathname).toBe("/project/P1/crf/versions");
     });
   });
 });
@@ -228,6 +228,71 @@ describe("CreateCrfVersionPage — submit error path", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(
         /duplicate_crf_version/,
       ),
+    );
+  });
+});
+describe("CreateCrfVersionPage — the active switch", () => {
+  it("sits before the file loader", async () => {
+    await renderPage();
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    const dropzone = screen.getByTestId("als-dropzone");
+    expect(
+      toggle.compareDocumentPosition(dropzone) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("starts on when the project has no active version", async () => {
+    await renderPage({ versions: [] });
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(toggle).toBeEnabled();
+  });
+
+  it("starts off when the project has an active version", async () => {
+    await renderPage({ versions: [{ id: 1, name: "v1", active: true }] });
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(toggle).toBeEnabled();
+  });
+
+  it("carries the user's own choice to the import", async () => {
+    (open as unknown as ReturnType<typeof vi.fn>).mockResolvedValue("/abs/path.xls");
+    await renderPage({ versions: [{ id: 1, name: "v1", active: true }] });
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole("switch", {
+      name: /set to active version/i,
+    });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    await user.click(toggle);
+    await user.type(screen.getByLabelText(/version name/i), "vNew");
+    await user.click(screen.getByLabelText(/edc source/i));
+    await user.click(screen.getByRole("option", { name: /rave/i }));
+    await user.click(screen.getByTestId("als-dropzone"));
+    await screen.findByText("path.xls");
+    await user.click(screen.getByRole("button", { name: /create/i }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("import_als", {
+        name: "vNew",
+        projectCode: "P1",
+        filepath: "/abs/path.xls",
+        edcType: "rave",
+        active: true,
+      }),
+    );
+  });
+
+  it("returns to the version management page", async () => {
+    const { router } = await renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/project/P1/crf/versions"),
     );
   });
 });
