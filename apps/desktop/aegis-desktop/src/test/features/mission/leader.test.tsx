@@ -45,8 +45,9 @@ const projectAliceLeader: ProjectView = {
   updatedAt: "2026-01-01T00:00:00Z",
 };
 
-const projectUnblindLeader: ProjectView = {
+const projectUnblindLeaderOnly: ProjectView = {
   ...projectAliceLeader,
+  members: { leaders: [], workers: [{ code: "carol", name: "Carol" }] },
   unblindMembers: {
     leaders: [{ code: "alice", name: "Alice" }],
     workers: [],
@@ -148,9 +149,9 @@ describe("useIsProjectLeader", () => {
     expect(v).toBe(false);
   });
 
-  it("returns true when the current user is in unblindMembers.leaders", async () => {
-    const v = await renderAndGet("alpha", projectUnblindLeader, alice);
-    expect(v).toBe(true);
+  it("returns false when the current user leads only the unblinded team", async () => {
+    const v = await renderAndGet("alpha", projectUnblindLeaderOnly, alice);
+    expect(v).toBe(false);
   });
 
   it("returns false when no leader membership exists", async () => {

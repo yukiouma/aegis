@@ -11,6 +11,10 @@ import { useCurrentUser } from "../../auth";
  * ::ensure_leader` is the authoritative gate — this hook only governs
  * UI affordance.
  *
+ * The project's own team is the one that leads. The unblinded team is a
+ * separate team, and its leaders do not lead the project, so this hook
+ * counts the leaders the server's leader rules count.
+ *
  * Returns `null` only on the very first mount (no project data yet)
  * so the caller can distinguish "not a leader" (`false`) from
  * "unknown yet" (`null`) and avoid flashing the icon during the
@@ -57,11 +61,7 @@ export function useIsProjectLeader(
     if (!currentUser.data || !project) return null;
     const myCode = currentUser.data.code;
     const leaders = project.members?.leaders ?? [];
-    const unblindLeaders = project.unblindMembers?.leaders ?? [];
-    return (
-      leaders.some((u) => u.code === myCode) ||
-      unblindLeaders.some((u) => u.code === myCode)
-    );
+    return leaders.some((u) => u.code === myCode);
   }, [
     projectCode,
     currentUser.isLoading,

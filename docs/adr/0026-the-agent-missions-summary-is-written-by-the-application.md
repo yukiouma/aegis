@@ -1,9 +1,10 @@
 # The agent mission's summary is written by the application
 
-**Amended.** The authority rules this record states have changed: the
-account's role no longer decides who may record the application's work, and
-a leader's view of an attempt has narrowed. The amendment is at the end of
-this record, and it is the part to read.
+**Amended.** The authority rules this record states have changed three
+times: the account's role no longer decides who may record the
+application's work, a leader's view of an attempt has narrowed, and the
+desktop has since been migrated onto the server's rule. The amendments are
+at the end of this record, and they are the part to read.
 
 An **Agent mission attempt** the desktop records is owned by the
 application, under the reserved owner `system` — not by the person who
@@ -136,3 +137,48 @@ codes — only which callers are refused changes.
 the application does on its own — and not who may record it, and it has never
 carried an authority rule. The **Leader** entry already tells the reader not
 to reach for "Admin", which is this change's point in a single word.
+
+**The desktop has been migrated.** The paragraph above that records the
+desktop's own stricter rule is no longer what holds. The desktop is the
+platform that change was waiting for, and it now asks the project the way
+the server does: a **Leader** of the project may set the agent going
+whatever the account's role, and a root or an administrator who does not
+lead the project is refused as a general user is. The desktop's check was
+the account's role *and* the leadership; it is the leadership alone, and the
+refusal it makes is the one that names the project.
+
+The refusal about the account role has no cause left, and it goes with its
+message, its translation and the page's mapping of it. So does the reader of
+the account-role claim: the desktop read that claim out of the token's
+payload without verifying the signature, so the rule it enforced was never a
+boundary. The server's leader rule was the enforcement all along, and it
+was already the broader of the two about who may record the application's
+work — the desktop's rule admitted fewer callers, because it asked for the
+account's role on top of the leadership.
+
+The team the leaders come from is the project's own, and that is the team
+the server asks: the unblinded team is a separate team, and its leaders do
+not lead the project. The frontend had been answering the question more
+widely than the server did, so the screens that stand in front of a leader
+rule — the agent mission page's, the CRF pages', the mission assignment
+page's, the SDTM domain pages' — now agree with the server about who may
+lead a project. One screen still works the answer out for itself and still
+counts both teams: the project configuration page, whose rule is not
+leadership at all but the account's role, and whose answer is therefore a
+question of its own. It is left as it is here, and narrowing it is a
+separate piece of work.
+
+The agent mission page offers the controls that run and stop the work to a
+leader alone, and it offers them by leaving them out rather than by greying
+them out. Stopping is the desktop's own business — it empties a queue in
+the desktop's process and asks the server nothing — so that part of the rule
+is an affordance and not an enforcement, and it is recorded here as one.
+
+The reasoning above still stands. The authority over the agent's work is the
+project's and not the account's; the attempt the work leaves behind is the
+application's; and the glossary is left alone for the reason given above.
+Neither the attempt's ownership nor the server's rules move, and nothing on
+the wire between the desktop and the server changes — the same request, the
+same response, the same status codes. The desktop's own refusal to its own
+page does change: the refusal about the account role is gone, and the one
+that is left names the project.

@@ -1,12 +1,11 @@
-//! Read the `sub` and `role` claims out of an HS256 access token's
-//! payload without signature verification. The token lives in the local
-//! token store, so any tampering still fails closed on the next server
-//! call.
+//! Read the `sub` claim out of an HS256 access token's payload without
+//! signature verification. The token lives in the local token store, so
+//! any tampering still fails closed on the next server call.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::Value;
 
-use crate::http::dto::{ApiError, Role};
+use crate::http::dto::ApiError;
 
 /// Decode the `sub` claim from a JWT payload.
 ///
@@ -18,22 +17,6 @@ use crate::http::dto::{ApiError, Role};
 /// pure read.
 pub fn decode_sub(token: &str) -> Result<String, ApiError> {
     claim(token, "sub")
-}
-
-/// Decode the `role` claim from a JWT payload.
-///
-/// The access token carries the holder's role in the server's own
-/// spelling — `root`, `admin` or `general` — and the desktop reads it to
-/// know what the signed-in user may do without asking the server.
-pub fn decode_role(token: &str) -> Result<Role, ApiError> {
-    match claim(token, "role")?.as_str() {
-        "root" => Ok(Role::Root),
-        "admin" => Ok(Role::Admin),
-        "general" => Ok(Role::General),
-        other => Err(ApiError::Store {
-            message: format!("unknown role: {other}"),
-        }),
-    }
 }
 
 /// The string a claim carries.
@@ -120,45 +103,5 @@ mod tests {
     fn rejects_payload_with_non_string_sub() {
         let token = jwt(r#"{"alg":"HS256"}"#, r#"{"sub":42}"#, "sig");
         assert!(matches!(decode_sub(&token), Err(ApiError::Store { .. })));
-    }
-
-    #[test]
-    fn decodes_the_role_from_a_well_formed_jwt() {
-        for (claim, role) in [
-            ("root", Role::Root),
-            ("admin", Role::Admin),
-            ("general", Role::General),
-        ] {
-            let token = jwt(
-                r#"{"alg":"HS256","typ":"JWT"}"#,
-                &format!(r#"{{"sub":"alice","role":"{claim}","ver":1}}"#),
-                "sig",
-            );
-            assert_eq!(decode_role(&token).unwrap(), role);
-        }
-    }
-
-    #[test]
-    fn rejects_a_role_the_application_does_not_hold() {
-        let token = jwt(r#"{"alg":"HS256"}"#, r#"{"role":"superuser"}"#, "sig");
-        let err = decode_role(&token).unwrap_err();
-        match err {
-            ApiError::Store { message } => {
-                assert!(message.contains("superuser"), "got: {message}");
-            }
-            other => panic!("expected Store, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn rejects_payload_without_a_role() {
-        let token = jwt(r#"{"alg":"HS256"}"#, r#"{"sub":"alice"}"#, "sig");
-        let err = decode_role(&token).unwrap_err();
-        match err {
-            ApiError::Store { message } => {
-                assert!(message.contains("role"), "got: {message}");
-            }
-            other => panic!("expected Store, got {other:?}"),
-        }
     }
 }
