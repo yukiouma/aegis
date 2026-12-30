@@ -34,6 +34,9 @@ export const queryKeys = {
     domainIdentity: () => ["user", "domainIdentity"] as const,
     list: () => ["user", "list"] as const,
   },
+  workload: {
+    list: () => ["workload", "list"] as const,
+  },
   project: {
     all: () => ["project", "list"] as const,
     byCode: (code: string) => ["project", "byCode", code] as const,

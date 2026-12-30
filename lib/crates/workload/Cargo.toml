@@ -1,0 +1,26 @@
+[package]
+name = "workload"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sqlx = { workspace = true }
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+# `apis` provides the outbound `WorkloadService` port the facade
+# implements, plus the wire types the port carries. Path-dep because
+# both crates share the workspace.
+apis = { path = "../apis" }
+
+[dev-dependencies]
+# Loads `.env` at test startup so live-DB integration tests can find
+# `AEGIS_TEST_DATABASE_URL` without the user having to `source` it
+# manually.
+dotenvy = { workspace = true }
+# Re-export the SQLx driver in `[dev-dependencies]` so the integration
+# tests can build their own `PgPool` without going through the public
+# API for connection setup.
+sqlx = { workspace = true }
+# `tokio` provides the `#[tokio::test]` runtime the live-database
+# tests run on.
+tokio = { workspace = true }

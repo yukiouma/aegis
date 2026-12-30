@@ -275,6 +275,45 @@ impl From<apis::auth::RegisterUserResponse> for RegisterUserResponse {
     }
 }
 
+// -- workload requests / responses -------------------------------------------
+
+/// Wire-level projection of one user's workload — mirrors
+/// `apis::workload::WorkloadView` field-for-field.
+///
+/// The two counts are units of work: the **mission workload** is the
+/// number of CRF forms the user is waiting on, and the **leader
+/// workload** is the number of projects they lead.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkloadViewResponse {
+    pub user_code: String,
+    pub user_name: String,
+    pub mission_workload: i64,
+    pub leader_workload: i64,
+}
+
+/// Wire-level wrapper for `GET /api/workload` responses.
+///
+/// Only the users who are carrying something are in the list — the
+/// server filters them out, so the client is never handed a row of
+/// zeros.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkloadListResponse {
+    pub users: Vec<WorkloadViewResponse>,
+}
+
+impl From<apis::workload::WorkloadView> for WorkloadViewResponse {
+    fn from(view: apis::workload::WorkloadView) -> Self {
+        Self {
+            user_code: view.user_code,
+            user_name: view.user_name,
+            mission_workload: view.mission_workload,
+            leader_workload: view.leader_workload,
+        }
+    }
+}
+
 // -- tag DTOs --------------------------------------------------------------
 
 /// Wire-level request body for a single tag. Mirrors

@@ -115,6 +115,7 @@ import type {
   UpdateUserCredentialInput,
   UserCredentialView,
   UserView,
+  UserWorkload,
   WebviewLogLevel,
 } from "./types";
 
@@ -300,6 +301,8 @@ export const api = {
   createUser: (input: CreateUserInput): Promise<UserView> =>
     call<UserView>("create_user", { ...input }),
   listUsers: (): Promise<UserView[]> => call<UserView[]>("list_users"),
+  listUserWorkload: (): Promise<UserWorkload[]> =>
+    call<UserWorkload[]>("list_user_workload"),
   getUserByCode: (code: string): Promise<UserView> =>
     call<UserView>("get_user_by_code", { code }),
   getCurrentUser: (): Promise<UserView> =>
@@ -1120,5 +1123,6 @@ export type {
   UserCredentialView,
   UserSummary,
   UserView,
+  UserWorkload,
   WebviewLogLevel,
 } from "./types";

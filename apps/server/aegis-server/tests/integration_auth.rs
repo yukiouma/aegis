@@ -247,6 +247,8 @@ fn build_app(pool: PgPool) -> Router {
         sdtm_project: Arc::new(NullSdtmProjectService)
             as Arc<dyn apis::sdtm_project::SdtmProjectService>,
         structures: Arc::new(NullStructureService) as Arc<dyn apis::structures::StructureService>,
+        workload: Arc::new(aegis_server::state::test_support::NullWorkloadService)
+            as Arc<dyn apis::workload::WorkloadService>,
         agent_conversations: Arc::new(NullAgentConversationService)
             as Arc<dyn apis::agent::ConversationService>,
         agent_credentials: Arc::new(NullAgentCredentialService)

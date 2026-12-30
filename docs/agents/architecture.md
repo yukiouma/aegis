@@ -73,7 +73,7 @@ change lands on both sides in one commit.
 
 ## Rust modules
 
-**`apis`** — the port every backend implements. Its interface is fourteen
+**`apis`** — the port every backend implements. Its interface is fifteen
 traits, spread across the domain areas; its implementation is DTOs and error
 enums,
 nothing else. It is deliberately the shallowest module in the repository:
@@ -81,8 +81,9 @@ it exists to hold a contract, and it depends on no other workspace crate
 so that any backend could satisfy it by adapting its own types.
 
 **The business crates** — `user`, `auth`, `project`, `mission`, `crf`,
-`terminology`, `domain-model`, `sdtm-project`, `structures`, `agent`. Each
-is a deep module: a small interface over a lot of behaviour. The interface
+`terminology`, `domain-model`, `sdtm-project`, `structures`, `agent`,
+`workload`. Each is a deep module: a small interface over a lot of
+behaviour. The interface
 is the usecase, generic over its repository port; the implementation is the
 domain rules, the validation, the persistence and the outbound adapters.
 Each crate's seam sits at two points: the repository port in its `domain/`

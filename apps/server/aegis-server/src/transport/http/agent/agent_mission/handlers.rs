@@ -710,6 +710,8 @@ mod tests {
                 as Arc<dyn apis::sdtm_project::SdtmProjectService>,
             structures: Arc::new(crate::state::test_support::NullStructureService)
                 as Arc<dyn apis::structures::StructureService>,
+            workload: std::sync::Arc::new(crate::state::test_support::NullWorkloadService)
+                as std::sync::Arc<dyn apis::workload::WorkloadService>,
             agent_conversations: std::sync::Arc::new(
                 crate::state::test_support::NullAgentConversationService,
             ) as Arc<dyn apis::agent::ConversationService>,

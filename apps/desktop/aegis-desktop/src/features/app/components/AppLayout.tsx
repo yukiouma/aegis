@@ -8,6 +8,7 @@ import {
   Bookmark as BookmarkIcon,
   Description as DescriptionIcon,
   Home as HomeIcon,
+  Leaderboard as LeaderboardIcon,
   LibraryBooks as LibraryBooksIcon,
   People as PeopleIcon,
   Settings as SettingsIcon,
@@ -24,6 +25,7 @@ const ProjectsMenuIcon = () => <WorkspacesIcon />;
 const SettingsMenuIcon = () => <SettingsIcon />;
 const ManagementMenuIcon = () => <AdminPanelSettingsIcon />;
 const UsersMenuIcon = () => <PeopleIcon />;
+const WorkloadMenuIcon = () => <LeaderboardIcon />;
 const AgentMenuIcon = () => <SmartToyIcon />;
 const KnowledgeBaseMenuIcon = () => <LibraryBooksIcon />;
 const MetadataMenuIcon = () => <DescriptionIcon />;
@@ -57,6 +59,11 @@ export function AppLayout() {
         link: "/management/users",
         title: t("nav.management.users"),
         icon: UsersMenuIcon,
+      },
+      {
+        link: "/management/workload",
+        title: t("nav.management.workload"),
+        icon: WorkloadMenuIcon,
       },
       {
         link: "/agent",

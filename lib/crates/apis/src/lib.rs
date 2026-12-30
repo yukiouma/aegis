@@ -16,3 +16,4 @@ pub mod sdtm_project;
 pub mod structures;
 pub mod terminology;
 pub mod user;
+pub mod workload;
