@@ -710,6 +710,30 @@ confirm that it exists.
 _Avoid_: Author, Created by
 _Defined in_: `lib/crates/agent/src/domain/conversation.rs`
 
+## Workload
+
+**Workload**:
+How much work a **user** is carrying, counted in two kinds: **mission
+workload** and **leader workload**. It is a count of units — never of
+hours, never of tasks.
+_Avoid_: Load, Capacity, Busyness, Assignment
+_Defined in_: `lib/crates/workload/src/domain/workload.rs`
+
+**Mission workload**:
+The number of **CRF forms** a **user** is waiting on. One unit for each
+pending form of the **active CRF version** that a **mission** the user is
+assigned to stands for.
+_Avoid_: Task count, Pending forms, Assigned missions
+_Defined in_: `lib/crates/workload/src/domain/workload.rs`
+
+**Leader workload**:
+The number of projects a **user** leads. One unit for each project whose
+**project team** they lead — in the project team or the **unblinded
+team**. The domain's word is **leader**, so the count is named after it
+rather than after "lead", which the domain does not use.
+_Avoid_: Project lead workload, Ownership, Management, Projects owned
+_Defined in_: `lib/crates/workload/src/domain/workload.rs`
+
 ## Identity and authority
 
 **User**:
