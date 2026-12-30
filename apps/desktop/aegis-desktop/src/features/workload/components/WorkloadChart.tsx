@@ -5,6 +5,7 @@ import {
   ChartsLegend,
   ChartsSurface,
   ChartsText,
+  ChartsTooltip,
   ChartsXAxis,
   ChartsYAxis,
   ScatterPlot,
@@ -126,6 +127,9 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
         <ChartsYAxis axisId={Y_AXIS_ID} slots={{ axisTickLabel: TickLabel }} />
       </ChartsSurface>
       <ChartsLegend />
+      {/* The tooltip is per mark, so it names the kind of workload the
+          mark stands for and the count it carries. */}
+      <ChartsTooltip trigger="item" />
     </ChartsDataProvider>
   );
 }
