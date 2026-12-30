@@ -4,13 +4,11 @@ import {
   ChartsDataProvider,
   ChartsLegend,
   ChartsSurface,
-  ChartsText,
   ChartsTooltip,
   ChartsXAxis,
   ChartsYAxis,
   ScatterPlot,
   type BarSeriesType,
-  type ChartsTextProps,
   type ScatterSeriesType,
 } from "@aegis/ui/charts";
 import { useI18n } from "@aegis/ui/i18n";
@@ -51,23 +49,22 @@ export interface WorkloadChartProps {
 export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartProps) {
   const { t } = useI18n();
 
-  // The people on the axis. The band's value is the person's code:
-  // the database makes the code unique, and a band axis would
-  // collapse two people who share a name into one row.
+  // The people on the axis. The band's value is the person's code: the
+  // database makes the code unique, and a band axis would collapse two
+  // people who share a name into one row.
   const codes = useMemo(() => rows.map((row) => row.userCode), [rows]);
   const names = useMemo(
     () => new Map(rows.map((row) => [row.userCode, row.userName] as const)),
     [rows],
   );
 
-  // The tick renders the person's name, falling back to the code when
-  // there is no name to render.
-  const TickLabel = useMemo(() => {
-    const Component = ({ text, ...rest }: ChartsTextProps) => (
-      <ChartsText {...rest} text={names.get(text) || text} />
-    );
-    return Component;
-  }, [names]);
+  // The name a person is shown by. The axis resolves it from the
+  // band's *value*, not from the label it draws: the library shortens a
+  // label that does not fit, and a shortened code would not be found
+  // in the map — the row would fall back to showing the code among the
+  // names. A person with no name is shown by their code, which is the
+  // only thing that identifies them.
+  const nameFor = (code: string) => names.get(code) || code;
 
   const series = useMemo(() => {
     const list: (BarSeriesType | ScatterSeriesType)[] = [
@@ -87,9 +84,12 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
     ];
 
     // The dot stands for the leader workload, and only when the
-    // mission workload is on the same axis to be compared with. A
-    // person who leads no project gets no dot: a dot at zero would
-    // sit on the axis and read as a mark.
+    // mission workload is on the same axis to be compared with.
+    //
+    // There is one point per row, in the order of the rows: the
+    // tooltip reads a row's value by the row's index, so the points
+    // have to line up with the rows. A person who leads no project
+    // gets a point at zero, which says so.
     if (showMission && showLeader) {
       list.push({
         type: "scatter",
@@ -99,13 +99,15 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
         // The library types a scatter point's `y` as a number, but its
         // position mapping handles ordinal scales and the band value
         // is the person's code.
-        data: rows
-          .filter((row) => row.leaderWorkload > 0)
-          .map((row) => ({
-            x: row.leaderWorkload,
-            y: row.userCode,
-          })) as unknown as ScatterSeriesType["data"],
+        data: rows.map((row) => ({
+          x: row.leaderWorkload,
+          y: row.userCode,
+        })) as unknown as ScatterSeriesType["data"],
         label: t("workload.series.leader"),
+        // The library's own formatter for a point reads it as a pair
+        // and writes "(1, u1)" — the count and the code of the row. The
+        // tooltip says what the dot carries, which is the count.
+        valueFormatter: (value) => String(value.x),
       });
     }
 
@@ -129,18 +131,30 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
           valueFormatter: (value: number) => `${Math.round(value)}`,
         },
       ]}
-      yAxis={[{ id: Y_AXIS_ID, scaleType: "band", data: codes }]}
+      yAxis={[
+        {
+          id: Y_AXIS_ID,
+          scaleType: "band",
+          data: codes,
+          // The axis renders the person's name, and so does the
+          // tooltip, which reads the row the pointer is over.
+          valueFormatter: (value: string) => nameFor(value),
+        },
+      ]}
     >
       <ChartsSurface>
         <BarPlot />
         {showMission && showLeader ? <ScatterPlot /> : null}
         <ChartsXAxis axisId={X_AXIS_ID} />
-        <ChartsYAxis axisId={Y_AXIS_ID} slots={{ axisTickLabel: TickLabel }} />
+        <ChartsYAxis axisId={Y_AXIS_ID} />
       </ChartsSurface>
       <ChartsLegend />
-      {/* The tooltip is per mark, so it names the kind of workload the
-          mark stands for and the count it carries. */}
-      <ChartsTooltip trigger="item" />
+      {/* The tooltip is per axis: it describes the row the pointer is
+          over — the person, and each kind of workload they carry. The
+          library cannot describe a mark (its closest-point search
+          indexes scatter series only), and a mark's tooltip would have
+          to be the mark's own value. */}
+      <ChartsTooltip trigger="axis" />
     </ChartsDataProvider>
   );
 }

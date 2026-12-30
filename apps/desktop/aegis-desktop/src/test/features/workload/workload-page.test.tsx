@@ -35,6 +35,13 @@ const carol: UserWorkload = {
   missionWorkload: 0,
   leaderWorkload: 1,
 };
+/** Dave waits on a form and leads no project. */
+const dave: UserWorkload = {
+  userCode: "u4",
+  userName: "Dave",
+  missionWorkload: 1,
+  leaderWorkload: 0,
+};
 
 beforeEach(() => {
   (invoke as unknown as ReturnType<typeof vi.fn>).mockReset();
@@ -60,7 +67,7 @@ async function renderPage(rows: UserWorkload[]) {
 function axisNames(): string[] {
   return Array.from(document.querySelectorAll("text"))
     .map((t) => t.textContent ?? "")
-    .filter((text) => ["Alice", "Bob", "Carol"].includes(text));
+    .filter((text) => ["Alice", "Bob", "Carol", "Dave"].includes(text));
 }
 
 /** The dots of the leader workload. */
@@ -68,6 +75,18 @@ function dots(): Element[] {
   // The mark of a data point carries a transform; the legend's swatch
   // for the same series does not.
   return Array.from(document.querySelectorAll("circle[transform]"));
+}
+
+/** Where a mark sits on the scale, read from the transform it carries. */
+function markX(mark: Element): number {
+  return Number(/translate\(([\d.]+)/.exec(mark.getAttribute("transform") ?? "")?.[1]);
+}
+
+/** The left edge of the drawing area, where the scale reads zero. */
+function originX(): number {
+  return Number(
+    document.querySelector(".MuiChartsAxis-line")?.getAttribute("x1"),
+  );
 }
 
 /** The two checkboxes, in order. */
@@ -94,10 +113,32 @@ describe("WorkloadPage — the graph", () => {
     expect(axisNames()).toEqual(["Alice", "Bob", "Carol"]);
   });
 
-  it("draws a dot for each person who leads a project", async () => {
+  it("draws a dot for every person on the axis", async () => {
     await renderPage([alice, bob, carol]);
     await screen.findByText("Alice");
+    // One dot per row, in the order of the rows — the tooltip reads a
+    // row's value by the row's index, so the points line up with the
+    // rows.
     await waitFor(() => expect(dots()).toHaveLength(3));
+  });
+
+  it("gives a person who leads no project a dot at zero", async () => {
+    await renderPage([alice, dave]);
+    await screen.findByText("Alice");
+    await waitFor(() => expect(dots()).toHaveLength(2));
+    // Dave leads nothing, so his dot sits where the scale reads zero.
+    expect(markX(dots()[1])).toBe(originX());
+    expect(markX(dots()[1])).toBeLessThan(markX(dots()[0]));
+  });
+
+  it("names every person on the axis by their name", async () => {
+    await renderPage([alice, bob, carol]);
+    await screen.findByText("Alice");
+    await waitFor(() => expect(axisNames()).toHaveLength(3));
+    // The axis shows the name, never the code — the code is only the
+    // band's value, and a name that does not fit is shortened, not
+    // replaced by a code.
+    expect(axisNames()).toEqual(["Alice", "Bob", "Carol"]);
   });
 
   it("names both kinds of workload", async () => {
