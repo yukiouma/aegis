@@ -52,11 +52,13 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
   // The people on the axis. The band's value is the person's code: the
   // database makes the code unique, and a band axis would collapse two
   // people who share a name into one row.
-  const codes = useMemo(() => rows.map((row) => row.userCode), [rows]);
   const names = useMemo(
     () => new Map(rows.map((row) => [row.userCode, row.userName] as const)),
     [rows],
   );
+  // The codes are the map's keys, in the order of the rows — the
+  // database makes the code unique, so there is one key per row.
+  const codes = useMemo(() => Array.from(names.keys()), [names]);
 
   // The name a person is shown by. The axis resolves it from the
   // band's *value*, not from the label it draws: the library shortens a
@@ -64,7 +66,7 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
   // in the map — the row would fall back to showing the code among the
   // names. A person with no name is shown by their code, which is the
   // only thing that identifies them.
-  const nameFor = (code: string) => names.get(code) || code;
+  const displayNameFor = (code: string) => names.get(code) || code;
 
   const series = useMemo(() => {
     const list: (BarSeriesType | ScatterSeriesType)[] = [
@@ -136,9 +138,14 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
           id: Y_AXIS_ID,
           scaleType: "band",
           data: codes,
+          // The axis is as wide as the widest name it has to draw. Left
+          // to its default width the library shortens any label that
+          // does not fit, and a name that came out shortened was not
+          // the name at all.
+          width: "auto",
           // The axis renders the person's name, and so does the
           // tooltip, which reads the row the pointer is over.
-          valueFormatter: (value: string) => nameFor(value),
+          valueFormatter: (value: string) => displayNameFor(value),
         },
       ]}
     >

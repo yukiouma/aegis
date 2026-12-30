@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AegisI18nProvider } from "@aegis/ui/i18n";
@@ -42,6 +42,42 @@ const dave: UserWorkload = {
   missionWorkload: 1,
   leaderWorkload: 0,
 };
+/** Erin has a code and a name that are both longer than the axis. */
+const erin: UserWorkload = {
+  userCode: "USR-2024-000123",
+  userName: "Wolfgang Amadeus Bartholomew",
+  missionWorkload: 2,
+  leaderWorkload: 0,
+};
+
+/** A person whose name the database does not hold. */
+const nameless: UserWorkload = {
+  userCode: "u7",
+  userName: "",
+  missionWorkload: 1,
+  leaderWorkload: 0,
+};
+
+beforeAll(() => {
+  // The chart library measures its labels with `getBBox`, which jsdom
+  // does not implement. Without a measurement every label measures as
+  // zero, so nothing is ever too long for the axis and nothing is ever
+  // shortened — the truncation the axis does would go unseen.
+  // jsdom's SVG elements are plain `SVGElement`s, which the type
+  // definitions give no `getBBox` — the library calls it all the same.
+  const svgElement = SVGElement.prototype as SVGElement & {
+    getBBox: () => DOMRect;
+  };
+  svgElement.getBBox = function getBBox(this: SVGElement) {
+    const text = this.textContent ?? "";
+    return {
+      x: 0,
+      y: 0,
+      width: text.length * 7,
+      height: 15,
+    } as DOMRect;
+  };
+});
 
 beforeEach(() => {
   (invoke as unknown as ReturnType<typeof vi.fn>).mockReset();
@@ -63,11 +99,11 @@ async function renderPage(rows: UserWorkload[]) {
   );
 }
 
-/** The names on the people axis, in the order they are drawn. */
-function axisNames(): string[] {
-  return Array.from(document.querySelectorAll("text"))
-    .map((t) => t.textContent ?? "")
-    .filter((text) => ["Alice", "Bob", "Carol", "Dave"].includes(text));
+/** The labels the people axis draws, in the order it draws them. */
+function axisLabels(): string[] {
+  return Array.from(
+    document.querySelectorAll('[data-axis-id="y"] .MuiChartsAxis-tickLabel'),
+  ).map((label) => label.textContent ?? "");
 }
 
 /** The dots of the leader workload. */
@@ -85,7 +121,9 @@ function markX(mark: Element): number {
 /** The left edge of the drawing area, where the scale reads zero. */
 function originX(): number {
   return Number(
-    document.querySelector(".MuiChartsAxis-line")?.getAttribute("x1"),
+    document
+      .querySelector('[data-axis-id="x"] .MuiChartsAxis-line')
+      ?.getAttribute("x1"),
   );
 }
 
@@ -107,10 +145,10 @@ describe("WorkloadPage — the graph", () => {
   it("puts the heaviest at the top", async () => {
     await renderPage([alice, bob, carol]);
     await screen.findByText("Alice");
-    await waitFor(() => expect(axisNames()).toHaveLength(3));
+    await waitFor(() => expect(axisLabels()).toHaveLength(3));
     // Alice waits on the most forms, Bob the next; Carol waits on none
     // and leads a project, so she comes last.
-    expect(axisNames()).toEqual(["Alice", "Bob", "Carol"]);
+    expect(axisLabels()).toEqual(["Alice", "Bob", "Carol"]);
   });
 
   it("draws a dot for every person on the axis", async () => {
@@ -127,18 +165,28 @@ describe("WorkloadPage — the graph", () => {
     await screen.findByText("Alice");
     await waitFor(() => expect(dots()).toHaveLength(2));
     // Dave leads nothing, so his dot sits where the scale reads zero.
-    expect(markX(dots()[1])).toBe(originX());
+    const origin = originX();
+    expect(origin).toBeGreaterThan(0);
+    expect(markX(dots()[1])).toBe(origin);
     expect(markX(dots()[1])).toBeLessThan(markX(dots()[0]));
   });
 
-  it("names every person on the axis by their name", async () => {
-    await renderPage([alice, bob, carol]);
-    await screen.findByText("Alice");
-    await waitFor(() => expect(axisNames()).toHaveLength(3));
-    // The axis shows the name, never the code — the code is only the
-    // band's value, and a name that does not fit is shortened, not
-    // replaced by a code.
-    expect(axisNames()).toEqual(["Alice", "Bob", "Carol"]);
+  it("draws a person's whole name, however long it is", async () => {
+    await renderPage([erin, alice]);
+    // The axis is as wide as the widest name it has to draw, so the
+    // name is drawn whole. It is never shortened, and never replaced
+    // by the code — the code is only the value the band carries.
+    await waitFor(() =>
+      expect(axisLabels()).toEqual(["Alice", "Wolfgang Amadeus Bartholomew"]),
+    );
+    expect(axisLabels()).not.toContain(erin.userCode);
+  });
+
+  it("shows a person with no name by their code", async () => {
+    await renderPage([nameless]);
+    // The code is the only thing that identifies a person with no
+    // name, so that is what the axis draws.
+    await waitFor(() => expect(axisLabels()).toEqual([nameless.userCode]));
   });
 
   it("names both kinds of workload", async () => {
@@ -166,12 +214,12 @@ describe("WorkloadPage — the checkboxes", () => {
   it("keeps the people on the axis when one kind is switched off", async () => {
     await renderPage([alice, bob, carol]);
     await screen.findByText("Alice");
-    await waitFor(() => expect(axisNames()).toHaveLength(3));
+    await waitFor(() => expect(axisLabels()).toHaveLength(3));
 
     const [missionBox] = checkboxes();
     await userEvent.click(missionBox!);
 
-    await waitFor(() => expect(axisNames()).toHaveLength(3));
+    await waitFor(() => expect(axisLabels()).toHaveLength(3));
     expect(screen.getByText("Carol")).toBeInTheDocument();
   });
 
