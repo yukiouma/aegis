@@ -1,28 +1,7 @@
 use async_trait::async_trait;
 
 use super::DomainError;
-
-/// One kind of workload, counted for one person.
-///
-/// The count is a number of units: pending CRF forms for the mission
-/// workload, projects led for the leader workload.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkloadCount {
-    pub user_code: String,
-    pub user_name: String,
-    pub count: i64,
-}
-
-impl WorkloadCount {
-    /// Build a count for one person.
-    pub fn new(user_code: String, user_name: String, count: i64) -> Self {
-        Self {
-            user_code,
-            user_name,
-            count,
-        }
-    }
-}
+use super::workload::Workload;
 
 /// Outbound port for reading the workload of every user in the system.
 ///
@@ -30,17 +9,15 @@ impl WorkloadCount {
 /// `sqlx`). Domain code depends on this trait only; never on concrete
 /// repositories.
 ///
-/// The two counts are read separately because they come from
-/// different tables: the mission workload is a read across the mission
-/// and crf crates' schemas, the leader workload a read across the
-/// project crate's. The usecase joins them by the person's code.
+/// The two kinds of workload — the **mission workload** and the
+/// **leader workload** — come from different tables: one is a read
+/// across the mission and crf crates' schemas, the other a read across
+/// the project crate's. They arrive in one row per person, because
+/// they are two numbers about the same person.
 #[async_trait]
 pub trait WorkloadRepository: Send + Sync {
-    /// The mission workload of every person who has one: the CRF forms
-    /// of the active CRF version that they are waiting on.
-    async fn mission_workload(&self) -> Result<Vec<WorkloadCount>, DomainError>;
-
-    /// The leader workload of every person who has one: the active
-    /// projects whose team they lead.
-    async fn leader_workload(&self) -> Result<Vec<WorkloadCount>, DomainError>;
+    /// The workload of every person who is carrying something.
+    ///
+    /// A person with no unit of either kind is not in the answer.
+    async fn list(&self) -> Result<Vec<Workload>, DomainError>;
 }

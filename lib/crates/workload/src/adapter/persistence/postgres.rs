@@ -13,11 +13,12 @@
 //! that goes with it.
 //!
 //! `row` is kept `pub(crate)` and is NOT re-exported at the crate
-//! root: `WorkloadCountRow` is an internal row shape that exists only
-//! to bridge SQLx's `FromRow` derive into the domain `WorkloadCount`
-//! type.
+//! root: `WorkloadRow` is an internal row shape that exists only to
+//! bridge SQLx's `FromRow` derive into the domain `Workload` type.
 
 pub(crate) mod row;
+#[cfg(test)]
+mod tests;
 mod workload_repo;
 
 pub use workload_repo::WorkloadRepo;

@@ -24,5 +24,5 @@ pub mod usecase;
 // the port can name the trait at the crate root. The error types are
 // re-exported so consumers can `match` on them.
 pub use adapter::{WorkloadRepo, WorkloadServiceImpl};
-pub use domain::{DomainError, Workload, WorkloadCount, WorkloadRepository};
+pub use domain::{DomainError, Workload, WorkloadRepository};
 pub use usecase::{UsecaseError, WorkloadUsecase, WorkloadView};

@@ -5,5 +5,5 @@ mod tests;
 mod workload;
 
 pub use error::DomainError;
-pub use repository::{WorkloadCount, WorkloadRepository};
+pub use repository::WorkloadRepository;
 pub use workload::Workload;

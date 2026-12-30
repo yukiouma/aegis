@@ -64,7 +64,7 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
   // there is no name to render.
   const TickLabel = useMemo(() => {
     const Component = ({ text, ...rest }: ChartsTextProps) => (
-      <ChartsText {...rest} text={names.get(text) ?? text} />
+      <ChartsText {...rest} text={names.get(text) || text} />
     );
     return Component;
   }, [names]);
@@ -117,7 +117,18 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
       width={CHART_WIDTH}
       height={CHART_HEIGHT}
       series={series}
-      xAxis={[{ id: X_AXIS_ID, scaleType: "linear" }]}
+      xAxis={[
+        {
+          id: X_AXIS_ID,
+          scaleType: "linear",
+          // The axis counts units, so the ticks are whole numbers: a
+          // reader is counting forms and projects, not reading
+          // fractions.
+          tickLabelInterval: (value: number) =>
+            Math.abs(value - Math.round(value)) < 1e-6,
+          valueFormatter: (value: number) => `${Math.round(value)}`,
+        },
+      ]}
       yAxis={[{ id: Y_AXIS_ID, scaleType: "band", data: codes }]}
     >
       <ChartsSurface>

@@ -9,33 +9,33 @@ use async_trait::async_trait;
 
 use apis::workload::{WorkloadApiError, WorkloadService};
 
-use crate::domain::{DomainError, WorkloadCount, WorkloadRepository};
+use crate::domain::{DomainError, Workload, WorkloadRepository};
 use crate::usecase::WorkloadUsecase;
 
 use super::service::WorkloadServiceImpl;
 
+/// A workload for one person.
+fn workload(code: &str, name: &str, mission: i64, leader: i64) -> Workload {
+    Workload::new(code.to_string(), name.to_string(), mission, leader)
+        .expect("a code and two counts are a workload")
+}
+
 #[derive(Clone, Default)]
 struct MockWorkloadRepository {
-    mission: Vec<WorkloadCount>,
-    leader: Vec<WorkloadCount>,
+    workloads: Vec<Workload>,
 }
 
 #[async_trait]
 impl WorkloadRepository for MockWorkloadRepository {
-    async fn mission_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-        Ok(self.mission.clone())
-    }
-
-    async fn leader_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-        Ok(self.leader.clone())
+    async fn list(&self) -> Result<Vec<Workload>, DomainError> {
+        Ok(self.workloads.clone())
     }
 }
 
 #[tokio::test]
 async fn the_adapter_answers_with_the_workload_of_every_carrier() {
     let repo = MockWorkloadRepository {
-        mission: vec![WorkloadCount::new("u1".to_string(), "Alice".to_string(), 3)],
-        leader: vec![WorkloadCount::new("u2".to_string(), "Bob".to_string(), 2)],
+        workloads: vec![workload("u1", "Alice", 3, 1), workload("u2", "Bob", 0, 2)],
     };
     let service = WorkloadServiceImpl::new(WorkloadUsecase::new(repo));
 
@@ -45,7 +45,7 @@ async fn the_adapter_answers_with_the_workload_of_every_carrier() {
     assert_eq!(views[0].user_code, "u1");
     assert_eq!(views[0].user_name, "Alice");
     assert_eq!(views[0].mission_workload, 3);
-    assert_eq!(views[0].leader_workload, 0);
+    assert_eq!(views[0].leader_workload, 1);
     assert_eq!(views[1].user_code, "u2");
     assert_eq!(views[1].mission_workload, 0);
     assert_eq!(views[1].leader_workload, 2);
@@ -57,11 +57,7 @@ async fn a_repository_failure_becomes_a_repository_error() {
 
     #[async_trait]
     impl WorkloadRepository for FailingRepository {
-        async fn mission_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-            Err(DomainError::Repository("boom".to_string()))
-        }
-
-        async fn leader_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
+        async fn list(&self) -> Result<Vec<Workload>, DomainError> {
             Err(DomainError::Repository("boom".to_string()))
         }
     }

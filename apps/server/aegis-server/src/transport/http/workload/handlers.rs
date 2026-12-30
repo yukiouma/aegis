@@ -75,7 +75,7 @@ mod tests {
         NullAgentConversationService, NullAgentCredentialService, NullAgentCustomAgentService,
         NullAgentMissionService, NullAgentRegisteredToolService, NullCrfService,
         NullDomainModelService, NullMissionService, NullSdtmProjectService, NullStructureService,
-        NullTerminologyService, NullWorkloadService,
+        NullTerminologyService,
     };
 
     use apis::auth::{AuthApiError, AuthService, VerifyRequest};
@@ -214,13 +214,6 @@ mod tests {
                 as Arc<dyn apis::agent::AgentMissionService>,
             log_ingestor: crate::state::test_support::unused_log_ingestor(),
         }
-    }
-
-    /// The null doubles the `AppState` needs but the workload handler
-    /// never touches.
-    #[allow(dead_code)]
-    fn _unused_null_doubles() {
-        let _ = NullWorkloadService;
     }
 
     /// Build a router that mounts the handler at the `/api/workload`

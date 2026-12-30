@@ -1,59 +1,43 @@
 //! Tests for the usecase layer.
 //!
 //! A `MockWorkloadRepository` stands in for the SQLx-backed repository
-//! so the rules that join the two kinds of workload — and the rule
-//! that leaves out the people carrying nothing — can be asserted
-//! without a database.
+//! so the rule that leaves out the people carrying nothing can be
+//! asserted without a database.
 
 use async_trait::async_trait;
 
-use crate::domain::{DomainError, WorkloadCount, WorkloadRepository};
+use crate::domain::{DomainError, Workload, WorkloadRepository};
 use crate::usecase::error::UsecaseError;
 use crate::usecase::workload_usecase::WorkloadUsecase;
 
-/// The counts the fake repository hands over, one list per kind.
+/// The rows the fake repository hands over.
 #[derive(Clone, Default)]
 struct MockWorkloadRepository {
-    mission: Vec<WorkloadCount>,
-    leader: Vec<WorkloadCount>,
+    workloads: Vec<Workload>,
 }
 
 impl MockWorkloadRepository {
-    fn with_mission(mut self, counts: &[(&str, &str, i64)]) -> Self {
-        self.mission = counts
-            .iter()
-            .map(|(code, name, count)| {
-                WorkloadCount::new((*code).to_string(), (*name).to_string(), *count)
-            })
-            .collect();
-        self
-    }
-
-    fn with_leader(mut self, counts: &[(&str, &str, i64)]) -> Self {
-        self.leader = counts
-            .iter()
-            .map(|(code, name, count)| {
-                WorkloadCount::new((*code).to_string(), (*name).to_string(), *count)
-            })
-            .collect();
-        self
+    fn with(workloads: Vec<Workload>) -> Self {
+        Self { workloads }
     }
 }
 
 #[async_trait]
 impl WorkloadRepository for MockWorkloadRepository {
-    async fn mission_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-        Ok(self.mission.clone())
+    async fn list(&self) -> Result<Vec<Workload>, DomainError> {
+        Ok(self.workloads.clone())
     }
+}
 
-    async fn leader_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-        Ok(self.leader.clone())
-    }
+/// A workload for one person.
+fn workload(code: &str, name: &str, mission: i64, leader: i64) -> Workload {
+    Workload::new(code.to_string(), name.to_string(), mission, leader)
+        .expect("a code and two counts are a workload")
 }
 
 #[tokio::test]
 async fn a_user_with_only_a_mission_workload_is_in_the_answer() {
-    let repo = MockWorkloadRepository::default().with_mission(&[("u1", "Alice", 3)]);
+    let repo = MockWorkloadRepository::with(vec![workload("u1", "Alice", 3, 0)]);
     let usecase = WorkloadUsecase::new(repo);
 
     let views = usecase.list().await.expect("list");
@@ -67,7 +51,7 @@ async fn a_user_with_only_a_mission_workload_is_in_the_answer() {
 
 #[tokio::test]
 async fn a_user_with_only_a_leader_workload_is_in_the_answer() {
-    let repo = MockWorkloadRepository::default().with_leader(&[("u1", "Alice", 2)]);
+    let repo = MockWorkloadRepository::with(vec![workload("u1", "Alice", 0, 2)]);
     let usecase = WorkloadUsecase::new(repo);
 
     let views = usecase.list().await.expect("list");
@@ -79,9 +63,7 @@ async fn a_user_with_only_a_leader_workload_is_in_the_answer() {
 
 #[tokio::test]
 async fn a_user_with_both_kinds_carries_both_counts() {
-    let repo = MockWorkloadRepository::default()
-        .with_mission(&[("u1", "Alice", 3)])
-        .with_leader(&[("u1", "Alice", 2)]);
+    let repo = MockWorkloadRepository::with(vec![workload("u1", "Alice", 3, 2)]);
     let usecase = WorkloadUsecase::new(repo);
 
     let views = usecase.list().await.expect("list");
@@ -95,9 +77,7 @@ async fn a_user_with_both_kinds_carries_both_counts() {
 async fn a_user_with_no_units_in_either_kind_is_left_out() {
     // A count of zero is not a unit of work, so the row is dropped even
     // though the repository handed it over.
-    let repo = MockWorkloadRepository::default()
-        .with_mission(&[("u1", "Alice", 0)])
-        .with_leader(&[("u1", "Alice", 0)]);
+    let repo = MockWorkloadRepository::with(vec![workload("u1", "Alice", 0, 0)]);
     let usecase = WorkloadUsecase::new(repo);
 
     let views = usecase.list().await.expect("list");
@@ -106,29 +86,12 @@ async fn a_user_with_no_units_in_either_kind_is_left_out() {
 }
 
 #[tokio::test]
-async fn the_rows_are_ordered_by_the_user_code() {
-    let repo = MockWorkloadRepository::default()
-        .with_mission(&[("u3", "Carol", 1), ("u1", "Alice", 1), ("u2", "Bob", 1)])
-        .with_leader(&[("u2", "Bob", 1)]);
-    let usecase = WorkloadUsecase::new(repo);
-
-    let views = usecase.list().await.expect("list");
-
-    let codes: Vec<&str> = views.iter().map(|v| v.user_code.as_str()).collect();
-    assert_eq!(codes, vec!["u1", "u2", "u3"]);
-}
-
-#[tokio::test]
 async fn a_repository_failure_is_surfaced_as_a_repository_error() {
     struct FailingRepository;
 
     #[async_trait]
     impl WorkloadRepository for FailingRepository {
-        async fn mission_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-            Err(DomainError::Repository("boom".to_string()))
-        }
-
-        async fn leader_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
+        async fn list(&self) -> Result<Vec<Workload>, DomainError> {
             Err(DomainError::Repository("boom".to_string()))
         }
     }

@@ -21,4 +21,6 @@ dotenvy = { workspace = true }
 # tests can build their own `PgPool` without going through the public
 # API for connection setup.
 sqlx = { workspace = true }
+# `tokio` provides the `#[tokio::test]` runtime the live-database
+# tests run on.
 tokio = { workspace = true }

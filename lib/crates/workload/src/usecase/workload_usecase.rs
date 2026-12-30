@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use crate::domain::{Workload, WorkloadRepository};
 
 use super::error::UsecaseError;
@@ -27,12 +25,11 @@ impl From<Workload> for WorkloadView {
 
 /// Async orchestration for reading the workload of every user.
 ///
-/// The two kinds of workload come from different tables — one is a
-/// read across the mission and crf crates' schemas, the other a read
-/// across the project crate's — so the repository hands them over
-/// separately and the usecase joins them by the person's code. A person
-/// who has one kind and not the other is one row, carrying a zero for
-/// the kind they have none of.
+/// The usecase projects every `Workload` it returns into a
+/// [`WorkloadView`] so the persistence boundary stays consistent, and
+/// leaves out the people who are carrying nothing in either kind: the
+/// page is about people who are carrying something, and the filtering
+/// happens here rather than in the reader.
 pub struct WorkloadUsecase<R: WorkloadRepository> {
     repository: R,
 }
@@ -50,42 +47,12 @@ impl<R: WorkloadRepository> WorkloadUsecase<R> {
 
     /// The workload of every user who is carrying something, ordered by
     /// the user's code.
-    ///
-    /// A user with no unit of either kind is not in the answer: the
-    /// page is about people who are carrying something, and the
-    /// filtering happens here rather than in the reader.
     pub async fn list(&self) -> Result<Vec<WorkloadView>, UsecaseError> {
-        let mission = self.repository.mission_workload().await?;
-        let leader = self.repository.leader_workload().await?;
-
-        // Keyed by the person's code so the two kinds join on the one
-        // thing they share. A `BTreeMap` keeps the rows ordered by
-        // that code, which is what the wire promises.
-        let mut rows: BTreeMap<String, (String, i64, i64)> = BTreeMap::new();
-
-        for count in mission {
-            let entry = rows
-                .entry(count.user_code.clone())
-                .or_insert_with(|| (count.user_name.clone(), 0, 0));
-            entry.1 = count.count;
-        }
-
-        for count in leader {
-            let entry = rows
-                .entry(count.user_code.clone())
-                .or_insert_with(|| (count.user_name.clone(), 0, 0));
-            entry.2 = count.count;
-        }
-
-        let mut views = Vec::with_capacity(rows.len());
-        for (user_code, (user_name, mission_workload, leader_workload)) in rows {
-            let workload = Workload::new(user_code, user_name, mission_workload, leader_workload)?;
-            if workload.is_empty() {
-                continue;
-            }
-            views.push(WorkloadView::from(workload));
-        }
-
-        Ok(views)
+        let workloads = self.repository.list().await?;
+        Ok(workloads
+            .into_iter()
+            .filter(|workload| !workload.is_empty())
+            .map(WorkloadView::from)
+            .collect())
     }
 }

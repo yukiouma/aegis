@@ -7,8 +7,8 @@
 // metadata cache, neither of which the workspace build currently
 // provides.
 //
-// The two queries below read four crates' schemas between them. The
-// links they follow are the ones the rest of the application follows:
+// The query below reads four crates' schemas between them. The links
+// it follows are the ones the rest of the application follows:
 //
 //  * a **mission** and a **CRF form** are the same piece of work when
 //    the mission's code is the form's code inside one project — there
@@ -18,15 +18,20 @@
 //    version**, which the database holds as a flag on the version;
 //  * a **mission**'s project is named by its code, and the project's
 //    team is a table of people with a role, `leader` or `worker`.
+//
+// The two kinds of workload are counted in two common table
+// expressions and joined onto the people, so that one row is one
+// person's two counts. A person with no unit of either kind is left
+// out of the answer.
 
 use std::convert::TryFrom;
 
 use async_trait::async_trait;
 use sqlx::PgPool;
 
-use crate::domain::{DomainError, WorkloadCount, WorkloadRepository};
+use crate::domain::{DomainError, Workload, WorkloadRepository};
 
-use super::row::WorkloadCountRow;
+use super::row::WorkloadRow;
 
 /// The mission workload of every person who has one.
 ///
@@ -39,38 +44,36 @@ use super::row::WorkloadCountRow;
 /// assignee table are one piece of work, so the mission is counted
 /// once.
 const MISSION_WORKLOAD_SQL: &str = "
-    SELECT a.user_code AS user_code,
+    WITH mission_workload AS (
+        SELECT a.user_code AS user_code,
+               COUNT(DISTINCT m.id) AS workload
+        FROM missions m
+        JOIN assignees a ON a.mission_id = m.id
+        JOIN projects p ON p.code = m.project_code AND p.active = TRUE
+        JOIN crf_versions v ON v.project_code = m.project_code AND v.active = TRUE
+        JOIN crf_forms f ON f.version_id = v.id AND f.code = m.mission_code
+        WHERE m.mission_kind = 'crf'
+          AND f.approved = FALSE
+        GROUP BY a.user_code
+    ),
+    leader_workload AS (
+        SELECT pm.user_code AS user_code,
+               COUNT(DISTINCT pm.project_id) AS workload
+        FROM project_members pm
+        JOIN projects p ON p.id = pm.project_id AND p.active = TRUE
+        WHERE pm.role_type = 'leader'
+        GROUP BY pm.user_code
+    )
+    SELECT u.code AS user_code,
            u.name AS user_name,
-           COUNT(DISTINCT m.id) AS workload_count
-    FROM missions m
-    JOIN assignees a ON a.mission_id = m.id
-    JOIN users u ON u.code = a.user_code AND u.active = TRUE
-    JOIN projects p ON p.code = m.project_code AND p.active = TRUE
-    JOIN crf_versions v ON v.project_code = m.project_code AND v.active = TRUE
-    JOIN crf_forms f ON f.version_id = v.id AND f.code = m.mission_code
-    WHERE m.mission_kind = 'crf'
-      AND f.approved = FALSE
-    GROUP BY a.user_code, u.name
-    ORDER BY a.user_code";
-
-/// The leader workload of every person who has one.
-///
-/// A unit is one project whose **project team** the person leads. Both
-/// teams count — the project team and the unblinded team — because a
-/// leader of either may change the project's content.
-///
-/// `COUNT(DISTINCT pm.project_id)` rather than `COUNT(*)`: a person
-/// who leads both teams of one project leads one project.
-const LEADER_WORKLOAD_SQL: &str = "
-    SELECT pm.user_code AS user_code,
-           u.name AS user_name,
-           COUNT(DISTINCT pm.project_id) AS workload_count
-    FROM project_members pm
-    JOIN projects p ON p.id = pm.project_id AND p.active = TRUE
-    JOIN users u ON u.code = pm.user_code AND u.active = TRUE
-    WHERE pm.role_type = 'leader'
-    GROUP BY pm.user_code, u.name
-    ORDER BY pm.user_code";
+           COALESCE(mw.workload, 0) AS mission_workload,
+           COALESCE(lw.workload, 0) AS leader_workload
+    FROM users u
+    LEFT JOIN mission_workload mw ON mw.user_code = u.code
+    LEFT JOIN leader_workload lw ON lw.user_code = u.code
+    WHERE u.active = TRUE
+      AND (COALESCE(mw.workload, 0) > 0 OR COALESCE(lw.workload, 0) > 0)
+    ORDER BY u.code";
 
 pub struct WorkloadRepo {
     pool: PgPool,
@@ -88,20 +91,12 @@ impl WorkloadRepo {
 
 #[async_trait]
 impl WorkloadRepository for WorkloadRepo {
-    async fn mission_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-        let rows: Vec<WorkloadCountRow> = sqlx::query_as(MISSION_WORKLOAD_SQL)
+    async fn list(&self) -> Result<Vec<Workload>, DomainError> {
+        let rows: Vec<WorkloadRow> = sqlx::query_as(MISSION_WORKLOAD_SQL)
             .fetch_all(&self.pool)
             .await
             .map_err(map_db_error)?;
-        rows.into_iter().map(WorkloadCount::try_from).collect()
-    }
-
-    async fn leader_workload(&self) -> Result<Vec<WorkloadCount>, DomainError> {
-        let rows: Vec<WorkloadCountRow> = sqlx::query_as(LEADER_WORKLOAD_SQL)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(map_db_error)?;
-        rows.into_iter().map(WorkloadCount::try_from).collect()
+        rows.into_iter().map(Workload::try_from).collect()
     }
 }
 

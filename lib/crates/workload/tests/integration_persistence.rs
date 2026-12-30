@@ -2,8 +2,8 @@
 //!
 //! These tests connect to a real PostgreSQL server, apply the
 //! migrations of the four crates whose tables the workload reads — the
-//! mission, crf, project and user crates — and exercise the two
-//! queries behind the workload of every user.
+//! mission, crf, project and user crates — and exercise the query
+//! behind the workload of every user.
 //!
 //! They are `#[ignore]`-gated so that `cargo test -p workload` stays
 //! green without a database; opt in with:
@@ -202,20 +202,16 @@ async fn seed_crf_version(pool: &PgPool, project_code: &str, name: &str, active:
     id
 }
 
-/// Seed a CRF form. Returns the form's id.
-async fn seed_crf_form(pool: &PgPool, version_id: i64, code: &str, approved: bool) -> i64 {
-    let id: i64 = sqlx::query_scalar(
-        "INSERT INTO crf_forms (version_id, code, name, approved) \
-         VALUES ($1, $2, $3, $4) RETURNING id",
-    )
-    .bind(version_id)
-    .bind(code)
-    .bind(format!("Form {code}"))
-    .bind(approved)
-    .fetch_one(pool)
-    .await
-    .expect("insert crf_forms row");
-    id
+/// Seed a CRF form.
+async fn seed_crf_form(pool: &PgPool, version_id: i64, code: &str, approved: bool) {
+    sqlx::query("INSERT INTO crf_forms (version_id, code, name, approved) VALUES ($1, $2, $3, $4)")
+        .bind(version_id)
+        .bind(code)
+        .bind(format!("Form {code}"))
+        .bind(approved)
+        .execute(pool)
+        .await
+        .expect("insert crf_forms row");
 }
 
 /// Seed a mission. Returns the mission's id.
@@ -265,6 +261,9 @@ async fn seed_all(pool: &PgPool) {
     let project_one = seed_project(pool, &format!("P1-{tag}"), true).await;
     let project_two = seed_project(pool, &format!("P2-{tag}"), true).await;
     let _deleted_project = seed_project(pool, &format!("P3-{tag}"), false).await;
+    // A project whose CRF design has no version in force: nothing
+    // about it is outstanding work.
+    let _no_active_project = seed_project(pool, &format!("P4-{tag}"), true).await;
 
     // Alice leads project one in both of its teams: one project, one
     // unit. Bob leads project two. Erin leads project two too.
@@ -275,10 +274,12 @@ async fn seed_all(pool: &PgPool) {
     seed_team_member(pool, project_two, "members", "leader", &erin).await;
 
     // Project one has an active version and a draft one. Project two
-    // has an active version of its own.
+    // has an active version of its own. Project four has a draft
+    // version only.
     let active_one = seed_crf_version(pool, &format!("P1-{tag}"), "active", true).await;
     let draft_one = seed_crf_version(pool, &format!("P1-{tag}"), "draft", false).await;
     let active_two = seed_crf_version(pool, &format!("P2-{tag}"), "active", true).await;
+    let _draft_four = seed_crf_version(pool, &format!("P4-{tag}"), "draft", false).await;
 
     // The pending form of the active version, an approved form, and a
     // pending form that lives only in the draft version.
@@ -310,6 +311,12 @@ async fn seed_all(pool: &PgPool) {
     let deleted = seed_mission(pool, &format!("P3-{tag}"), "crf", "F06").await;
     seed_assignee(pool, deleted, &alice, "dev").await;
 
+    // A mission in a project with no active CRF version is not
+    // outstanding work either: the form it stands for is not the one
+    // in force.
+    let no_active = seed_mission(pool, &format!("P4-{tag}"), "crf", "F07").await;
+    seed_assignee(pool, no_active, &alice, "dev").await;
+
     // Bob's one pending mission.
     let bob_pending = seed_mission(pool, &format!("P2-{tag}"), "crf", "F04").await;
     seed_assignee(pool, bob_pending, &bob, "dev").await;
@@ -317,72 +324,45 @@ async fn seed_all(pool: &PgPool) {
 
 #[tokio::test]
 #[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
-async fn the_mission_workload_counts_the_pending_forms_of_the_active_version() {
+async fn the_workload_counts_the_pending_forms_of_the_active_version() {
     with_pool(|pool| async move {
         seed_all(&pool).await;
         let repo = WorkloadRepo::new(pool);
 
-        let counts = repo.mission_workload().await.expect("mission workload");
+        let workloads = repo.list().await.expect("workload");
 
         // Alice: one pending form (her mission's dev and QC rows are
         // one form), and nothing else — the approved form, the draft
-        // version's form, the other mission kind, and the deleted
-        // project are all out.
-        let alice = counts
+        // version's form, the project with no active version, the other
+        // mission kind, and the deleted project are all out.
+        let alice = workloads
             .iter()
-            .find(|c| c.user_code.starts_with("alice-"))
-            .expect("alice has a mission workload");
-        assert_eq!(alice.count, 1, "one pending form is one unit");
+            .find(|w| w.user_code.starts_with("alice-"))
+            .expect("alice has a workload");
+        assert_eq!(alice.mission_workload, 1, "one pending form is one unit");
+        assert_eq!(alice.leader_workload, 1);
 
-        // Bob: one pending form.
-        let bob = counts
+        // Bob: one pending form, and one project led.
+        let bob = workloads
             .iter()
-            .find(|c| c.user_code.starts_with("bob-"))
-            .expect("bob has a mission workload");
-        assert_eq!(bob.count, 1);
+            .find(|w| w.user_code.starts_with("bob-"))
+            .expect("bob has a workload");
+        assert_eq!(bob.mission_workload, 1);
+        assert_eq!(bob.leader_workload, 1);
+
+        // Erin leads a project and waits on nothing: she is in the
+        // answer with a zero mission workload.
+        let erin = workloads
+            .iter()
+            .find(|w| w.user_code.starts_with("erin-"))
+            .expect("erin has a workload");
+        assert_eq!(erin.mission_workload, 0);
+        assert_eq!(erin.leader_workload, 1);
 
         // Carol is deactivated and Dave carries nothing: neither is in
         // the answer.
-        assert!(!counts.iter().any(|c| c.user_code.starts_with("carol-")));
-        assert!(!counts.iter().any(|c| c.user_code.starts_with("dave-")));
-        assert!(!counts.iter().any(|c| c.user_code.starts_with("erin-")));
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
-async fn the_leader_workload_counts_the_active_projects_a_person_leads() {
-    with_pool(|pool| async move {
-        seed_all(&pool).await;
-        let repo = WorkloadRepo::new(pool);
-
-        let counts = repo.leader_workload().await.expect("leader workload");
-
-        // Alice leads project one in both of its teams: one project,
-        // one unit.
-        let alice = counts
-            .iter()
-            .find(|c| c.user_code.starts_with("alice-"))
-            .expect("alice has a leader workload");
-        assert_eq!(alice.count, 1, "both teams of one project are one project");
-
-        // Bob and Erin each lead project two.
-        let bob = counts
-            .iter()
-            .find(|c| c.user_code.starts_with("bob-"))
-            .expect("bob has a leader workload");
-        assert_eq!(bob.count, 1);
-
-        let erin = counts
-            .iter()
-            .find(|c| c.user_code.starts_with("erin-"))
-            .expect("erin has a leader workload");
-        assert_eq!(erin.count, 1);
-
-        // Carol is deactivated and Dave carries nothing.
-        assert!(!counts.iter().any(|c| c.user_code.starts_with("carol-")));
-        assert!(!counts.iter().any(|c| c.user_code.starts_with("dave-")));
+        assert!(!workloads.iter().any(|w| w.user_code.starts_with("carol-")));
+        assert!(!workloads.iter().any(|w| w.user_code.starts_with("dave-")));
     })
     .await;
 }
@@ -400,28 +380,47 @@ async fn the_answer_carries_one_row_for_everyone_carrying_something() {
         // Dave carries nothing.
         assert_eq!(views.len(), 3);
 
-        let alice = views
-            .iter()
-            .find(|v| v.user_code.starts_with("alice-"))
-            .expect("alice is in the answer");
-        assert_eq!(alice.mission_workload, 1);
-        assert_eq!(alice.leader_workload, 1);
+        // The rows come back in the order the query asks for: by the
+        // person's code.
+        let codes: Vec<&str> = views.iter().map(|v| v.user_code.as_str()).collect();
+        let mut sorted = codes.clone();
+        sorted.sort_unstable();
+        assert_eq!(codes, sorted, "the rows are ordered by the user's code");
+    })
+    .await;
+}
 
-        let bob = views
-            .iter()
-            .find(|v| v.user_code.starts_with("bob-"))
-            .expect("bob is in the answer");
-        assert_eq!(bob.mission_workload, 1);
-        assert_eq!(bob.leader_workload, 1);
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn a_project_has_at_most_one_active_crf_version() {
+    with_pool(|pool| async move {
+        let tag = unique("wl");
+        let project_code = format!("PA-{tag}");
+        seed_project(&pool, &project_code, true).await;
+        let first = seed_crf_version(&pool, &project_code, "first", true).await;
+        let second = seed_crf_version(&pool, &project_code, "second", false).await;
 
-        // Erin leads a project and waits on nothing: she is in the
-        // answer with a zero mission workload.
-        let erin = views
-            .iter()
-            .find(|v| v.user_code.starts_with("erin-"))
-            .expect("erin is in the answer");
-        assert_eq!(erin.mission_workload, 0);
-        assert_eq!(erin.leader_workload, 1);
+        // The database's own rule: a partial unique index over the
+        // project's active rows refuses a second active version.
+        let err = sqlx::query("UPDATE crf_versions SET active = TRUE WHERE id = $1")
+            .bind(second)
+            .execute(&pool)
+            .await
+            .expect_err("a second active version is refused");
+        assert_eq!(
+            err.as_database_error()
+                .and_then(|e| e.constraint())
+                .unwrap_or_default(),
+            "crf_versions_one_active_per_project",
+        );
+
+        // The version that was in force is still the one in force.
+        let active: bool = sqlx::query_scalar("SELECT active FROM crf_versions WHERE id = $1")
+            .bind(first)
+            .fetch_one(&pool)
+            .await
+            .expect("read the version back");
+        assert!(active);
     })
     .await;
 }
