@@ -5,15 +5,17 @@ use super::{
 
 #[test]
 fn mission_kind_round_trip() {
-    for k in [
-        MissionKind::Crf,
-        MissionKind::Sdtm,
-        MissionKind::Adam,
-        MissionKind::Tfl,
-    ] {
-        let s = k.as_str();
+    for kind in MissionKind::ALL {
+        let s = kind.as_str();
         let parsed = MissionKind::try_from(s).expect("parses");
-        assert_eq!(parsed, k);
+        assert_eq!(parsed, *kind);
+    }
+}
+
+#[test]
+fn mission_kind_writes_itself_as_its_written_code() {
+    for kind in MissionKind::ALL {
+        assert_eq!(kind.to_string(), kind.as_str());
     }
 }
 

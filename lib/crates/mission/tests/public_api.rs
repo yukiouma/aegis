@@ -48,6 +48,15 @@ fn domain_types_are_nameable_from_crate_root() {
 }
 
 #[test]
+fn every_kind_the_domain_knows_is_reachable_from_the_crate_root() {
+    // The list is the one place the kinds are written down, and it is
+    // how a consumer reaches them all.
+    for kind in MissionKind::ALL {
+        let _ = kind.as_str();
+    }
+}
+
+#[test]
 fn domain_error_variants_are_nameable() {
     fn assert_dom(_: DomainError) {}
     assert_dom(DomainError::EmptyMissionCode);

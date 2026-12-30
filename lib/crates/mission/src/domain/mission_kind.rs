@@ -2,6 +2,10 @@ use std::str::FromStr;
 
 use super::error::DomainError;
 
+/// The kind of work a **mission** covers.
+///
+/// A mission is the assignment of people to work, and it is scoped to
+/// one kind of work and one piece of that work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MissionKind {
     Crf,
@@ -11,6 +15,21 @@ pub enum MissionKind {
 }
 
 impl MissionKind {
+    /// Every kind, in the order the kinds are listed in.
+    ///
+    /// The kinds are named in more than one place in this file — the
+    /// enum names them, this list holds them, and the spelling of
+    /// each is written out twice more. This list is the one the tests
+    /// that pin the kinds and the schema that has to agree with them
+    /// read, so that the kinds the domain knows and the kinds the
+    /// database allows are one set.
+    ///
+    /// A kind added to the enum goes here too. Rust cannot ask an
+    /// enum how many variants it has, so nothing but this list joins
+    /// the two — and a kind that is in the enum and not here is a kind
+    /// the schema does not know about.
+    pub const ALL: &'static [Self] = &[Self::Crf, Self::Sdtm, Self::Adam, Self::Tfl];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             MissionKind::Crf => "crf",
@@ -18,6 +37,14 @@ impl MissionKind {
             MissionKind::Adam => "adam",
             MissionKind::Tfl => "tfl",
         }
+    }
+}
+
+impl std::fmt::Display for MissionKind {
+    /// The kind as it is spelled on the wire, so that an error naming
+    /// it names the thing a caller would type.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
