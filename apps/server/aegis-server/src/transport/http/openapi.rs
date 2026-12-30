@@ -61,6 +61,8 @@ use crate::transport::http::error::ErrorBody;
         dto::PathCode,
         dto::UserViewResponse,
         dto::UserListResponse,
+        dto::WorkloadViewResponse,
+        dto::WorkloadListResponse,
         dto::UpdateUserCredentialRequest,
         dto::UserCredentialViewResponse,
         dto::RegisterUserRequest,

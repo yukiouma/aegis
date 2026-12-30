@@ -14,6 +14,7 @@
 //! - `/api/mission/*`                    Mission CRUD (leader-only writes)
 //! - `/api/sdtm-project/*`               per-project SDTM model tree CRUD
 //! - `/api/structures/*`                  directory-structure CRUD
+//! - `/api/workload/*`                    the workload of every user
 //! - `/api/agent/*`                       agent namespace — conversations, credentials, custom agents, registered tools, agent missions
 //! - `/healthz`                         liveness probe
 //! - `/swagger-ui/`                      swagger-ui HTML
@@ -44,6 +45,7 @@ use crate::transport::http::structures::router as structures_router;
 use crate::transport::http::terminology::router as terminology_router;
 use crate::transport::http::trace_id::TraceIdMakeSpan;
 use crate::transport::http::user;
+use crate::transport::http::workload;
 
 /// Build the full HTTP router with `state` attached.
 ///
@@ -72,6 +74,7 @@ pub fn router(state: AppState) -> axum::Router {
         .nest("/mission", mission_routes)
         .nest("/sdtm-project", sdtm_project_routes)
         .nest("/structures", structures_routes)
+        .nest("/workload", workload::router())
         .nest("/agent", agent_routes)
         .nest("/log-ingest", log_ingest_router::router());
 
@@ -386,6 +389,8 @@ mod tests {
                 as Arc<dyn apis::sdtm_project::SdtmProjectService>,
             structures: std::sync::Arc::new(crate::state::test_support::NullStructureService)
                 as std::sync::Arc<dyn apis::structures::StructureService>,
+            workload: std::sync::Arc::new(crate::state::test_support::NullWorkloadService)
+                as std::sync::Arc<dyn apis::workload::WorkloadService>,
             agent_conversations: std::sync::Arc::new(
                 crate::state::test_support::NullAgentConversationService,
             ) as Arc<dyn apis::agent::ConversationService>,
@@ -425,6 +430,8 @@ mod tests {
                 as Arc<dyn apis::sdtm_project::SdtmProjectService>,
             structures: std::sync::Arc::new(crate::state::test_support::NullStructureService)
                 as std::sync::Arc<dyn apis::structures::StructureService>,
+            workload: std::sync::Arc::new(crate::state::test_support::NullWorkloadService)
+                as std::sync::Arc<dyn apis::workload::WorkloadService>,
             agent_conversations: std::sync::Arc::new(
                 crate::state::test_support::NullAgentConversationService,
             ) as Arc<dyn apis::agent::ConversationService>,
@@ -463,6 +470,8 @@ mod tests {
                 as Arc<dyn apis::sdtm_project::SdtmProjectService>,
             structures: std::sync::Arc::new(crate::state::test_support::NullStructureService)
                 as std::sync::Arc<dyn apis::structures::StructureService>,
+            workload: std::sync::Arc::new(crate::state::test_support::NullWorkloadService)
+                as std::sync::Arc<dyn apis::workload::WorkloadService>,
             agent_conversations: std::sync::Arc::new(
                 crate::state::test_support::NullAgentConversationService,
             ) as Arc<dyn apis::agent::ConversationService>,
@@ -1173,6 +1182,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn openapi_json_advertises_the_workload_namespace() {
+        let app = router(test_state());
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api-docs/openapi.json")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+        let op = &doc["paths"]["/api/workload"]["get"];
+        assert!(op.is_object(), "missing get /api/workload in openapi");
+        assert_eq!(
+            op["security"][0]["BearerAuth"],
+            serde_json::json!([]),
+            "get /api/workload must require BearerAuth",
+        );
+
+        // The route is not gated on the account role, so it advertises
+        // no 403: the desktop keeps the page to administrators and
+        // roots, and the server does not repeat the check.
+        let response_keys: Vec<&str> = op["responses"]
+            .as_object()
+            .expect("responses object")
+            .keys()
+            .map(|s| s.as_str())
+            .collect();
+        assert!(
+            !response_keys.contains(&"403"),
+            "get /api/workload must not advertise a 403 (got {response_keys:?})",
+        );
     }
 
     #[tokio::test]
@@ -1931,6 +1981,8 @@ mod tests {
                 as Arc<dyn apis::sdtm_project::SdtmProjectService>,
             structures: std::sync::Arc::new(crate::state::test_support::NullStructureService)
                 as std::sync::Arc<dyn apis::structures::StructureService>,
+            workload: std::sync::Arc::new(crate::state::test_support::NullWorkloadService)
+                as std::sync::Arc<dyn apis::workload::WorkloadService>,
             agent_conversations: std::sync::Arc::new(
                 crate::state::test_support::NullAgentConversationService,
             ) as Arc<dyn apis::agent::ConversationService>,
@@ -2477,6 +2529,8 @@ mod tests {
                 as Arc<dyn apis::sdtm_project::SdtmProjectService>,
             structures: std::sync::Arc::new(crate::state::test_support::NullStructureService)
                 as std::sync::Arc<dyn apis::structures::StructureService>,
+            workload: std::sync::Arc::new(crate::state::test_support::NullWorkloadService)
+                as std::sync::Arc<dyn apis::workload::WorkloadService>,
             agent_conversations: std::sync::Arc::new(
                 crate::state::test_support::NullAgentConversationService,
             ) as Arc<dyn apis::agent::ConversationService>,

@@ -105,6 +105,12 @@ sdtm-project = { path = "../../../lib/crates/sdtm-project" }
 # that the HTTP layer consumes through AppState.
 structures = { path = "../../../lib/crates/structures" }
 
+# workload provides the workload Postgres repository (a read across the
+# mission, crf, project and user crates' schemas), the WorkloadUsecase,
+# and the apis::workload::WorkloadService adapter that the HTTP layer
+# consumes through AppState.
+workload = { path = "../../../lib/crates/workload" }
+
 [dev-dependencies]
 # `argon2` is used by `tests/integration_auth.rs` to seed a real
 # credential row whose hash matches the password the test logs in

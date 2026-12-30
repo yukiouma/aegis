@@ -61,6 +61,7 @@ use terminology::{
 };
 use tokio::net::TcpListener;
 use user::{UserRepo, UserServiceImpl, UserUsecase};
+use workload::{WorkloadRepo, WorkloadServiceImpl, WorkloadUsecase};
 
 use crate::config::Config;
 use crate::state::AppState;
@@ -97,6 +98,7 @@ pub async fn run(config: Config) -> Result<(), Box<dyn std::error::Error + Send 
     let sdtm_project = build_sdtm_project_service(pool.clone(), project.clone());
     let structures = build_structure_service(pool.clone(), project.clone());
     let crf = build_crf_service(pool.clone(), project.clone());
+    let workload = build_workload_service(pool.clone());
     let agent_services = build_agent_services(pool, project.clone());
 
     // Build the client-log ingestor. Reuses the same `log_dir` as the
@@ -123,6 +125,7 @@ pub async fn run(config: Config) -> Result<(), Box<dyn std::error::Error + Send 
         crf,
         sdtm_project,
         structures,
+        workload,
         agent_conversations: agent_services.conversations,
         agent_credentials: agent_services.credentials,
         agent_custom_agents: agent_services.custom_agents,
@@ -336,6 +339,23 @@ fn build_agent_services(
         registered_tools: Arc::new(RegisteredToolServiceImpl::new(registered_tool_usecase)),
         agent_missions: Arc::new(AgentMissionServiceImpl::new(agent_mission_usecase)),
     }
+}
+
+/// Wire the crf crate's adapters into the apis `CrfService` trait
+/// object. The seven Postgres repos share the same pool as the rest
+/// of the server; the project lookup is bridged off the shared
+/// `ProjectService` so foreign-key existence checks against
+/// `crf_versions` reuse the canonical project table.
+/// Wire the workload crate's repository into the apis
+/// `WorkloadService` trait object.
+///
+/// The workload crate reads the tables the mission, crf, project and
+/// user crates own, so it needs nothing but the shared pool — no
+/// lookup port and no second service to bridge.
+fn build_workload_service(pool: PgPool) -> Arc<dyn apis::workload::WorkloadService> {
+    let repo = WorkloadRepo::new(pool);
+    let usecase = WorkloadUsecase::new(repo);
+    Arc::new(WorkloadServiceImpl::new(usecase))
 }
 
 /// Wire the crf crate's adapters into the apis `CrfService` trait

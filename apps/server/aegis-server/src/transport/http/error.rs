@@ -64,6 +64,9 @@ pub enum ApiError {
     Structures(#[from] apis::structures::StructureApiError),
 
     #[error("{0}")]
+    Workload(#[from] apis::workload::WorkloadApiError),
+
+    #[error("{0}")]
     Agent(#[from] apis::agent::AgentApiError),
 
     #[error("{0}")]
@@ -88,6 +91,7 @@ impl ApiError {
             Self::Crf(e) => crf_status(e),
             Self::SdtmProject(e) => sdtm_project_status(e),
             Self::Structures(e) => structures_status(e),
+            Self::Workload(e) => workload_status(e),
             Self::Mission(e) => mission_status(e),
             Self::Agent(e) => agent_status(e),
             Self::LogIngest(e) => log_ingest_status(e),
@@ -107,6 +111,7 @@ impl ApiError {
             Self::Crf(e) => crf_code(e),
             Self::SdtmProject(e) => sdtm_project_code(e),
             Self::Structures(e) => structures_code(e),
+            Self::Workload(e) => workload_code(e),
             Self::Mission(e) => mission_code(e),
             Self::Agent(e) => agent_code(e),
             Self::LogIngest(e) => log_ingest_code(e),
@@ -282,6 +287,26 @@ fn structures_code(e: &apis::structures::StructureApiError) -> &'static str {
         StructureApiError::DuplicateProjectStructure(_) => "duplicate_project_structure",
         StructureApiError::TemplateInUse(_) => "template_in_use",
         StructureApiError::Repository(_) => "repository_error",
+    }
+}
+
+/// The workload port has a small error surface: a validation failure
+/// and a repository failure. Both are the server's problem rather than
+/// the caller's, so the validation arm is a 400 and the repository arm
+/// is a 500.
+fn workload_status(e: &apis::workload::WorkloadApiError) -> StatusCode {
+    use apis::workload::WorkloadApiError;
+    match e {
+        WorkloadApiError::Validation(_) => StatusCode::BAD_REQUEST,
+        WorkloadApiError::Repository(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+fn workload_code(e: &apis::workload::WorkloadApiError) -> &'static str {
+    use apis::workload::WorkloadApiError;
+    match e {
+        WorkloadApiError::Validation(_) => "validation_failed",
+        WorkloadApiError::Repository(_) => "repository_error",
     }
 }
 

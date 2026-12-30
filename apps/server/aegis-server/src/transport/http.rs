@@ -24,5 +24,6 @@ pub mod structures;
 pub mod terminology;
 pub mod trace_id;
 pub mod user;
+pub mod workload;
 
 pub use router::router;

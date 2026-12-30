@@ -79,6 +79,7 @@ dependencies = [
  "utoipa-axum",
  "utoipa-swagger-ui",
  "uuid",
+ "workload",
 ]
 
 [[package]]
@@ -11601,6 +11602,18 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "workload"
+version = "0.1.0"
+dependencies = [
+ "apis",
+ "async-trait",
+ "dotenvy",
+ "sqlx",
+ "thiserror 2.0.19",
+ "tokio",
+]
 
 [[package]]
 name = "writeable"
