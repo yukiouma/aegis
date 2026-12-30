@@ -12,12 +12,12 @@ use super::workload::Workload;
 /// The two kinds of workload — the **mission workload** and the
 /// **leader workload** — come from different tables: one is a read
 /// across the mission and crf crates' schemas, the other a read across
-/// the project crate's. They arrive in one row per person, because
-/// they are two numbers about the same person.
+/// the project crate's. They arrive in one row per user, because
+/// they are two numbers about the same user.
 #[async_trait]
 pub trait WorkloadRepository: Send + Sync {
-    /// The workload of every person who is carrying something.
+    /// The workload of every user who is carrying something.
     ///
-    /// A person with no unit of either kind is not in the answer.
+    /// A user with no unit of either kind is not in the answer.
     async fn list(&self) -> Result<Vec<Workload>, DomainError>;
 }

@@ -1,8 +1,8 @@
 //! The workload of every user in the system.
 //!
-//! Two kinds of work are counted for a person: the **mission
+//! Two kinds of work are counted for a user: the **mission
 //! workload** — the CRF forms they are waiting on — and the **leader
-//! workload** — the projects they lead. Only the people carrying
+//! workload** — the projects they lead. Only the users carrying
 //! something are in the answer; the server filters the rest out.
 
 use serde::{Deserialize, Serialize};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::client::HttpClient;
 use super::dto::ApiError;
 
-/// One person's workload, as the server reports it.
+/// One user's workload, as the server reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkloadViewResponse {

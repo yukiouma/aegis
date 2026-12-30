@@ -27,7 +27,7 @@ The crate root re-exports the public surface (`Workload`,
 
 ## This crate owns no tables
 
-The workload is a read across four aggregates: the people (the `user`
+The workload is a read across four aggregates: the users (the `user`
 crate), the missions and their assignees (the `mission` crate), the CRF
 versions and forms (the `crf` crate), and the projects and their teams
 (the `project` crate). No crate may read another's tables, so the read

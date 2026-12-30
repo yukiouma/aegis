@@ -4,7 +4,7 @@
 // the `FromRow` derive macro from the `sqlx` crate). The mapping from a
 // row to a domain `Workload` is a single `TryFrom` impl: the row's
 // columns are already the domain's columns, so the only thing that can
-// go wrong is a row that is not a workload — a person with no code, or a
+// go wrong is a row that is not a workload — a user with no code, or a
 // count that is not a number of units.
 //
 // The module is `pub(crate)` (see `persistence/postgres.rs`) and

@@ -29,7 +29,7 @@ pub enum WorkloadApiError {
 /// — the projects they lead. Both are counts of units, never of
 /// hours.
 ///
-/// Only the people carrying something are in the answer: a user whose
+/// Only the users carrying something are in the answer: a user whose
 /// two counts are both zero is not a row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkloadView {

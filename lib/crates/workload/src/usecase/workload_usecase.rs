@@ -27,8 +27,8 @@ impl From<Workload> for WorkloadView {
 ///
 /// The usecase projects every `Workload` it returns into a
 /// [`WorkloadView`] so the persistence boundary stays consistent, and
-/// leaves out the people who are carrying nothing in either kind: the
-/// page is about people who are carrying something, and the filtering
+/// leaves out the users who are carrying nothing in either kind: the
+/// page is about users who are carrying something, and the filtering
 /// happens here rather than in the reader.
 pub struct WorkloadUsecase<R: WorkloadRepository> {
     repository: R,

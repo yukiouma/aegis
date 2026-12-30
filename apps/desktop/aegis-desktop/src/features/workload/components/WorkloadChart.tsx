@@ -17,7 +17,7 @@ import type { UserWorkload } from "../../../shared/api";
 
 /** The x axis: the count of units. */
 const X_AXIS_ID = "x";
-/** The y axis: the people. */
+/** The y axis: the users. */
 const Y_AXIS_ID = "y";
 
 /** The chart's drawing area, in px. */
@@ -25,7 +25,7 @@ const CHART_WIDTH = 760;
 const CHART_HEIGHT = 420;
 
 export interface WorkloadChartProps {
-  /** The people, already ordered for display — heaviest first. */
+  /** The users, already ordered for display — heaviest first. */
   rows: UserWorkload[];
   /** Whether the mission workload is drawn. */
   showMission: boolean;
@@ -37,8 +37,8 @@ export interface WorkloadChartProps {
  * The workload of every user, as one graph.
  *
  * The bars are the mission workload and the dots are the leader
- * workload, drawn over one axis of people and one scale of units — so
- * a reader compares the two kinds for one person without translating
+ * workload, drawn over one axis of users and one scale of units — so
+ * a reader compares the two kinds for one user without translating
  * between them. With one kind on its own, the graph is a plain bar
  * chart of that kind.
  *
@@ -49,9 +49,9 @@ export interface WorkloadChartProps {
 export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartProps) {
   const { t } = useI18n();
 
-  // The people on the axis. The band's value is the person's code: the
+  // The users on the axis. The band's value is the user's code: the
   // database makes the code unique, and a band axis would collapse two
-  // people who share a name into one row.
+  // users who share a name into one row.
   const names = useMemo(
     () => new Map(rows.map((row) => [row.userCode, row.userName] as const)),
     [rows],
@@ -60,11 +60,11 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
   // database makes the code unique, so there is one key per row.
   const codes = useMemo(() => Array.from(names.keys()), [names]);
 
-  // The name a person is shown by. The axis resolves it from the
+  // The name a user is shown by. The axis resolves it from the
   // band's *value*, not from the label it draws: the library shortens a
   // label that does not fit, and a shortened code would not be found
   // in the map — the row would fall back to showing the code among the
-  // names. A person with no name is shown by their code, which is the
+  // names. A user with no name is shown by their code, which is the
   // only thing that identifies them.
   const displayNameFor = (code: string) => names.get(code) || code;
 
@@ -90,7 +90,7 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
     //
     // There is one point per row, in the order of the rows: the
     // tooltip reads a row's value by the row's index, so the points
-    // have to line up with the rows. A person who leads no project
+    // have to line up with the rows. A user who leads no project
     // gets a point at zero, which says so.
     if (showMission && showLeader) {
       list.push({
@@ -100,7 +100,7 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
         yAxisId: Y_AXIS_ID,
         // The library types a scatter point's `y` as a number, but its
         // position mapping handles ordinal scales and the band value
-        // is the person's code.
+        // is the user's code.
         data: rows.map((row) => ({
           x: row.leaderWorkload,
           y: row.userCode,
@@ -143,7 +143,7 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
           // does not fit, and a name that came out shortened was not
           // the name at all.
           width: "auto",
-          // The axis renders the person's name, and so does the
+          // The axis renders the user's name, and so does the
           // tooltip, which reads the row the pointer is over.
           valueFormatter: (value: string) => displayNameFor(value),
         },
@@ -157,7 +157,7 @@ export function WorkloadChart({ rows, showMission, showLeader }: WorkloadChartPr
       </ChartsSurface>
       <ChartsLegend />
       {/* The tooltip is per axis: it describes the row the pointer is
-          over — the person, and each kind of workload they carry. The
+          over — the user, and each kind of workload they carry. The
           library cannot describe a mark (its closest-point search
           indexes scatter series only), and a mark's tooltip would have
           to be the mark's own value. */}

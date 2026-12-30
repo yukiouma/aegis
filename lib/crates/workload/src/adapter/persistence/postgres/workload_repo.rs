@@ -17,11 +17,11 @@
 //  * the form that counts is the one in the project's **active CRF
 //    version**, which the database holds as a flag on the version;
 //  * a **mission**'s project is named by its code, and the project's
-//    team is a table of people with a role, `leader` or `worker`.
+//    team is a table of users with a role, `leader` or `worker`.
 //
 // The two kinds of workload are counted in two common table
-// expressions and joined onto the people, so that one row is one
-// person's two counts. A person with no unit of either kind is left
+// expressions and joined onto the users, so that one row is one
+// user's two counts. A user with no unit of either kind is left
 // out of the answer.
 
 use std::convert::TryFrom;
@@ -33,13 +33,13 @@ use crate::domain::{DomainError, Workload, WorkloadRepository};
 
 use super::row::WorkloadRow;
 
-/// The mission workload of every person who has one.
+/// The mission workload of every user who has one.
 ///
 /// A unit is one pending **CRF form**: a form of the project's active
 /// **CRF version** whose **approval** is false, named by the code of a
-/// CRF **mission** the person is assigned to.
+/// CRF **mission** the user is assigned to.
 ///
-/// `COUNT(DISTINCT m.id)` rather than `COUNT(*)`: a person may be
+/// `COUNT(DISTINCT m.id)` rather than `COUNT(*)`: a user may be
 /// both the dev and the QC of one mission, and the two rows in the
 /// assignee table are one piece of work, so the mission is counted
 /// once.

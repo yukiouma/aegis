@@ -14,7 +14,7 @@ use crate::usecase::WorkloadUsecase;
 
 use super::service::WorkloadServiceImpl;
 
-/// A workload for one person.
+/// A workload for one user.
 fn workload(code: &str, name: &str, mission: i64, leader: i64) -> Workload {
     Workload::new(code.to_string(), name.to_string(), mission, leader)
         .expect("a code and two counts are a workload")

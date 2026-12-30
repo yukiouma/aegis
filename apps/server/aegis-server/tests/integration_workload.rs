@@ -362,9 +362,9 @@ async fn login(app: &Router, code: &str) -> String {
 }
 
 /// Seed the workload fixtures: one project with an active CRF version
-/// and a pending form, and one person who leads it and is assigned to
+/// and a pending form, and one user who leads it and is assigned to
 /// the mission that stands for that form.
-async fn seed_workload(pool: &PgPool, tag: &str, person: &str) {
+async fn seed_workload(pool: &PgPool, tag: &str, user: &str) {
     let project_code = format!("WP-{tag}");
     let project_id = seed_project(pool, &project_code).await;
 
@@ -372,9 +372,9 @@ async fn seed_workload(pool: &PgPool, tag: &str, person: &str) {
     seed_crf_form(pool, version_id, "WF01", false).await;
 
     let mission_id = seed_mission(pool, &project_code, "crf", "WF01").await;
-    seed_assignee(pool, mission_id, person, "dev").await;
+    seed_assignee(pool, mission_id, user, "dev").await;
 
-    seed_team_member(pool, project_id, "members", "leader", person).await;
+    seed_team_member(pool, project_id, "members", "leader", user).await;
 }
 
 #[tokio::test]
@@ -387,7 +387,7 @@ async fn the_workload_is_answered_over_http() {
     let admin = format!("wl-admin-{tag}");
     seed_user(&pool, &admin, "admin").await;
 
-    // The person who carries the workload.
+    // The user who carries the workload.
     let carrier = format!("wl-carrier-{tag}");
     seed_user(&pool, &carrier, "general").await;
     seed_workload(&pool, &tag, &carrier).await;

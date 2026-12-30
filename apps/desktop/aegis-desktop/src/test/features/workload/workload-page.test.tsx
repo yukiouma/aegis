@@ -50,7 +50,7 @@ const erin: UserWorkload = {
   leaderWorkload: 0,
 };
 
-/** A person whose name the database does not hold. */
+/** A user whose name the database does not hold. */
 const nameless: UserWorkload = {
   userCode: "u7",
   userName: "",
@@ -99,7 +99,7 @@ async function renderPage(rows: UserWorkload[]) {
   );
 }
 
-/** The labels the people axis draws, in the order it draws them. */
+/** The labels the users axis draws, in the order it draws them. */
 function axisLabels(): string[] {
   return Array.from(
     document.querySelectorAll('[data-axis-id="y"] .MuiChartsAxis-tickLabel'),
@@ -135,7 +135,7 @@ function checkboxes(): HTMLInputElement[] {
 }
 
 describe("WorkloadPage — the graph", () => {
-  it("names every person who is carrying something", async () => {
+  it("names every user who is carrying something", async () => {
     await renderPage([alice, bob, carol]);
     await screen.findByText("Alice");
     expect(screen.getByText("Bob")).toBeInTheDocument();
@@ -151,7 +151,7 @@ describe("WorkloadPage — the graph", () => {
     expect(axisLabels()).toEqual(["Alice", "Bob", "Carol"]);
   });
 
-  it("draws a dot for every person on the axis", async () => {
+  it("draws a dot for every user on the axis", async () => {
     await renderPage([alice, bob, carol]);
     await screen.findByText("Alice");
     // One dot per row, in the order of the rows — the tooltip reads a
@@ -160,7 +160,7 @@ describe("WorkloadPage — the graph", () => {
     await waitFor(() => expect(dots()).toHaveLength(3));
   });
 
-  it("gives a person who leads no project a dot at zero", async () => {
+  it("gives a user who leads no project a dot at zero", async () => {
     await renderPage([alice, dave]);
     await screen.findByText("Alice");
     await waitFor(() => expect(dots()).toHaveLength(2));
@@ -171,7 +171,7 @@ describe("WorkloadPage — the graph", () => {
     expect(markX(dots()[1])).toBeLessThan(markX(dots()[0]));
   });
 
-  it("draws a person's whole name, however long it is", async () => {
+  it("draws a user's whole name, however long it is", async () => {
     await renderPage([erin, alice]);
     // The axis is as wide as the widest name it has to draw, so the
     // name is drawn whole. It is never shortened, and never replaced
@@ -182,9 +182,9 @@ describe("WorkloadPage — the graph", () => {
     expect(axisLabels()).not.toContain(erin.userCode);
   });
 
-  it("shows a person with no name by their code", async () => {
+  it("shows a user with no name by their code", async () => {
     await renderPage([nameless]);
-    // The code is the only thing that identifies a person with no
+    // The code is the only thing that identifies a user with no
     // name, so that is what the axis draws.
     await waitFor(() => expect(axisLabels()).toEqual([nameless.userCode]));
   });
@@ -211,7 +211,7 @@ describe("WorkloadPage — the checkboxes", () => {
     await waitFor(() => expect(dots()).toHaveLength(0));
   });
 
-  it("keeps the people on the axis when one kind is switched off", async () => {
+  it("keeps the users on the axis when one kind is switched off", async () => {
     await renderPage([alice, bob, carol]);
     await screen.findByText("Alice");
     await waitFor(() => expect(axisLabels()).toHaveLength(3));

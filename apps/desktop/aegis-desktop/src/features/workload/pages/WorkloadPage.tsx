@@ -20,7 +20,7 @@ const SKELETON_HEIGHT = 420;
  * The workload of every user in the system.
  *
  * Two kinds of workload are counted — the mission workload (the CRF
- * forms a person is waiting on) and the leader workload (the projects
+ * forms a user is waiting on) and the leader workload (the projects
  * they lead) — and the two checkboxes decide which of them the graph
  * draws. Both start on, so the page opens showing the whole picture.
  *

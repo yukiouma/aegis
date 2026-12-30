@@ -1,7 +1,7 @@
 # The workload crate reads other crates' schemas
 
 The **workload** of a **user** is a read across four aggregates: the
-people (the `user` crate), the **mission**s and their **assignee**s (the
+users (the `user` crate), the **mission**s and their **assignee**s (the
 `mission` crate), the **CRF version**s and **CRF form**s (the `crf`
 crate), and the **project**s and their teams (the `project` crate). No
 crate in this workspace reads another's tables; cross-crate data travels

@@ -2,7 +2,7 @@
 //!
 //! The row-to-domain conversion is the one thing the adapter does that
 //! can go wrong, so it is exercised here: a row that is not a
-//! workload — a person with no code, or a count that is not a number
+//! workload — a user with no code, or a count that is not a number
 //! of units — is refused rather than carried.
 //!
 //! The adapter owns no schema of its own, so there is no migration

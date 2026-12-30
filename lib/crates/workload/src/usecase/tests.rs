@@ -1,7 +1,7 @@
 //! Tests for the usecase layer.
 //!
 //! A `MockWorkloadRepository` stands in for the SQLx-backed repository
-//! so the rule that leaves out the people carrying nothing can be
+//! so the rule that leaves out the users carrying nothing can be
 //! asserted without a database.
 
 use async_trait::async_trait;
@@ -29,7 +29,7 @@ impl WorkloadRepository for MockWorkloadRepository {
     }
 }
 
-/// A workload for one person.
+/// A workload for one user.
 fn workload(code: &str, name: &str, mission: i64, leader: i64) -> Workload {
     Workload::new(code.to_string(), name.to_string(), mission, leader)
         .expect("a code and two counts are a workload")

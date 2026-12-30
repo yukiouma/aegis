@@ -142,7 +142,7 @@ fn unique(prefix: &str) -> String {
     format!("{prefix}-{nanos:x}-{count}")
 }
 
-/// Seed a person. Returns the person's code.
+/// Seed a user. Returns the user's code.
 async fn seed_user(pool: &PgPool, code: &str, active: bool) -> String {
     sqlx::query("INSERT INTO users (code, name, role, active) VALUES ($1, $2, 'general', $3)")
         .bind(code)
@@ -381,7 +381,7 @@ async fn the_answer_carries_one_row_for_everyone_carrying_something() {
         assert_eq!(views.len(), 3);
 
         // The rows come back in the order the query asks for: by the
-        // person's code.
+        // user's code.
         let codes: Vec<&str> = views.iter().map(|v| v.user_code.as_str()).collect();
         let mut sorted = codes.clone();
         sorted.sort_unstable();
