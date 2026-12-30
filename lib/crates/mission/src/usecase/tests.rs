@@ -66,7 +66,7 @@ async fn create_mission_succeeds_for_leader() {
             },
             CreateMission {
                 project_code: "p1".into(),
-                mission_kind: MissionKind::Sdtm,
+                mission_kind: MissionKind::SdtmSpec,
                 mission_code: "c1".into(),
                 mission_description: None,
                 assignees: vec![crate::usecase::AssigneeData {
@@ -465,7 +465,7 @@ async fn batch_create_missions_refuses_a_non_leader_before_it_looks_the_project_
 #[tokio::test]
 async fn list_missions_by_project_filters_by_kind() {
     let uc = usecase();
-    for (kind, code) in [(MissionKind::Crf, "c1"), (MissionKind::Sdtm, "s1")] {
+    for (kind, code) in [(MissionKind::Crf, "c1"), (MissionKind::SdtmSpec, "s1")] {
         uc.create_mission(
             &Actor {
                 user_code: "alice".into(),

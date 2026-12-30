@@ -34,7 +34,7 @@ fn domain_types_are_nameable_from_crate_root() {
     fn assert_issue_state(_: IssueState) {}
 
     assert_mission_kind(MissionKind::Crf);
-    assert_mission_kind(MissionKind::Sdtm);
+    assert_mission_kind(MissionKind::SdtmSpec);
     assert_mission_kind(MissionKind::Adam);
     assert_mission_kind(MissionKind::Tfl);
     assert_mission_role(MissionRole::Dev);
@@ -154,7 +154,7 @@ fn api_view_dtos_are_nameable() {
     assert_mission(ApiMissionView {
         id: 1,
         project_code: "p1".into(),
-        mission_kind: ApiMissionKind::Sdtm,
+        mission_kind: ApiMissionKind::SdtmSpec,
         mission_code: "m1".into(),
         mission_description: None,
         assignees: vec![],

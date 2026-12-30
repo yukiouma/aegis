@@ -18,6 +18,8 @@
 //! connect is reported via a clear panic so the ignored-run output
 //! does not look like a silent skip.
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -42,6 +44,114 @@ fn unique_suffix() -> String {
         .expect("the clock should be after the epoch")
         .as_nanos();
     format!("{nanos}-{}", COUNTER.fetch_add(1, Ordering::SeqCst))
+}
+
+/// Drop the live tables the crate owns, and the migration
+/// bookkeeping.
+///
+/// Destructive but safe because the integration tests own the
+/// schema — the live DB is the test database, not a shared staging
+/// environment. If you point the tests at a real production
+/// database by mistake you will lose data; this is intentional so
+/// the failure is loud rather than silently corrupting state.
+async fn drop_the_live_schema(pool: &PgPool) {
+    sqlx::query("DROP TABLE IF EXISTS agent_summaries CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_summaries");
+    sqlx::query("DROP TABLE IF EXISTS agent_parts CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_parts");
+    sqlx::query("DROP TABLE IF EXISTS agent_turns CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_turns");
+    sqlx::query("DROP TABLE IF EXISTS agent_conversations CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_conversations");
+    sqlx::query("DROP TABLE IF EXISTS agent_credentials CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_credentials");
+    sqlx::query("DROP TABLE IF EXISTS agent_custom_agents CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_custom_agents");
+    sqlx::query("DROP TABLE IF EXISTS agent_registered_tools CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_registered_tools");
+    sqlx::query("DROP TABLE IF EXISTS agent_mission_attempts CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_mission_attempts");
+    sqlx::query("DROP TABLE IF EXISTS agent_missions CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop agent_missions");
+    sqlx::query("DROP TABLE IF EXISTS _sqlx_migrations CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop sqlx migrations bookkeeping");
+}
+
+/// The migration that renamed the SDTM assignment, named by the
+/// description its file carries.
+const RENAME_DESCRIPTION: &str = "rename_the_sdtm_assignment_agent_mission";
+
+/// The version of the migration that renamed the SDTM assignment.
+fn the_rename_version() -> i64 {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in fs::read_dir(&source).expect("read the migrations directory") {
+        let name = entry
+            .expect("read a migration entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if name.contains(RENAME_DESCRIPTION) {
+            return name
+                .split('_')
+                .next()
+                .expect("a migration file starts with its version")
+                .parse()
+                .expect("a migration file starts with its version");
+        }
+    }
+    panic!("the crate should own the migration that renames the SDTM assignment");
+}
+
+/// The migrations that came before the rename, staged in a directory
+/// of their own.
+///
+/// The rename is only observable against rows that were written before
+/// it ran, so the test has to apply the earlier migrations, write an
+/// assignment in the old shape, and then let the rename run over it.
+fn migrations_before_the_rename() -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let staging = std::env::temp_dir().join(format!("agent-before-the-rename-{}", unique_suffix()));
+    fs::create_dir_all(&staging).expect("create the staging directory");
+
+    let rename = the_rename_version();
+    for entry in fs::read_dir(&source).expect("read the migrations directory") {
+        let path = entry.expect("read a migration entry").path();
+        let name = path
+            .file_name()
+            .expect("a migration file has a name")
+            .to_string_lossy()
+            .into_owned();
+        let version: i64 = name
+            .split('_')
+            .next()
+            .expect("a migration file starts with its version")
+            .parse()
+            .expect("a migration file starts with its version");
+        if version < rename {
+            fs::copy(&path, staging.join(&name)).expect("stage the migration");
+        }
+    }
+    staging
 }
 
 /// Run `f` against a freshly-migrated `PgPool`. Each invocation
@@ -73,46 +183,7 @@ where
     // tests at a real production database by mistake you will lose
     // data; this is intentional so the failure is loud rather than
     // silently corrupting state.
-    sqlx::query("DROP TABLE IF EXISTS agent_summaries CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_summaries");
-    sqlx::query("DROP TABLE IF EXISTS agent_parts CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_parts");
-    sqlx::query("DROP TABLE IF EXISTS agent_turns CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_turns");
-    sqlx::query("DROP TABLE IF EXISTS agent_conversations CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_conversations");
-    sqlx::query("DROP TABLE IF EXISTS agent_credentials CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_credentials");
-    sqlx::query("DROP TABLE IF EXISTS agent_custom_agents CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_custom_agents");
-    sqlx::query("DROP TABLE IF EXISTS agent_registered_tools CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_registered_tools");
-    sqlx::query("DROP TABLE IF EXISTS agent_mission_attempts CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_mission_attempts");
-    sqlx::query("DROP TABLE IF EXISTS agent_missions CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop agent_missions");
-    sqlx::query("DROP TABLE IF EXISTS _sqlx_migrations CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop sqlx migrations bookkeeping");
+    drop_the_live_schema(&pool).await;
 
     // Apply the migration. `sqlx::migrate!` discovers and applies any
     // migration file in the directory, so the file inventory is the
@@ -1751,4 +1822,158 @@ async fn removing_the_agent_mission_takes_its_attempts_with_it() {
         assert!(matches!(err, DomainError::AgentMissionAttemptNotFound));
     })
     .await;
+}
+
+// ---- the assignment's recorded code ---------------------------------------
+
+#[tokio::test]
+#[ignore]
+async fn the_assignment_recorded_under_the_retired_sdtm_name_is_found_under_the_new_one() {
+    let _ = dotenvy::dotenv();
+    let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "AEGIS_TEST_DATABASE_URL must be set (or present in .env at the workspace root) \
+             to run --ignored tests"
+        )
+    });
+    let pool = PgPool::connect(&url)
+        .await
+        .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
+
+    drop_the_live_schema(&pool).await;
+
+    // The migrations as they were before the rename.
+    let staging = migrations_before_the_rename();
+    sqlx::migrate::Migrator::new(staging.as_path())
+        .await
+        .expect("resolve the earlier migrations")
+        .run(&pool)
+        .await
+        .expect("apply the migrations that came before the rename");
+
+    // The custom agent the assignment ran under, and the conversation
+    // the leader had about staffing that group of missions.
+    sqlx::query(
+        "INSERT INTO agent_custom_agents (code, description, preamble) \
+         VALUES ('mission-assignor', 'the staffing agent', 'staff them')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the custom agent");
+    sqlx::query(
+        "INSERT INTO agent_conversations (id, owner_code) \
+         VALUES ('22222222-2222-2222-2222-222222222222', 'alice')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the conversation");
+
+    // The assignment, recorded under the retired name.
+    sqlx::query(
+        "INSERT INTO agent_missions (id, project_code, mission_kind, mission_code) \
+         VALUES ('11111111-1111-1111-1111-111111111111', 'AEGIS-SPLIT', 'assignment', 'sdtm')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the assignment in the old shape");
+    sqlx::query(
+        "INSERT INTO agent_mission_attempts \
+         (id, agent_mission_id, owner, custom_agent_code, conversation_id) \
+         VALUES ('33333333-3333-3333-3333-333333333333', \
+                 '11111111-1111-1111-1111-111111111111', 'system', \
+                 'mission-assignor', '22222222-2222-2222-2222-222222222222')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the attempt on it");
+
+    // Now the rename runs, over the row that is already there.
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("apply the rename");
+
+    // The assignment is found under the new name — the three things
+    // that name it, and the code is the mission kind it covers.
+    let code: String = sqlx::query_scalar(
+        "SELECT mission_code FROM agent_missions \
+         WHERE project_code = 'AEGIS-SPLIT' AND mission_kind = 'assignment'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("read the assignment back");
+    assert_eq!(code, "sdtm_spec");
+
+    // And the conversation the leader had about it is still there, on
+    // the attempt that recorded the work.
+    let conversation: String = sqlx::query_scalar(
+        "SELECT conversation_id::text FROM agent_mission_attempts \
+         WHERE agent_mission_id = '11111111-1111-1111-1111-111111111111'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("read the attempt back");
+    assert_eq!(conversation, "22222222-2222-2222-2222-222222222222");
+
+    let _ = fs::remove_dir_all(&staging);
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_rename_leaves_an_assignment_that_is_already_under_the_new_name_alone() {
+    let _ = dotenvy::dotenv();
+    let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "AEGIS_TEST_DATABASE_URL must be set (or present in .env at the workspace root) \
+             to run --ignored tests"
+        )
+    });
+    let pool = PgPool::connect(&url)
+        .await
+        .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
+
+    drop_the_live_schema(&pool).await;
+
+    let staging = migrations_before_the_rename();
+    sqlx::migrate::Migrator::new(staging.as_path())
+        .await
+        .expect("resolve the earlier migrations")
+        .run(&pool)
+        .await
+        .expect("apply the migrations that came before the rename");
+
+    // A project that has been given an assignment under the new name
+    // already, and one under the old name as well.
+    sqlx::query(
+        "INSERT INTO agent_missions (id, project_code, mission_kind, mission_code) \
+         VALUES ('11111111-1111-1111-1111-111111111111', 'AEGIS-SPLIT', 'assignment', 'sdtm')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the assignment in the old shape");
+    sqlx::query(
+        "INSERT INTO agent_missions (id, project_code, mission_kind, mission_code) \
+         VALUES ('44444444-4444-4444-4444-444444444444', 'AEGIS-SPLIT', 'assignment', 'sdtm_spec')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the assignment under the new name");
+
+    // The rename must not fail against the unique key, and must not
+    // take the assignment the desktop can already find.
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("apply the rename");
+
+    let codes: Vec<String> = sqlx::query_scalar(
+        "SELECT mission_code FROM agent_missions \
+         WHERE project_code = 'AEGIS-SPLIT' AND mission_kind = 'assignment' ORDER BY mission_code",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("read the assignments back");
+    assert_eq!(codes, vec!["sdtm".to_string(), "sdtm_spec".to_string()]);
+
+    let _ = fs::remove_dir_all(&staging);
 }

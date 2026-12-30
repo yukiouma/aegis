@@ -22,7 +22,8 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MissionKind {
     Crf,
-    Sdtm,
+    SdtmSpec,
+    SdtmProgramming,
     Adam,
     Tfl,
 }
@@ -32,7 +33,8 @@ impl FromStr for MissionKind {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "crf" => Ok(MissionKind::Crf),
-            "sdtm" => Ok(MissionKind::Sdtm),
+            "sdtm_spec" => Ok(MissionKind::SdtmSpec),
+            "sdtm_programming" => Ok(MissionKind::SdtmProgramming),
             "adam" => Ok(MissionKind::Adam),
             "tfl" => Ok(MissionKind::Tfl),
             other => Err(MissionApiError::Validation(format!(

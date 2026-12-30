@@ -13,7 +13,8 @@ use super::dto::ApiError;
 #[serde(rename_all = "snake_case")]
 pub enum MissionKind {
     Crf,
-    Sdtm,
+    SdtmSpec,
+    SdtmProgramming,
     Adam,
     Tfl,
 }
@@ -434,14 +435,23 @@ mod tests {
     fn mission_kind_serializes_snake_case() {
         assert_eq!(serde_json::to_string(&MissionKind::Crf).unwrap(), "\"crf\"");
         assert_eq!(
-            serde_json::to_string(&MissionKind::Sdtm).unwrap(),
-            "\"sdtm\""
+            serde_json::to_string(&MissionKind::SdtmSpec).unwrap(),
+            "\"sdtm_spec\""
+        );
+        assert_eq!(
+            serde_json::to_string(&MissionKind::SdtmProgramming).unwrap(),
+            "\"sdtm_programming\""
         );
         assert_eq!(
             serde_json::to_string(&MissionKind::Adam).unwrap(),
             "\"adam\""
         );
         assert_eq!(serde_json::to_string(&MissionKind::Tfl).unwrap(), "\"tfl\"");
+    }
+
+    #[test]
+    fn mission_kind_does_not_parse_the_retired_plain_sdtm() {
+        assert!(serde_json::from_str::<MissionKind>("\"sdtm\"").is_err());
     }
 
     #[test]

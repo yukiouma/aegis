@@ -26,6 +26,20 @@ fn mission_kind_unknown_rejected() {
 }
 
 #[test]
+fn mission_kind_refuses_the_retired_plain_sdtm() {
+    // There is no plain SDTM mission any more: a mission says which
+    // half of the SDTM work it stands for.
+    assert!(MissionKind::try_from("sdtm").is_err());
+}
+
+#[test]
+fn the_sdtm_halves_are_the_kinds_the_domain_knows() {
+    let kinds: Vec<&str> = MissionKind::ALL.iter().map(|kind| kind.as_str()).collect();
+    assert!(kinds.contains(&"sdtm_spec"));
+    assert!(kinds.contains(&"sdtm_programming"));
+}
+
+#[test]
 fn mission_role_round_trip() {
     for r in [MissionRole::Dev, MissionRole::Qc] {
         let s = r.as_str();

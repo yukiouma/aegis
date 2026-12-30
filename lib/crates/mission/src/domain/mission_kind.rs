@@ -6,10 +6,17 @@ use super::error::DomainError;
 ///
 /// A mission is the assignment of people to work, and it is scoped to
 /// one kind of work and one piece of that work.
+///
+/// Writing a specification and writing the programs that follow it are
+/// different work, and the people on them are different people, so SDTM
+/// and ADaM each split into a specification and a programming job.
+/// There is no plain "sdtm" mission: a mission always says which half
+/// of the work it stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MissionKind {
     Crf,
-    Sdtm,
+    SdtmSpec,
+    SdtmProgramming,
     Adam,
     Tfl,
 }
@@ -28,12 +35,19 @@ impl MissionKind {
     /// enum how many variants it has, so nothing but this list joins
     /// the two — and a kind that is in the enum and not here is a kind
     /// the schema does not know about.
-    pub const ALL: &'static [Self] = &[Self::Crf, Self::Sdtm, Self::Adam, Self::Tfl];
+    pub const ALL: &'static [Self] = &[
+        Self::Crf,
+        Self::SdtmSpec,
+        Self::SdtmProgramming,
+        Self::Adam,
+        Self::Tfl,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             MissionKind::Crf => "crf",
-            MissionKind::Sdtm => "sdtm",
+            MissionKind::SdtmSpec => "sdtm_spec",
+            MissionKind::SdtmProgramming => "sdtm_programming",
             MissionKind::Adam => "adam",
             MissionKind::Tfl => "tfl",
         }
@@ -53,7 +67,8 @@ impl FromStr for MissionKind {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "crf" => Ok(MissionKind::Crf),
-            "sdtm" => Ok(MissionKind::Sdtm),
+            "sdtm_spec" => Ok(MissionKind::SdtmSpec),
+            "sdtm_programming" => Ok(MissionKind::SdtmProgramming),
             "adam" => Ok(MissionKind::Adam),
             "tfl" => Ok(MissionKind::Tfl),
             other => Err(DomainError::UnknownMissionKind(other.to_string())),

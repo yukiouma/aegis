@@ -21,7 +21,8 @@ import { queryKeys } from "../../../shared/query";
  */
 export const MISSION_KINDS: readonly MissionKind[] = [
   "crf",
-  "sdtm",
+  "sdtm_spec",
+  "sdtm_programming",
   "adam",
   "tfl",
 ];
