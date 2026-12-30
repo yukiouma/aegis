@@ -22,9 +22,34 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MissionKind {
     Crf,
-    Sdtm,
-    Adam,
+    SdtmSpec,
+    SdtmProgramming,
+    AdamSpec,
+    AdamProgramming,
     Tfl,
+}
+
+impl MissionKind {
+    /// The kind as it is written down: in the database column, and on
+    /// the wire.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            MissionKind::Crf => "crf",
+            MissionKind::SdtmSpec => "sdtm_spec",
+            MissionKind::SdtmProgramming => "sdtm_programming",
+            MissionKind::AdamSpec => "adam_spec",
+            MissionKind::AdamProgramming => "adam_programming",
+            MissionKind::Tfl => "tfl",
+        }
+    }
+}
+
+impl std::fmt::Display for MissionKind {
+    /// The kind as it is spelled on the wire, so that an error naming
+    /// it names the thing a caller would type.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl FromStr for MissionKind {
@@ -32,8 +57,10 @@ impl FromStr for MissionKind {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "crf" => Ok(MissionKind::Crf),
-            "sdtm" => Ok(MissionKind::Sdtm),
-            "adam" => Ok(MissionKind::Adam),
+            "sdtm_spec" => Ok(MissionKind::SdtmSpec),
+            "sdtm_programming" => Ok(MissionKind::SdtmProgramming),
+            "adam_spec" => Ok(MissionKind::AdamSpec),
+            "adam_programming" => Ok(MissionKind::AdamProgramming),
             "tfl" => Ok(MissionKind::Tfl),
             other => Err(MissionApiError::Validation(format!(
                 "unknown mission kind: {}",
@@ -80,7 +107,7 @@ pub enum MissionApiError {
         project_code: String,
     },
 
-    #[error("mission already exists for {project_code}/{mission_kind:?}/{mission_code}")]
+    #[error("mission already exists for {project_code}/{mission_kind}/{mission_code}")]
     DuplicateMission {
         project_code: String,
         mission_kind: MissionKind,

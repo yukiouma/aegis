@@ -166,7 +166,7 @@ async fn facade_create_then_list_by_project() {
             },
             CreateMissionRequest {
                 project_code: "p1".into(),
-                mission_kind: ApiKind::Sdtm,
+                mission_kind: ApiKind::SdtmSpec,
                 mission_code: "c1".into(),
                 mission_description: None,
                 assignees: vec![AssigneeData {

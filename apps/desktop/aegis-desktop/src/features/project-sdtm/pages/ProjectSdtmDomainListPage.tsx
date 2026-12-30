@@ -111,7 +111,7 @@ export function ProjectSdtmDomainListPage() {
     handover: handleGoToMissionAssignment,
   } = useMissionAssignmentHandover({
     projectCode,
-    kind: "sdtm",
+    kind: "sdtm_spec",
     work: domainWork.work,
     workLoading: domainWork.loading,
   });

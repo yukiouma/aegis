@@ -5,15 +5,10 @@ use super::{
 
 #[test]
 fn mission_kind_round_trip() {
-    for k in [
-        MissionKind::Crf,
-        MissionKind::Sdtm,
-        MissionKind::Adam,
-        MissionKind::Tfl,
-    ] {
-        let s = k.as_str();
+    for kind in MissionKind::ALL {
+        let s = kind.as_str();
         let parsed = MissionKind::try_from(s).expect("parses");
-        assert_eq!(parsed, k);
+        assert_eq!(parsed, *kind);
     }
 }
 
@@ -21,6 +16,19 @@ fn mission_kind_round_trip() {
 fn mission_kind_unknown_rejected() {
     let err = MissionKind::try_from("not_a_kind").unwrap_err();
     assert!(matches!(err, DomainError::UnknownMissionKind(ref s) if s == "not_a_kind"));
+}
+
+#[test]
+fn mission_kind_refuses_the_retired_plain_sdtm() {
+    // There is no plain SDTM mission any more: a mission says which
+    // half of the SDTM work it stands for.
+    assert!(MissionKind::try_from("sdtm").is_err());
+}
+
+#[test]
+fn mission_kind_refuses_the_retired_plain_adam() {
+    // The same for ADaM.
+    assert!(MissionKind::try_from("adam").is_err());
 }
 
 #[test]

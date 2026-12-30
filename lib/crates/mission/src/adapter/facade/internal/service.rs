@@ -304,8 +304,10 @@ impl From<ApiKind> for crate::domain::MissionKind {
     fn from(k: ApiKind) -> Self {
         match k {
             ApiKind::Crf => crate::domain::MissionKind::Crf,
-            ApiKind::Sdtm => crate::domain::MissionKind::Sdtm,
-            ApiKind::Adam => crate::domain::MissionKind::Adam,
+            ApiKind::SdtmSpec => crate::domain::MissionKind::SdtmSpec,
+            ApiKind::SdtmProgramming => crate::domain::MissionKind::SdtmProgramming,
+            ApiKind::AdamSpec => crate::domain::MissionKind::AdamSpec,
+            ApiKind::AdamProgramming => crate::domain::MissionKind::AdamProgramming,
             ApiKind::Tfl => crate::domain::MissionKind::Tfl,
         }
     }
@@ -315,8 +317,10 @@ impl From<crate::domain::MissionKind> for ApiKind {
     fn from(k: crate::domain::MissionKind) -> Self {
         match k {
             crate::domain::MissionKind::Crf => ApiKind::Crf,
-            crate::domain::MissionKind::Sdtm => ApiKind::Sdtm,
-            crate::domain::MissionKind::Adam => ApiKind::Adam,
+            crate::domain::MissionKind::SdtmSpec => ApiKind::SdtmSpec,
+            crate::domain::MissionKind::SdtmProgramming => ApiKind::SdtmProgramming,
+            crate::domain::MissionKind::AdamSpec => ApiKind::AdamSpec,
+            crate::domain::MissionKind::AdamProgramming => ApiKind::AdamProgramming,
             crate::domain::MissionKind::Tfl => ApiKind::Tfl,
         }
     }

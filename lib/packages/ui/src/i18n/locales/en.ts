@@ -867,8 +867,10 @@ export const en = {
   'templates.path.browse': 'Browse…',
   'missionAssignment.title': 'Mission Assignment',
   'missionAssignment.kind.crf': 'CRF',
-  'missionAssignment.kind.sdtm': 'SDTM',
-  'missionAssignment.kind.adam': 'ADaM',
+  'missionAssignment.kind.sdtm_spec': 'SDTM specification',
+  'missionAssignment.kind.sdtm_programming': 'SDTM programming',
+  'missionAssignment.kind.adam_spec': 'ADaM specification',
+  'missionAssignment.kind.adam_programming': 'ADaM programming',
   'missionAssignment.kind.tfl': 'TFL',
   'missionAssignment.kind.unknown':
     'There is no kind of mission called {name}',

@@ -5,6 +5,8 @@
 //! root via `dotenvy`. Drops the live tables + `_sqlx_migrations`
 //! before each run so the migration starts fresh.
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,6 +17,41 @@ use mission::{
     AssigneeRepo, AssigneeRepository, DomainError, IssueRepo, MissionIssueRepository, MissionRepo,
     MissionRepository,
 };
+
+/// The migration that split the SDTM kind, named by the description its
+/// file carries.
+const SPLIT_SDTM: &str = "split_the_sdtm_mission_kind";
+
+/// The migration that split the ADaM kind, named by the description its
+/// file carries.
+const SPLIT_ADAM: &str = "split_the_adam_mission_kind";
+
+/// Drop the live tables the crate owns, and the migration bookkeeping.
+///
+/// Destructive on purpose: the integration tests own the schema. If
+/// you point them at production by mistake you will lose data.
+async fn drop_the_live_schema(pool: &PgPool) {
+    sqlx::query("DROP TABLE IF EXISTS mission_agent_notes CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop mission_agent_notes");
+    sqlx::query("DROP TABLE IF EXISTS mission_issues CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop mission_issues");
+    sqlx::query("DROP TABLE IF EXISTS assignees CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop assignees");
+    sqlx::query("DROP TABLE IF EXISTS missions CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop missions");
+    sqlx::query("DROP TABLE IF EXISTS _sqlx_migrations CASCADE")
+        .execute(pool)
+        .await
+        .expect("drop sqlx_migrations bookkeeping");
+}
 
 async fn with_pool<F, Fut, T>(f: F) -> T
 where
@@ -32,28 +69,7 @@ where
         .await
         .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
 
-    // Destructive cleanup. The integration tests own the schema; if
-    // you point them at production by mistake you will lose data.
-    sqlx::query("DROP TABLE IF EXISTS mission_agent_notes CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop mission_agent_notes");
-    sqlx::query("DROP TABLE IF EXISTS mission_issues CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop mission_issues");
-    sqlx::query("DROP TABLE IF EXISTS assignees CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop assignees");
-    sqlx::query("DROP TABLE IF EXISTS missions CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop missions");
-    sqlx::query("DROP TABLE IF EXISTS _sqlx_migrations CASCADE")
-        .execute(&pool)
-        .await
-        .expect("drop sqlx_migrations bookkeeping");
+    drop_the_live_schema(&pool).await;
 
     sqlx::migrate!("./migrations")
         .run(&pool)
@@ -71,6 +87,167 @@ fn unique_code(prefix: &str) -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("{prefix}-{nanos:x}-{count}")
+}
+
+/// The version of the migration with the given description.
+fn the_version_of(description: &str) -> i64 {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    for entry in fs::read_dir(&source).expect("read the migrations directory") {
+        let name = entry
+            .expect("read a migration entry")
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if name.contains(description) {
+            return name
+                .split('_')
+                .next()
+                .expect("a migration file starts with its version")
+                .parse()
+                .expect("a migration file starts with its version");
+        }
+    }
+    panic!("the crate should own the migration named {description}");
+}
+
+/// The migrations that came before the named one, staged in a directory
+/// of their own.
+///
+/// A split's rewrite is only observable against rows that were written
+/// before it ran, so the test has to apply the earlier migrations,
+/// write a mission in the old shape, and then let the split run over
+/// it. A staging directory is how the earlier migrations are applied
+/// on their own: the migration tool reads a directory, and a directory
+/// holding only the earlier files is a set of migrations that ends
+/// where the split begins.
+fn migrations_before(description: &str) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let staging = std::env::temp_dir().join(format!(
+        "mission-before-the-split-{}",
+        unique_code("migrations")
+    ));
+    fs::create_dir_all(&staging).expect("create the staging directory");
+
+    let split = the_version_of(description);
+    for entry in fs::read_dir(&source).expect("read the migrations directory") {
+        let path = entry.expect("read a migration entry").path();
+        let name = path
+            .file_name()
+            .expect("a migration file has a name")
+            .to_string_lossy()
+            .into_owned();
+        let version: i64 = name
+            .split('_')
+            .next()
+            .expect("a migration file starts with its version")
+            .parse()
+            .expect("a migration file starts with its version");
+        if version < split {
+            fs::copy(&path, staging.join(&name)).expect("stage the migration");
+        }
+    }
+    staging
+}
+
+/// A database with the migrations that came before the named one
+/// applied, and the directory they were staged in.
+///
+/// A split's rewrite is only observable against rows that were written
+/// before it ran, so a test has to apply the earlier migrations,
+/// write its rows in the old shape, and then let the split run over
+/// them.
+async fn a_database_before(description: &str) -> (PgPool, PathBuf) {
+    let _ = dotenvy::dotenv();
+    let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "AEGIS_TEST_DATABASE_URL must be set (or present in .env at the \
+             workspace root) to run --ignored tests"
+        )
+    });
+    let pool = PgPool::connect(&url)
+        .await
+        .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
+
+    drop_the_live_schema(&pool).await;
+
+    let staging = migrations_before(description);
+    sqlx::migrate::Migrator::new(staging.as_path())
+        .await
+        .expect("resolve the earlier migrations")
+        .run(&pool)
+        .await
+        .expect("apply the migrations that came before it");
+    (pool, staging)
+}
+
+/// Apply the migrations that are left.
+async fn apply_the_rest(pool: &PgPool) {
+    sqlx::migrate!("./migrations")
+        .run(pool)
+        .await
+        .expect("apply the remaining migrations");
+}
+
+/// Write a mission of the given kind, in the shape the migrations of
+/// the day allowed.
+async fn write_a_mission(pool: &PgPool, kind: &str, code: &str) {
+    sqlx::query(
+        "INSERT INTO missions (project_code, mission_kind, mission_code) \
+         VALUES ('AEGIS-SPLIT', $1, $2)",
+    )
+    .bind(kind)
+    .bind(code)
+    .execute(pool)
+    .await
+    .expect("write a mission");
+}
+
+/// The kind the mission is read back under.
+async fn the_mission_kind(pool: &PgPool, code: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT mission_kind FROM missions \
+         WHERE project_code = 'AEGIS-SPLIT' AND mission_code = $1",
+    )
+    .bind(code)
+    .fetch_one(pool)
+    .await
+    .expect("read the mission back")
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn a_mission_written_before_the_split_is_read_back_as_a_specification_mission() {
+    let (pool, staging) = a_database_before(SPLIT_SDTM).await;
+
+    // A mission in the old shape: the plain SDTM kind, which the
+    // constraint of the day allowed.
+    write_a_mission(&pool, "sdtm", "DM").await;
+
+    // Now the split runs, over the row that is already there.
+    apply_the_rest(&pool).await;
+
+    // And the mission is read back under the name the split gave it.
+    assert_eq!(the_mission_kind(&pool, "DM").await, "sdtm_spec");
+
+    let _ = fs::remove_dir_all(&staging);
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn a_mission_written_before_the_adam_split_is_read_back_as_an_adam_specification_mission() {
+    let (pool, staging) = a_database_before(SPLIT_ADAM).await;
+
+    // A mission in the old shape: the plain ADaM kind, which the
+    // constraint of the day allowed.
+    write_a_mission(&pool, "adam", "ADAM").await;
+
+    // Now the split runs, over the row that is already there.
+    apply_the_rest(&pool).await;
+
+    // And the mission is read back under the name the split gave it.
+    assert_eq!(the_mission_kind(&pool, "ADAM").await, "adam_spec");
+
+    let _ = fs::remove_dir_all(&staging);
 }
 
 #[tokio::test]
@@ -100,6 +277,62 @@ async fn mission_create_and_find_round_trip() {
             .expect("find_by_id mission");
         assert_eq!(fetched.id, created.id);
         assert_eq!(fetched.mission_code, code);
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn a_mission_of_every_kind_the_domain_knows_round_trips() {
+    with_pool(|pool| async move {
+        let missions = MissionRepo::new(pool.clone());
+        let project = unique_code("prj");
+
+        for kind in MissionKind::ALL {
+            let created = missions
+                .create(MissionNew {
+                    project_code: project.clone(),
+                    mission_kind: *kind,
+                    mission_code: unique_code("mission"),
+                    mission_description: None,
+                    assignees: vec![],
+                })
+                .await
+                .expect("create a mission of every kind");
+            assert_eq!(created.mission_kind, *kind);
+
+            // And it comes back as the same kind: the database's check
+            // took it, and the row bridge read it.
+            let fetched = missions
+                .find_by_id(created.id)
+                .await
+                .expect("read the mission back");
+            assert_eq!(fetched.mission_kind, *kind);
+        }
+    })
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn the_database_refuses_the_retired_plain_kinds() {
+    with_pool(|pool| async move {
+        // The domain cannot hold a plain SDTM or a plain ADaM mission
+        // any more, so the rows are written out of band — and the
+        // database's check is what refuses them.
+        for retired in ["sdtm", "adam"] {
+            let written = sqlx::query(
+                "INSERT INTO missions (project_code, mission_kind, mission_code) \
+                 VALUES ('AEGIS-RETIRED', $1, 'DM')",
+            )
+            .bind(retired)
+            .execute(&pool)
+            .await;
+            assert!(
+                written.is_err(),
+                "the database should refuse a kind the domain does not know"
+            );
+        }
     })
     .await
 }
@@ -188,7 +421,7 @@ async fn mission_create_duplicate_rejects() {
         let code = unique_code("dup-mission");
         let new = MissionNew {
             project_code: "prj1".into(),
-            mission_kind: MissionKind::Sdtm,
+            mission_kind: MissionKind::SdtmSpec,
             mission_code: code.clone(),
             mission_description: None,
             assignees: vec![],
@@ -404,7 +637,7 @@ async fn mission_delete_cascades_to_assignees() {
         let mission = missions
             .create(MissionNew {
                 project_code: "prj1".into(),
-                mission_kind: MissionKind::Adam,
+                mission_kind: MissionKind::AdamSpec,
                 mission_code: mission_code.clone(),
                 mission_description: None,
                 assignees: vec![AssigneeNew {
@@ -497,7 +730,7 @@ async fn issue_create_find_list_close_open_round_trip() {
         let mission = missions
             .create(MissionNew {
                 project_code: "prj1".into(),
-                mission_kind: MissionKind::Sdtm,
+                mission_kind: MissionKind::SdtmSpec,
                 mission_code: unique_code("issue-rt"),
                 mission_description: None,
                 assignees: vec![],
@@ -716,7 +949,7 @@ async fn mission_delete_cascades_to_issues() {
         let mission = missions
             .create(MissionNew {
                 project_code: "prj1".into(),
-                mission_kind: MissionKind::Adam,
+                mission_kind: MissionKind::AdamSpec,
                 mission_code: unique_code("issue-cascade"),
                 mission_description: None,
                 assignees: vec![],

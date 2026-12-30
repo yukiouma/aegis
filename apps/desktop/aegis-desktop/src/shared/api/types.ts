@@ -429,7 +429,7 @@ export interface SdtmVersionListResponse {
 // snapshot.
 //
 // The domain carries no assignee — assignees live on the `Mission`
-// aggregate, keyed by `(project, kind = "sdtm", missionCode =
+// aggregate, keyed by `(project, kind = "sdtm_spec", missionCode =
 // domainCode)`.
 
 export interface ProjectSdtmVersionView {
@@ -791,7 +791,13 @@ export interface ImportAlsInput {
 
 // Mission
 
-export type MissionKind = "crf" | "sdtm" | "adam" | "tfl";
+export type MissionKind =
+  | "crf"
+  | "sdtm_spec"
+  | "sdtm_programming"
+  | "adam_spec"
+  | "adam_programming"
+  | "tfl";
 export type MissionRole = "dev" | "qc";
 
 export interface AssigneeDataArg {

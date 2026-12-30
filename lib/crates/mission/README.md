@@ -3,7 +3,8 @@
 Lifecycle for project-scoped `Mission` aggregates, their
 `Assignee` join rows, and the `MissionIssue` thread attached to
 each mission. Each mission belongs to exactly one project,
-carries a `MissionKind` (`crf` | `sdtm` | `adam` | `tfl`), and
+carries a `MissionKind` (`crf` | `sdtm_spec` | `sdtm_programming` |
+`adam_spec` | `adam_programming` | `tfl`), and
 names a human-readable `mission_code` (e.g. `CRF-V1`).
 Assignees attach users to a mission under a `MissionRole`
 (`dev` | `qc`); the `(user_code, role)` pair is unique within a
@@ -62,7 +63,7 @@ covers the issue + comment aggregate.
     ├── lib.rs                                  # pub mod + re-exports
     ├── domain.rs                               # children, pub use
     ├── domain/
-    │   ├── mission_kind.rs                     # Crf | Sdtm | Adam | Tfl
+    │   ├── mission_kind.rs                     # Crf | SdtmSpec | SdtmProgramming | AdamSpec | AdamProgramming | Tfl
     │   ├── mission_role.rs                     # Dev | Qc
     │   ├── mission.rs                          # aggregate + DTOs
     │   ├── assignee.rs                         # aggregate + DTOs + uniqueness

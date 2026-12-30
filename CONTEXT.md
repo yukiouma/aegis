@@ -79,8 +79,12 @@ the work of changing who is on a mission
 _Defined in_: `lib/crates/mission/src/domain/mission.rs`
 
 **Mission kind**:
-The kind of work a **mission** covers: CRF, SDTM, ADaM, or TFL. A mission
-is identified by its project, its kind, and its code.
+The kind of work a **mission** covers: CRF, an SDTM specification, an SDTM
+programming job, an ADaM specification, an ADaM programming job, or TFL. A
+mission is identified by its project, its kind, and its code. Writing a
+specification and writing the programs that follow it are different work,
+and the people on them are different people, so SDTM and ADaM each name two
+kinds rather than one.
 _Avoid_: Mission type, Work type
 _Defined in_: `lib/crates/mission/src/domain/mission_kind.rs`
 
@@ -143,14 +147,15 @@ _Defined in_: `lib/crates/agent/src/domain/agent_mission_attempt.rs`
 **Agent mission kind**:
 The kind of work an **Agent mission** covers: CRF, an SDTM specification, an
 SDTM programming job, an ADaM specification, an ADaM programming job, TFL, or
-an assignment. It is finer than a **Mission kind**: writing a specification
-and writing the programs that follow it are different work, and the agent is
-set to one of them at a time.
+an assignment. It is the **Mission kind** plus the assignment: writing a
+specification and writing the programs that follow it are different work, and
+the agent is set to one of them at a time — so a mission names the half too.
 An assignment is the one kind that is not a family of work: it is the work of
 changing who is on missions, and its mission code names the missions whose
 **Assignee**s are to be changed — free text, naming a group rather than one
 piece of work.
-_Avoid_: Mission kind — the two are different vocabularies
+_Avoid_: Mission kind — the two are different vocabularies, and only the
+agent's has an assignment
 _Defined in_: `lib/crates/agent/src/domain/agent_mission_kind.rs`
 
 **Mission summary**:

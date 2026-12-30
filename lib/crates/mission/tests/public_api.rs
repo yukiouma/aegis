@@ -34,8 +34,8 @@ fn domain_types_are_nameable_from_crate_root() {
     fn assert_issue_state(_: IssueState) {}
 
     assert_mission_kind(MissionKind::Crf);
-    assert_mission_kind(MissionKind::Sdtm);
-    assert_mission_kind(MissionKind::Adam);
+    assert_mission_kind(MissionKind::SdtmSpec);
+    assert_mission_kind(MissionKind::AdamSpec);
     assert_mission_kind(MissionKind::Tfl);
     assert_mission_role(MissionRole::Dev);
     assert_mission_role(MissionRole::Qc);
@@ -45,6 +45,15 @@ fn domain_types_are_nameable_from_crate_root() {
     let _ = assert_assignee;
     let _ = assert_mission_issue;
     let _ = assert_issue_comment;
+}
+
+#[test]
+fn every_kind_the_domain_knows_is_reachable_from_the_crate_root() {
+    // The list is the one place the kinds are written down, and it is
+    // how a consumer reaches them all.
+    for kind in MissionKind::ALL {
+        let _ = kind.as_str();
+    }
 }
 
 #[test]
@@ -145,7 +154,7 @@ fn api_view_dtos_are_nameable() {
     assert_mission(ApiMissionView {
         id: 1,
         project_code: "p1".into(),
-        mission_kind: ApiMissionKind::Sdtm,
+        mission_kind: ApiMissionKind::SdtmSpec,
         mission_code: "m1".into(),
         mission_description: None,
         assignees: vec![],
@@ -224,7 +233,7 @@ fn api_error_variants_are_nameable() {
     });
     assert_err(MissionApiError::DuplicateMission {
         project_code: "p1".into(),
-        mission_kind: ApiMissionKind::Adam,
+        mission_kind: ApiMissionKind::AdamSpec,
         mission_code: "m1".into(),
     });
     assert_err(MissionApiError::DuplicateAssignee {

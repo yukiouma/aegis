@@ -116,7 +116,7 @@ const MISSIONS = [
   {
     id: 1,
     projectCode: "abc",
-    missionKind: "sdtm",
+    missionKind: "sdtm_spec",
     missionCode: "AE",
     assignees: [
       {
@@ -467,7 +467,7 @@ describe("the project SDTM domain list hands over to the mission assignment page
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
         projectCode: "abc",
-        missionKind: "sdtm",
+        missionKind: "sdtm_spec",
         missions: [
           { missionCode: "DM", missionDescription: "Demographics" },
         ],
@@ -476,7 +476,9 @@ describe("the project SDTM domain list hands over to the mission assignment page
 
     // And the reader is taken to the page once they are made.
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/project/abc/missions/sdtm");
+      expect(router.state.location.pathname).toBe(
+        "/project/abc/missions/sdtm_spec",
+      );
     });
   });
 
@@ -512,13 +514,15 @@ describe("the project SDTM domain list hands over to the mission assignment page
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith("batch_create_missions", {
         projectCode: "abc",
-        missionKind: "sdtm",
+        missionKind: "sdtm_spec",
         missions: [{ missionCode: "DM", missionDescription: "人口统计" }],
       });
     });
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/project/abc/missions/sdtm");
+      expect(router.state.location.pathname).toBe(
+        "/project/abc/missions/sdtm_spec",
+      );
     });
   });
 
@@ -544,7 +548,9 @@ describe("the project SDTM domain list hands over to the mission assignment page
     await userEvent.click(await theMissionAssignmentEntry());
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/project/abc/missions/sdtm");
+      expect(router.state.location.pathname).toBe(
+        "/project/abc/missions/sdtm_spec",
+      );
     });
     expect(
       mockInvoke.mock.calls.some(
@@ -567,7 +573,9 @@ describe("the project SDTM domain list hands over to the mission assignment page
     await userEvent.click(await theMissionAssignmentEntry());
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe("/project/abc/missions/sdtm");
+      expect(router.state.location.pathname).toBe(
+        "/project/abc/missions/sdtm_spec",
+      );
     });
     expect(
       mockInvoke.mock.calls.some(

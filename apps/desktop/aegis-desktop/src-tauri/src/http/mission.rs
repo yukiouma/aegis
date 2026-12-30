@@ -13,8 +13,10 @@ use super::dto::ApiError;
 #[serde(rename_all = "snake_case")]
 pub enum MissionKind {
     Crf,
-    Sdtm,
-    Adam,
+    SdtmSpec,
+    SdtmProgramming,
+    AdamSpec,
+    AdamProgramming,
     Tfl,
 }
 
@@ -434,14 +436,48 @@ mod tests {
     fn mission_kind_serializes_snake_case() {
         assert_eq!(serde_json::to_string(&MissionKind::Crf).unwrap(), "\"crf\"");
         assert_eq!(
-            serde_json::to_string(&MissionKind::Sdtm).unwrap(),
-            "\"sdtm\""
+            serde_json::to_string(&MissionKind::SdtmSpec).unwrap(),
+            "\"sdtm_spec\""
         );
         assert_eq!(
-            serde_json::to_string(&MissionKind::Adam).unwrap(),
-            "\"adam\""
+            serde_json::to_string(&MissionKind::SdtmProgramming).unwrap(),
+            "\"sdtm_programming\""
+        );
+        assert_eq!(
+            serde_json::to_string(&MissionKind::AdamSpec).unwrap(),
+            "\"adam_spec\""
+        );
+        assert_eq!(
+            serde_json::to_string(&MissionKind::AdamProgramming).unwrap(),
+            "\"adam_programming\""
         );
         assert_eq!(serde_json::to_string(&MissionKind::Tfl).unwrap(), "\"tfl\"");
+    }
+
+    #[test]
+    fn mission_kind_parses_back_from_its_written_code() {
+        for (kind, code) in [
+            (MissionKind::Crf, "crf"),
+            (MissionKind::SdtmSpec, "sdtm_spec"),
+            (MissionKind::SdtmProgramming, "sdtm_programming"),
+            (MissionKind::AdamSpec, "adam_spec"),
+            (MissionKind::AdamProgramming, "adam_programming"),
+            (MissionKind::Tfl, "tfl"),
+        ] {
+            let written = serde_json::to_string(&kind).unwrap();
+            assert_eq!(written, format!("\"{code}\""));
+            assert_eq!(
+                serde_json::from_str::<MissionKind>(&written).unwrap(),
+                kind,
+                "what is written is what is read back"
+            );
+        }
+    }
+
+    #[test]
+    fn mission_kind_does_not_parse_the_retired_plain_kinds() {
+        assert!(serde_json::from_str::<MissionKind>("\"sdtm\"").is_err());
+        assert!(serde_json::from_str::<MissionKind>("\"adam\"").is_err());
     }
 
     #[test]

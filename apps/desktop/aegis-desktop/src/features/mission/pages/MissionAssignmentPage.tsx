@@ -129,16 +129,17 @@ export function MissionAssignmentPage() {
    * Where the back control goes.
    *
    * The kind is enough to name the place the reader came from: the CRF
-   * kind from the CRF form list, the SDTM kind from the project SDTM
-   * domain list. The kinds that have no list page of their own go back
-   * to the workspace's dashboard.
+   * kind from the CRF form list, the SDTM specification kind from the
+   * project SDTM domain list — that is where those missions are made.
+   * The kinds that have no list page of their own go back to the
+   * workspace's dashboard.
    */
   const goBack = useCallback(() => {
     if (kind === "crf") {
       navigate({ to: "/project/$projectCode/crf", params: { projectCode } });
       return;
     }
-    if (kind === "sdtm") {
+    if (kind === "sdtm_spec") {
       navigate({ to: "/project/$projectCode/sdtm", params: { projectCode } });
       return;
     }

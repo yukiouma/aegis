@@ -155,7 +155,9 @@ pub async fn get_mission_by_id(
 }
 
 /// `GET /api/mission/by-project/{project_code}` — list missions for a
-/// project. Optional `?kind=crf|sdtm|adam|tfl` filter.
+/// project. Optional
+/// `?kind=crf|sdtm_spec|sdtm_programming|adam_spec|adam_programming|tfl`
+/// filter.
 #[utoipa::path(
     get, path = "/by-project/{project_code}", tag = "mission",
     operation_id = "mission_list_by_project",
@@ -553,7 +555,7 @@ mod tests {
     use async_trait::async_trait;
     use axum::Router;
     use axum::http::{Request, StatusCode as AxStatus};
-    use axum::routing::post;
+    use axum::routing::{get, post};
     use std::sync::{Arc, Mutex};
     use tower::ServiceExt;
 
@@ -583,6 +585,8 @@ mod tests {
         pub last_create: Arc<Mutex<Option<apis::mission::CreateMissionRequest>>>,
         /// Records the batch request body.
         pub last_batch: Arc<Mutex<Option<apis::mission::BatchCreateMissionsRequest>>>,
+        /// Records the request the list-by-project route made.
+        pub last_list: Arc<Mutex<Option<apis::mission::ListMissionsByProjectRequest>>>,
     }
 
     #[async_trait]
@@ -593,11 +597,15 @@ mod tests {
             req: apis::mission::CreateMissionRequest,
         ) -> Result<apis::mission::MissionView, apis::mission::MissionApiError> {
             *self.last_actor.lock().unwrap() = Some(actor.user_code.clone());
-            *self.last_create.lock().unwrap() = Some(req);
+            *self.last_create.lock().unwrap() = Some(req.clone());
             if let Some(err) = self.create_err.clone() {
                 return Err(err);
             }
-            Ok(self.created.clone().unwrap_or_else(sample_mission))
+            let mut view = self.created.clone().unwrap_or_else(sample_mission);
+            // The kind the caller sent is the kind the mission is
+            // made of, the way the server does it.
+            view.mission_kind = req.mission_kind;
+            Ok(view)
         }
         async fn batch_create_missions(
             &self,
@@ -619,9 +627,10 @@ mod tests {
         }
         async fn list_missions_by_project(
             &self,
-            _req: apis::mission::ListMissionsByProjectRequest,
+            req: apis::mission::ListMissionsByProjectRequest,
         ) -> Result<Vec<apis::mission::MissionView>, apis::mission::MissionApiError> {
-            unimplemented!()
+            *self.last_list.lock().unwrap() = Some(req);
+            Ok(vec![sample_mission()])
         }
         async fn list_missions_by_user(
             &self,
@@ -729,12 +738,16 @@ mod tests {
         }
     }
 
-    /// Mount the create and the batch-create routes at the same paths
-    /// the production router uses.
+    /// Mount the create, the batch-create and the list routes at the
+    /// same paths the production router uses.
     fn app(state: AppState) -> Router {
         Router::new()
             .route("/api/mission", post(create_mission))
             .route("/api/mission/batch", post(batch_create_missions))
+            .route(
+                "/api/mission/by-project/{project_code}",
+                get(list_missions_by_project),
+            )
             .with_state(state)
     }
 
@@ -1254,5 +1267,110 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn a_mission_created_with_a_specification_kind_answers_with_that_kind() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let mut body = create_body(None);
+        body["missionKind"] = serde_json::Value::String("sdtm_spec".into());
+
+        let response = app
+            .oneshot(authed("POST", "/api/mission", Some(body)))
+            .await
+            .unwrap();
+
+        // The kind the caller sent is the kind that comes back: it
+        // survives the wire.
+        let (status, json) = read_json(response).await;
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(json["missionKind"], "sdtm_spec");
+    }
+
+    #[tokio::test]
+    async fn listing_by_an_sdtm_specification_kind_passes_the_kind_through() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "GET",
+                "/api/mission/by-project/p1?kind=sdtm_spec",
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+
+        let recorded = svc.last_list.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            recorded.kind,
+            Some(apis::mission::MissionKind::SdtmSpec),
+            "the kind the caller asked for is the kind the service is asked for"
+        );
+    }
+
+    #[tokio::test]
+    async fn listing_by_an_adam_specification_kind_passes_the_kind_through() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "GET",
+                "/api/mission/by-project/p1?kind=adam_spec",
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+
+        let recorded = svc.last_list.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            recorded.kind,
+            Some(apis::mission::MissionKind::AdamSpec),
+            "the kind the caller asked for is the kind the service is asked for"
+        );
+    }
+
+    #[tokio::test]
+    async fn listing_by_the_retired_plain_adam_kind_is_refused() {
+        let state = test_state(MockMissionService::default());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed("GET", "/api/mission/by-project/p1?kind=adam", None))
+            .await
+            .unwrap();
+
+        // The plain kind is not a kind any more, so the call is
+        // refused rather than answered with an empty list.
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
+    }
+
+    #[tokio::test]
+    async fn listing_by_the_retired_plain_sdtm_kind_is_refused() {
+        let state = test_state(MockMissionService::default());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed("GET", "/api/mission/by-project/p1?kind=sdtm", None))
+            .await
+            .unwrap();
+
+        // The plain kind is not a kind any more, so the call is
+        // refused rather than answered with an empty list — an empty
+        // list would say there are no missions of that kind, which is
+        // a different thing from saying the kind does not exist.
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
     }
 }

@@ -174,12 +174,12 @@ describe("the mission assignment page", () => {
   });
 
   it("asks the desktop for the project's missions of the kind", async () => {
-    await renderPage("/project/AEGIS-1/missions/sdtm");
+    await renderPage("/project/AEGIS-1/missions/sdtm_spec");
 
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith("list_missions_by_project", {
         projectCode: "AEGIS-1",
-        kind: "sdtm",
+        kind: "sdtm_spec",
       });
     });
   });
@@ -270,14 +270,14 @@ describe("the mission assignment page", () => {
   });
 
   it("says which kind of mission it is showing", async () => {
-    await renderPage("/project/AEGIS-1/missions/sdtm");
+    await renderPage("/project/AEGIS-1/missions/sdtm_spec");
 
     await waitFor(() => {
       expect(screen.getByText("AE")).toBeInTheDocument();
     });
 
     const chip = document.querySelector(".MuiChip-label");
-    expect(chip).toHaveTextContent("SDTM");
+    expect(chip).toHaveTextContent("SDTM specification");
   });
 
   it("offers a way back to where the reader came from", async () => {
@@ -295,7 +295,7 @@ describe("the mission assignment page", () => {
   });
 
   it("offers a way back to the domain list for the SDTM kind", async () => {
-    const { router } = await renderPage("/project/AEGIS-1/missions/sdtm");
+    const { router } = await renderPage("/project/AEGIS-1/missions/sdtm_spec");
 
     await waitFor(() => {
       expect(screen.getByText("AE")).toBeInTheDocument();
@@ -305,6 +305,49 @@ describe("the mission assignment page", () => {
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/project/AEGIS-1/sdtm");
+    });
+  });
+
+  it("names the ADaM halves it is showing", async () => {
+    await renderPage("/project/AEGIS-1/missions/adam_spec");
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    const chip = document.querySelector(".MuiChip-label");
+    expect(chip).toHaveTextContent("ADaM specification");
+  });
+
+  it("offers a way back to the dashboard for an ADaM kind", async () => {
+    const { router } = await renderPage(
+      "/project/AEGIS-1/missions/adam_programming",
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /^back$/i }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/AEGIS-1/dashboard");
+    });
+  });
+
+  it("offers a way back to the dashboard for a kind with no list page", async () => {
+    const { router } = await renderPage(
+      "/project/AEGIS-1/missions/sdtm_programming",
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /^back$/i }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/AEGIS-1/dashboard");
     });
   });
 
