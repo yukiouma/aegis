@@ -192,8 +192,18 @@ export const zhCN = {
 
   'nav.management': '管理',
   'nav.management.users': '用户',
+  'nav.management.workload': '工作量',
   'nav.agent': '智能体',
   'common.retry': '重试',
+
+  'workload.title': '工作量',
+  'workload.showMission': '任务工作量',
+  'workload.showLeader': '负责人工作量',
+  'workload.series.mission': '任务工作量',
+  'workload.series.leader': '负责人工作量',
+  'workload.empty.none': '目前没有人承担任务。',
+  'workload.empty.select': '打开一种工作量，看看谁在承担任务。',
+  'workload.loadFailed': '加载工作量失败：{message}',
   'user.empty': '暂无用户',
   'user.noMatches': '无匹配用户',
   'user.loadFailed': '加载用户失败：{message}',

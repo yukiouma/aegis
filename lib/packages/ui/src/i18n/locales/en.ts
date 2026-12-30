@@ -200,8 +200,18 @@ export const en = {
 
   'nav.management': 'Management',
   'nav.management.users': 'Users',
+  'nav.management.workload': 'Workload',
   'nav.agent': 'Agent',
   'common.retry': 'Retry',
+
+  'workload.title': 'Workload',
+  'workload.showMission': 'Mission workload',
+  'workload.showLeader': 'Leader workload',
+  'workload.series.mission': 'Mission workload',
+  'workload.series.leader': 'Leader workload',
+  'workload.empty.none': 'Nobody is carrying anything yet.',
+  'workload.empty.select': 'Switch on a workload to see who is carrying it.',
+  'workload.loadFailed': 'Failed to load the workload: {message}',
   'user.empty': 'No users yet',
   'user.noMatches': 'No matching users',
   'user.loadFailed': 'Failed to load users: {message}',

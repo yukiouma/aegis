@@ -176,6 +176,26 @@ describe("AppLayout (role-based menu visibility)", () => {
     expect(await screen.findByText("Agent")).toBeInTheDocument();
   });
 
+  it("holds the workload entry under the management section", async () => {
+    mockUser("admin");
+    await renderRoot(["/"]);
+
+    await userEvent.click(await screen.findByText("Management"));
+
+    expect(await screen.findByText("Users")).toBeInTheDocument();
+    expect(await screen.findByText("Workload")).toBeInTheDocument();
+  });
+
+  it("opens the workload page from the management section's workload entry", async () => {
+    mockUser("root");
+    const { router } = await renderRoot(["/"]);
+
+    await userEvent.click(await screen.findByText("Management"));
+    await userEvent.click(await screen.findByText("Workload"));
+
+    expect(router.state.location.pathname).toBe("/management/workload");
+  });
+
   it("opens the agent hub from the management section's agent entry", async () => {
     mockUser("admin");
     const { router } = await renderRoot(["/"]);

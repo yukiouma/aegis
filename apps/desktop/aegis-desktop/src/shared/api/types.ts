@@ -124,6 +124,19 @@ export interface UpdateUserBody {
   active?: boolean;
 }
 
+// Workload
+//
+// The workload of one user. Two kinds of work are counted: the
+// mission workload — the CRF forms the user is waiting on — and the
+// leader workload — the projects the user leads. Both are counts of
+// units, never of hours.
+export interface UserWorkload {
+  userCode: string;
+  userName: string;
+  missionWorkload: number;
+  leaderWorkload: number;
+}
+
 // Product
 // (Product DTOs were removed from the server alongside the retired
 //  Product aggregate; the desktop wire mirrors were dropped with it.)

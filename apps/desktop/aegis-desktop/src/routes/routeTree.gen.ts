@@ -25,6 +25,7 @@ import { Route as AuthedLayoutAgentIndexRouteImport } from './_authed/_layout/ag
 import { Route as AuthedLayoutAgentCredentialsRouteImport } from './_authed/_layout/agent/credentials'
 import { Route as AuthedLayoutAgentToolsRouteImport } from './_authed/_layout/agent/tools'
 import { Route as AuthedLayoutManagementUsersRouteImport } from './_authed/_layout/management/users'
+import { Route as AuthedLayoutManagementWorkloadRouteImport } from './_authed/_layout/management/workload'
 import { Route as AuthedLayoutReferencesIndexRouteImport } from './_authed/_layout/references/index'
 import { Route as AuthedLayoutTemplatesIndexRouteImport } from './_authed/_layout/templates/index'
 import { Route as AuthedLayoutTerminologyAdamRouteImport } from './_authed/_layout/terminology/adam'
@@ -135,6 +136,12 @@ const AuthedLayoutManagementUsersRoute =
   AuthedLayoutManagementUsersRouteImport.update({
     id: '/users',
     path: '/users',
+    getParentRoute: () => AuthedLayoutManagementRouteRoute,
+  } as any)
+const AuthedLayoutManagementWorkloadRoute =
+  AuthedLayoutManagementWorkloadRouteImport.update({
+    id: '/workload',
+    path: '/workload',
     getParentRoute: () => AuthedLayoutManagementRouteRoute,
   } as any)
 const AuthedLayoutReferencesIndexRoute =
@@ -326,6 +333,7 @@ export interface FileRoutesByFullPath {
   '/agent/credentials': typeof AuthedLayoutAgentCredentialsRoute
   '/agent/tools': typeof AuthedLayoutAgentToolsRoute
   '/management/users': typeof AuthedLayoutManagementUsersRoute
+  '/management/workload': typeof AuthedLayoutManagementWorkloadRoute
   '/terminology/adam': typeof AuthedLayoutTerminologyAdamRoute
   '/terminology/import': typeof AuthedLayoutTerminologyImportRoute
   '/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
@@ -369,6 +377,7 @@ export interface FileRoutesByTo {
   '/agent/credentials': typeof AuthedLayoutAgentCredentialsRoute
   '/agent/tools': typeof AuthedLayoutAgentToolsRoute
   '/management/users': typeof AuthedLayoutManagementUsersRoute
+  '/management/workload': typeof AuthedLayoutManagementWorkloadRoute
   '/terminology/adam': typeof AuthedLayoutTerminologyAdamRoute
   '/terminology/import': typeof AuthedLayoutTerminologyImportRoute
   '/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
@@ -417,6 +426,7 @@ export interface FileRoutesById {
   '/_authed/_layout/agent/credentials': typeof AuthedLayoutAgentCredentialsRoute
   '/_authed/_layout/agent/tools': typeof AuthedLayoutAgentToolsRoute
   '/_authed/_layout/management/users': typeof AuthedLayoutManagementUsersRoute
+  '/_authed/_layout/management/workload': typeof AuthedLayoutManagementWorkloadRoute
   '/_authed/_layout/terminology/adam': typeof AuthedLayoutTerminologyAdamRoute
   '/_authed/_layout/terminology/import': typeof AuthedLayoutTerminologyImportRoute
   '/_authed/_layout/terminology/sdtm': typeof AuthedLayoutTerminologySdtmRoute
@@ -464,6 +474,7 @@ export interface FileRouteTypes {
     | '/agent/credentials'
     | '/agent/tools'
     | '/management/users'
+    | '/management/workload'
     | '/terminology/adam'
     | '/terminology/import'
     | '/terminology/sdtm'
@@ -507,6 +518,7 @@ export interface FileRouteTypes {
     | '/agent/credentials'
     | '/agent/tools'
     | '/management/users'
+    | '/management/workload'
     | '/terminology/adam'
     | '/terminology/import'
     | '/terminology/sdtm'
@@ -554,6 +566,7 @@ export interface FileRouteTypes {
     | '/_authed/_layout/agent/credentials'
     | '/_authed/_layout/agent/tools'
     | '/_authed/_layout/management/users'
+    | '/_authed/_layout/management/workload'
     | '/_authed/_layout/terminology/adam'
     | '/_authed/_layout/terminology/import'
     | '/_authed/_layout/terminology/sdtm'
@@ -705,6 +718,13 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/management/users'
       preLoaderRoute: typeof AuthedLayoutManagementUsersRouteImport
+      parentRoute: typeof AuthedLayoutManagementRouteRoute
+    }
+    '/_authed/_layout/management/workload': {
+      id: '/_authed/_layout/management/workload'
+      path: '/workload'
+      fullPath: '/management/workload'
+      preLoaderRoute: typeof AuthedLayoutManagementWorkloadRouteImport
       parentRoute: typeof AuthedLayoutManagementRouteRoute
     }
     '/_authed/_layout/references/': {
@@ -942,11 +962,13 @@ const AuthedLayoutAgentRouteRouteWithChildren =
 
 interface AuthedLayoutManagementRouteRouteChildren {
   AuthedLayoutManagementUsersRoute: typeof AuthedLayoutManagementUsersRoute
+  AuthedLayoutManagementWorkloadRoute: typeof AuthedLayoutManagementWorkloadRoute
 }
 
 const AuthedLayoutManagementRouteRouteChildren: AuthedLayoutManagementRouteRouteChildren =
   {
     AuthedLayoutManagementUsersRoute: AuthedLayoutManagementUsersRoute,
+    AuthedLayoutManagementWorkloadRoute: AuthedLayoutManagementWorkloadRoute,
   }
 
 const AuthedLayoutManagementRouteRouteWithChildren =

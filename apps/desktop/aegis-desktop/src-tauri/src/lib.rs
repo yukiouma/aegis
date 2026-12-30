@@ -85,6 +85,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             commands::user::get_user_by_code,
             commands::user::current_user,
             commands::user::update_user,
+            commands::workload::list_user_workload,
             // project
             commands::project::create_project,
             commands::project::list_projects,

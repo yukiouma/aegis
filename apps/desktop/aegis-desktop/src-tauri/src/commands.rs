@@ -15,6 +15,7 @@ pub mod updater;
 pub mod user;
 pub mod user_credential;
 pub mod webview_log;
+pub mod workload;
 
 #[cfg(test)]
 pub mod test_support;
