@@ -15,6 +15,7 @@ members = [
     "lib/crates/terminology",
     "lib/crates/user",
     "lib/crates/windows-utils",
+    "lib/crates/workload",
 ]
 resolver = "3"
 
