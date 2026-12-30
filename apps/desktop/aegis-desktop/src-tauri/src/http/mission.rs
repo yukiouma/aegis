@@ -15,7 +15,8 @@ pub enum MissionKind {
     Crf,
     SdtmSpec,
     SdtmProgramming,
-    Adam,
+    AdamSpec,
+    AdamProgramming,
     Tfl,
 }
 
@@ -443,8 +444,12 @@ mod tests {
             "\"sdtm_programming\""
         );
         assert_eq!(
-            serde_json::to_string(&MissionKind::Adam).unwrap(),
-            "\"adam\""
+            serde_json::to_string(&MissionKind::AdamSpec).unwrap(),
+            "\"adam_spec\""
+        );
+        assert_eq!(
+            serde_json::to_string(&MissionKind::AdamProgramming).unwrap(),
+            "\"adam_programming\""
         );
         assert_eq!(serde_json::to_string(&MissionKind::Tfl).unwrap(), "\"tfl\"");
     }

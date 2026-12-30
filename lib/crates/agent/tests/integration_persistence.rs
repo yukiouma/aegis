@@ -99,10 +99,14 @@ async fn drop_the_live_schema(pool: &PgPool) {
 
 /// The migration that renamed the SDTM assignment, named by the
 /// description its file carries.
-const RENAME_DESCRIPTION: &str = "rename_the_sdtm_assignment_agent_mission";
+const RENAME_SDTM: &str = "rename_the_sdtm_assignment_agent_mission";
 
-/// The version of the migration that renamed the SDTM assignment.
-fn the_rename_version() -> i64 {
+/// The migration that renamed the ADaM assignment, named by the
+/// description its file carries.
+const RENAME_ADAM: &str = "rename_the_adam_assignment_agent_mission";
+
+/// The version of the migration with the given description.
+fn the_version_of(description: &str) -> i64 {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     for entry in fs::read_dir(&source).expect("read the migrations directory") {
         let name = entry
@@ -110,7 +114,7 @@ fn the_rename_version() -> i64 {
             .file_name()
             .to_string_lossy()
             .into_owned();
-        if name.contains(RENAME_DESCRIPTION) {
+        if name.contains(description) {
             return name
                 .split('_')
                 .next()
@@ -119,21 +123,21 @@ fn the_rename_version() -> i64 {
                 .expect("a migration file starts with its version");
         }
     }
-    panic!("the crate should own the migration that renames the SDTM assignment");
+    panic!("the crate should own the migration named {description}");
 }
 
-/// The migrations that came before the rename, staged in a directory
+/// The migrations that came before the named one, staged in a directory
 /// of their own.
 ///
-/// The rename is only observable against rows that were written before
-/// it ran, so the test has to apply the earlier migrations, write an
+/// A rename is only observable against rows that were written before it
+/// ran, so the test has to apply the earlier migrations, write an
 /// assignment in the old shape, and then let the rename run over it.
-fn migrations_before_the_rename() -> PathBuf {
+fn migrations_before(description: &str) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     let staging = std::env::temp_dir().join(format!("agent-before-the-rename-{}", unique_suffix()));
     fs::create_dir_all(&staging).expect("create the staging directory");
 
-    let rename = the_rename_version();
+    let rename = the_version_of(description);
     for entry in fs::read_dir(&source).expect("read the migrations directory") {
         let path = entry.expect("read a migration entry").path();
         let name = path
@@ -1843,7 +1847,7 @@ async fn the_assignment_recorded_under_the_retired_sdtm_name_is_found_under_the_
     drop_the_live_schema(&pool).await;
 
     // The migrations as they were before the rename.
-    let staging = migrations_before_the_rename();
+    let staging = migrations_before(RENAME_SDTM);
     sqlx::migrate::Migrator::new(staging.as_path())
         .await
         .expect("resolve the earlier migrations")
@@ -1934,7 +1938,7 @@ async fn the_rename_leaves_an_assignment_that_is_already_under_the_new_name_alon
 
     drop_the_live_schema(&pool).await;
 
-    let staging = migrations_before_the_rename();
+    let staging = migrations_before(RENAME_SDTM);
     sqlx::migrate::Migrator::new(staging.as_path())
         .await
         .expect("resolve the earlier migrations")
@@ -1974,6 +1978,148 @@ async fn the_rename_leaves_an_assignment_that_is_already_under_the_new_name_alon
     .await
     .expect("read the assignments back");
     assert_eq!(codes, vec!["sdtm".to_string(), "sdtm_spec".to_string()]);
+
+    let _ = fs::remove_dir_all(&staging);
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_assignment_recorded_under_the_retired_adam_name_is_found_under_the_new_one() {
+    let _ = dotenvy::dotenv();
+    let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "AEGIS_TEST_DATABASE_URL must be set (or present in .env at the workspace root) \
+             to run --ignored tests"
+        )
+    });
+    let pool = PgPool::connect(&url)
+        .await
+        .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
+
+    drop_the_live_schema(&pool).await;
+
+    // The migrations as they were before the ADaM rename.
+    let staging = migrations_before(RENAME_ADAM);
+    sqlx::migrate::Migrator::new(staging.as_path())
+        .await
+        .expect("resolve the earlier migrations")
+        .run(&pool)
+        .await
+        .expect("apply the migrations that came before the ADaM rename");
+
+    sqlx::query(
+        "INSERT INTO agent_custom_agents (code, description, preamble) \
+         VALUES ('mission-assignor', 'the staffing agent', 'staff them')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the custom agent");
+    sqlx::query(
+        "INSERT INTO agent_conversations (id, owner_code) \
+         VALUES ('22222222-2222-2222-2222-222222222222', 'alice')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the conversation");
+
+    // The assignment, recorded under the retired name.
+    sqlx::query(
+        "INSERT INTO agent_missions (id, project_code, mission_kind, mission_code) \
+         VALUES ('11111111-1111-1111-1111-111111111111', 'AEGIS-SPLIT', 'assignment', 'adam')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the assignment in the old shape");
+    sqlx::query(
+        "INSERT INTO agent_mission_attempts \
+         (id, agent_mission_id, owner, custom_agent_code, conversation_id) \
+         VALUES ('33333333-3333-3333-3333-333333333333', \
+                 '11111111-1111-1111-1111-111111111111', 'system', \
+                 'mission-assignor', '22222222-2222-2222-2222-222222222222')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the attempt on it");
+
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("apply the rename");
+
+    let code: String = sqlx::query_scalar(
+        "SELECT mission_code FROM agent_missions \
+         WHERE project_code = 'AEGIS-SPLIT' AND mission_kind = 'assignment'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("read the assignment back");
+    assert_eq!(code, "adam_spec");
+
+    // And the conversation the leader had about it is still there.
+    let conversation: String = sqlx::query_scalar(
+        "SELECT conversation_id::text FROM agent_mission_attempts \
+         WHERE agent_mission_id = '11111111-1111-1111-1111-111111111111'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("read the attempt back");
+    assert_eq!(conversation, "22222222-2222-2222-2222-222222222222");
+
+    let _ = fs::remove_dir_all(&staging);
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_adam_rename_leaves_an_assignment_that_is_already_under_the_new_name_alone() {
+    let _ = dotenvy::dotenv();
+    let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
+        panic!(
+            "AEGIS_TEST_DATABASE_URL must be set (or present in .env at the workspace root) \
+             to run --ignored tests"
+        )
+    });
+    let pool = PgPool::connect(&url)
+        .await
+        .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
+
+    drop_the_live_schema(&pool).await;
+
+    let staging = migrations_before(RENAME_ADAM);
+    sqlx::migrate::Migrator::new(staging.as_path())
+        .await
+        .expect("resolve the earlier migrations")
+        .run(&pool)
+        .await
+        .expect("apply the migrations that came before the ADaM rename");
+
+    sqlx::query(
+        "INSERT INTO agent_missions (id, project_code, mission_kind, mission_code) \
+         VALUES ('11111111-1111-1111-1111-111111111111', 'AEGIS-SPLIT', 'assignment', 'adam')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the assignment in the old shape");
+    sqlx::query(
+        "INSERT INTO agent_missions (id, project_code, mission_kind, mission_code) \
+         VALUES ('44444444-4444-4444-4444-444444444444', 'AEGIS-SPLIT', 'assignment', 'adam_spec')",
+    )
+    .execute(&pool)
+    .await
+    .expect("write the assignment under the new name");
+
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("apply the rename");
+
+    let codes: Vec<String> = sqlx::query_scalar(
+        "SELECT mission_code FROM agent_missions \
+         WHERE project_code = 'AEGIS-SPLIT' AND mission_kind = 'assignment' ORDER BY mission_code",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("read the assignments back");
+    assert_eq!(codes, vec!["adam".to_string(), "adam_spec".to_string()]);
 
     let _ = fs::remove_dir_all(&staging);
 }

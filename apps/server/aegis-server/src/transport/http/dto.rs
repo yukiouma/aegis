@@ -2467,15 +2467,16 @@ pub struct CrfFragmentQuery {
 // owning project — there is no separate role gate.
 
 /// Wire enum mirroring [`apis::mission::MissionKind`]. JSON spelling
-/// is `snake_case` (`crf`, `sdtm_spec`, `sdtm_programming`, `adam`,
-/// `tfl`).
+/// is `snake_case` (`crf`, `sdtm_spec`, `sdtm_programming`,
+/// `adam_spec`, `adam_programming`, `tfl`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MissionKind {
     Crf,
     SdtmSpec,
     SdtmProgramming,
-    Adam,
+    AdamSpec,
+    AdamProgramming,
     Tfl,
 }
 
@@ -2485,7 +2486,8 @@ impl From<apis::mission::MissionKind> for MissionKind {
             apis::mission::MissionKind::Crf => Self::Crf,
             apis::mission::MissionKind::SdtmSpec => Self::SdtmSpec,
             apis::mission::MissionKind::SdtmProgramming => Self::SdtmProgramming,
-            apis::mission::MissionKind::Adam => Self::Adam,
+            apis::mission::MissionKind::AdamSpec => Self::AdamSpec,
+            apis::mission::MissionKind::AdamProgramming => Self::AdamProgramming,
             apis::mission::MissionKind::Tfl => Self::Tfl,
         }
     }
@@ -2497,7 +2499,8 @@ impl From<MissionKind> for apis::mission::MissionKind {
             MissionKind::Crf => apis::mission::MissionKind::Crf,
             MissionKind::SdtmSpec => apis::mission::MissionKind::SdtmSpec,
             MissionKind::SdtmProgramming => apis::mission::MissionKind::SdtmProgramming,
-            MissionKind::Adam => apis::mission::MissionKind::Adam,
+            MissionKind::AdamSpec => apis::mission::MissionKind::AdamSpec,
+            MissionKind::AdamProgramming => apis::mission::MissionKind::AdamProgramming,
             MissionKind::Tfl => apis::mission::MissionKind::Tfl,
         }
     }

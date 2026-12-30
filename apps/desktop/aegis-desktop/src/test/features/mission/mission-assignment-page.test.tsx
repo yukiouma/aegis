@@ -308,6 +308,33 @@ describe("the mission assignment page", () => {
     });
   });
 
+  it("names the ADaM halves it is showing", async () => {
+    await renderPage("/project/AEGIS-1/missions/adam_spec");
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    const chip = document.querySelector(".MuiChip-label");
+    expect(chip).toHaveTextContent("ADaM specification");
+  });
+
+  it("offers a way back to the dashboard for an ADaM kind", async () => {
+    const { router } = await renderPage(
+      "/project/AEGIS-1/missions/adam_programming",
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("AE")).toBeInTheDocument();
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: /^back$/i }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/project/AEGIS-1/dashboard");
+    });
+  });
+
   it("offers a way back to the dashboard for a kind with no list page", async () => {
     const { router } = await renderPage(
       "/project/AEGIS-1/missions/sdtm_programming",

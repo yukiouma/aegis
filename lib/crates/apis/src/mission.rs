@@ -24,7 +24,8 @@ pub enum MissionKind {
     Crf,
     SdtmSpec,
     SdtmProgramming,
-    Adam,
+    AdamSpec,
+    AdamProgramming,
     Tfl,
 }
 
@@ -35,7 +36,8 @@ impl FromStr for MissionKind {
             "crf" => Ok(MissionKind::Crf),
             "sdtm_spec" => Ok(MissionKind::SdtmSpec),
             "sdtm_programming" => Ok(MissionKind::SdtmProgramming),
-            "adam" => Ok(MissionKind::Adam),
+            "adam_spec" => Ok(MissionKind::AdamSpec),
+            "adam_programming" => Ok(MissionKind::AdamProgramming),
             "tfl" => Ok(MissionKind::Tfl),
             other => Err(MissionApiError::Validation(format!(
                 "unknown mission kind: {}",

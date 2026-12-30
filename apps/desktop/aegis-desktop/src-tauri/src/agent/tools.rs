@@ -220,8 +220,9 @@ pub fn list_missions_by_project(app_state: Arc<SharedAppState>) -> ToolSpec {
                 "kind": {
                     "type": "string",
                     "description": "The mission kind to narrow the list to: crf, \
-                                    sdtm_spec, sdtm_programming, adam or tfl. \
-                                    Leave it out for every kind."
+                                    sdtm_spec, sdtm_programming, adam_spec, \
+                                    adam_programming or tfl. Leave it out for \
+                                    every kind."
                 }
             },
             "required": ["projectCode"]

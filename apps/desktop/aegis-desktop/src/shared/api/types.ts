@@ -795,7 +795,8 @@ export type MissionKind =
   | "crf"
   | "sdtm_spec"
   | "sdtm_programming"
-  | "adam"
+  | "adam_spec"
+  | "adam_programming"
   | "tfl";
 export type MissionRole = "dev" | "qc";
 

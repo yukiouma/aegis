@@ -306,7 +306,8 @@ impl From<ApiKind> for crate::domain::MissionKind {
             ApiKind::Crf => crate::domain::MissionKind::Crf,
             ApiKind::SdtmSpec => crate::domain::MissionKind::SdtmSpec,
             ApiKind::SdtmProgramming => crate::domain::MissionKind::SdtmProgramming,
-            ApiKind::Adam => crate::domain::MissionKind::Adam,
+            ApiKind::AdamSpec => crate::domain::MissionKind::AdamSpec,
+            ApiKind::AdamProgramming => crate::domain::MissionKind::AdamProgramming,
             ApiKind::Tfl => crate::domain::MissionKind::Tfl,
         }
     }
@@ -318,7 +319,8 @@ impl From<crate::domain::MissionKind> for ApiKind {
             crate::domain::MissionKind::Crf => ApiKind::Crf,
             crate::domain::MissionKind::SdtmSpec => ApiKind::SdtmSpec,
             crate::domain::MissionKind::SdtmProgramming => ApiKind::SdtmProgramming,
-            crate::domain::MissionKind::Adam => ApiKind::Adam,
+            crate::domain::MissionKind::AdamSpec => ApiKind::AdamSpec,
+            crate::domain::MissionKind::AdamProgramming => ApiKind::AdamProgramming,
             crate::domain::MissionKind::Tfl => ApiKind::Tfl,
         }
     }

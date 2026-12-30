@@ -23,7 +23,8 @@ export const MISSION_KINDS: readonly MissionKind[] = [
   "crf",
   "sdtm_spec",
   "sdtm_programming",
-  "adam",
+  "adam_spec",
+  "adam_programming",
   "tfl",
 ];
 

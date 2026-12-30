@@ -155,7 +155,8 @@ pub async fn get_mission_by_id(
 }
 
 /// `GET /api/mission/by-project/{project_code}` — list missions for a
-/// project. Optional `?kind=crf|sdtm_spec|sdtm_programming|adam|tfl`
+/// project. Optional
+/// `?kind=crf|sdtm_spec|sdtm_programming|adam_spec|adam_programming|tfl`
 /// filter.
 #[utoipa::path(
     get, path = "/by-project/{project_code}", tag = "mission",
@@ -1286,6 +1287,47 @@ mod tests {
             Some(apis::mission::MissionKind::SdtmSpec),
             "the kind the caller asked for is the kind the service is asked for"
         );
+    }
+
+    #[tokio::test]
+    async fn listing_by_an_adam_specification_kind_passes_the_kind_through() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed(
+                "GET",
+                "/api/mission/by-project/p1?kind=adam_spec",
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), AxStatus::OK);
+
+        let recorded = svc.last_list.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            recorded.kind,
+            Some(apis::mission::MissionKind::AdamSpec),
+            "the kind the caller asked for is the kind the service is asked for"
+        );
+    }
+
+    #[tokio::test]
+    async fn listing_by_the_retired_plain_adam_kind_is_refused() {
+        let state = test_state(MockMissionService::default());
+        let app = app(state);
+
+        let response = app
+            .oneshot(authed("GET", "/api/mission/by-project/p1?kind=adam", None))
+            .await
+            .unwrap();
+
+        // The plain kind is not a kind any more, so the call is
+        // refused rather than answered with an empty list.
+        let (status, body) = read_json(response).await;
+        assert_eq!(status, AxStatus::BAD_REQUEST);
+        assert_eq!(body["code"], "validation_failed");
     }
 
     #[tokio::test]

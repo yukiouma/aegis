@@ -10,14 +10,15 @@ use super::error::DomainError;
 /// Writing a specification and writing the programs that follow it are
 /// different work, and the people on them are different people, so SDTM
 /// and ADaM each split into a specification and a programming job.
-/// There is no plain "sdtm" mission: a mission always says which half
-/// of the work it stands for.
+/// There is no plain "sdtm" mission and no plain "adam" mission: a
+/// mission always says which half of the work it stands for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MissionKind {
     Crf,
     SdtmSpec,
     SdtmProgramming,
-    Adam,
+    AdamSpec,
+    AdamProgramming,
     Tfl,
 }
 
@@ -39,7 +40,8 @@ impl MissionKind {
         Self::Crf,
         Self::SdtmSpec,
         Self::SdtmProgramming,
-        Self::Adam,
+        Self::AdamSpec,
+        Self::AdamProgramming,
         Self::Tfl,
     ];
 
@@ -48,7 +50,8 @@ impl MissionKind {
             MissionKind::Crf => "crf",
             MissionKind::SdtmSpec => "sdtm_spec",
             MissionKind::SdtmProgramming => "sdtm_programming",
-            MissionKind::Adam => "adam",
+            MissionKind::AdamSpec => "adam_spec",
+            MissionKind::AdamProgramming => "adam_programming",
             MissionKind::Tfl => "tfl",
         }
     }
@@ -69,7 +72,8 @@ impl FromStr for MissionKind {
             "crf" => Ok(MissionKind::Crf),
             "sdtm_spec" => Ok(MissionKind::SdtmSpec),
             "sdtm_programming" => Ok(MissionKind::SdtmProgramming),
-            "adam" => Ok(MissionKind::Adam),
+            "adam_spec" => Ok(MissionKind::AdamSpec),
+            "adam_programming" => Ok(MissionKind::AdamProgramming),
             "tfl" => Ok(MissionKind::Tfl),
             other => Err(DomainError::UnknownMissionKind(other.to_string())),
         }

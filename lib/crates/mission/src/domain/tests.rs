@@ -33,6 +33,12 @@ fn mission_kind_refuses_the_retired_plain_sdtm() {
 }
 
 #[test]
+fn mission_kind_refuses_the_retired_plain_adam() {
+    // The same for ADaM.
+    assert!(MissionKind::try_from("adam").is_err());
+}
+
+#[test]
 fn the_sdtm_halves_are_the_kinds_the_domain_knows() {
     let kinds: Vec<&str> = MissionKind::ALL.iter().map(|kind| kind.as_str()).collect();
     assert!(kinds.contains(&"sdtm_spec"));

@@ -499,7 +499,7 @@ async fn delete_mission_requires_leader() {
             },
             CreateMission {
                 project_code: "p1".into(),
-                mission_kind: MissionKind::Adam,
+                mission_kind: MissionKind::AdamSpec,
                 mission_code: "a1".into(),
                 mission_description: None,
                 assignees: vec![],

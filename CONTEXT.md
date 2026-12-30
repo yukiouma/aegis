@@ -80,10 +80,11 @@ _Defined in_: `lib/crates/mission/src/domain/mission.rs`
 
 **Mission kind**:
 The kind of work a **mission** covers: CRF, an SDTM specification, an SDTM
-programming job, ADaM, or TFL. A mission is identified by its project, its
-kind, and its code. Writing a specification and writing the programs that
-follow it are different work, and the people on them are different people,
-so SDTM names two kinds rather than one.
+programming job, an ADaM specification, an ADaM programming job, or TFL. A
+mission is identified by its project, its kind, and its code. Writing a
+specification and writing the programs that follow it are different work,
+and the people on them are different people, so SDTM and ADaM each name two
+kinds rather than one.
 _Avoid_: Mission type, Work type
 _Defined in_: `lib/crates/mission/src/domain/mission_kind.rs`
 
