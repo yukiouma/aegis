@@ -13,13 +13,6 @@ fn mission_kind_round_trip() {
 }
 
 #[test]
-fn mission_kind_writes_itself_as_its_written_code() {
-    for kind in MissionKind::ALL {
-        assert_eq!(kind.to_string(), kind.as_str());
-    }
-}
-
-#[test]
 fn mission_kind_unknown_rejected() {
     let err = MissionKind::try_from("not_a_kind").unwrap_err();
     assert!(matches!(err, DomainError::UnknownMissionKind(ref s) if s == "not_a_kind"));
@@ -36,13 +29,6 @@ fn mission_kind_refuses_the_retired_plain_sdtm() {
 fn mission_kind_refuses_the_retired_plain_adam() {
     // The same for ADaM.
     assert!(MissionKind::try_from("adam").is_err());
-}
-
-#[test]
-fn the_sdtm_halves_are_the_kinds_the_domain_knows() {
-    let kinds: Vec<&str> = MissionKind::ALL.iter().map(|kind| kind.as_str()).collect();
-    assert!(kinds.contains(&"sdtm_spec"));
-    assert!(kinds.contains(&"sdtm_programming"));
 }
 
 #[test]

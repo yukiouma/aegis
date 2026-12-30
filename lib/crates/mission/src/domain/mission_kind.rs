@@ -27,10 +27,11 @@ impl MissionKind {
     ///
     /// The kinds are named in more than one place in this file — the
     /// enum names them, this list holds them, and the spelling of
-    /// each is written out twice more. This list is the one the tests
-    /// that pin the kinds and the schema that has to agree with them
-    /// read, so that the kinds the domain knows and the kinds the
-    /// database allows are one set.
+    /// each is written out twice more. This list is what the test
+    /// that pins the kinds reads, and what the schema's check is
+    /// compared against: the kinds the domain knows and the kinds the
+    /// database allows are one set because a test says so, not
+    /// because this list says so.
     ///
     /// A kind added to the enum goes here too. Rust cannot ask an
     /// enum how many variants it has, so nothing but this list joins

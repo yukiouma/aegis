@@ -6,7 +6,7 @@
 //! `/api/domain-model`, which is the standard the project copies from.
 //!
 //! The domain carries no assignee: assignees live on the `Mission`
-//! aggregate, keyed by `(project, kind = "sdtm", missionCode =
+//! aggregate, keyed by `(project, kind = "sdtm_spec", missionCode =
 //! domainCode)`. See `features/mission` on the TS side.
 
 use chrono::{DateTime, Utc};

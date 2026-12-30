@@ -455,8 +455,29 @@ mod tests {
     }
 
     #[test]
-    fn mission_kind_does_not_parse_the_retired_plain_sdtm() {
+    fn mission_kind_parses_back_from_its_written_code() {
+        for (kind, code) in [
+            (MissionKind::Crf, "crf"),
+            (MissionKind::SdtmSpec, "sdtm_spec"),
+            (MissionKind::SdtmProgramming, "sdtm_programming"),
+            (MissionKind::AdamSpec, "adam_spec"),
+            (MissionKind::AdamProgramming, "adam_programming"),
+            (MissionKind::Tfl, "tfl"),
+        ] {
+            let written = serde_json::to_string(&kind).unwrap();
+            assert_eq!(written, format!("\"{code}\""));
+            assert_eq!(
+                serde_json::from_str::<MissionKind>(&written).unwrap(),
+                kind,
+                "what is written is what is read back"
+            );
+        }
+    }
+
+    #[test]
+    fn mission_kind_does_not_parse_the_retired_plain_kinds() {
         assert!(serde_json::from_str::<MissionKind>("\"sdtm\"").is_err());
+        assert!(serde_json::from_str::<MissionKind>("\"adam\"").is_err());
     }
 
     #[test]

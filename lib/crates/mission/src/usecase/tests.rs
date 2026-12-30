@@ -366,6 +366,46 @@ async fn batch_create_missions_refuses_a_code_repeated_in_the_batch() {
 }
 
 #[tokio::test]
+async fn the_duplicate_mission_error_names_the_kind_the_way_a_caller_would_type_it() {
+    let uc = usecase();
+    uc.create_mission(
+        &Actor {
+            user_code: "alice".into(),
+        },
+        CreateMission {
+            project_code: "p1".into(),
+            mission_kind: MissionKind::SdtmSpec,
+            mission_code: "DM".into(),
+            mission_description: None,
+            assignees: vec![],
+        },
+    )
+    .await
+    .expect("the first mission is made");
+
+    let err = uc
+        .batch_create_missions(
+            &Actor {
+                user_code: "alice".into(),
+            },
+            BatchCreateMissions {
+                project_code: "p1".into(),
+                mission_kind: MissionKind::SdtmSpec,
+                missions: vec![batch_mission("DM", None)],
+            },
+        )
+        .await
+        .unwrap_err();
+
+    // The kind is named as the caller wrote it, not as the Rust
+    // variant is spelled.
+    assert!(
+        err.to_string().contains("sdtm_spec"),
+        "the error should name the kind the way a caller would type it, got: {err}"
+    );
+}
+
+#[tokio::test]
 async fn batch_create_missions_refuses_a_code_already_taken() {
     let uc = usecase();
     uc.create_mission(

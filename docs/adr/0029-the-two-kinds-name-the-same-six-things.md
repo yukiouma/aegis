@@ -7,11 +7,11 @@ to be coarser — CRF, SDTM, ADaM or TFL — and there were a plain "sdtm"
 mission and a plain "adam" mission. There is no longer either, on the wire
 or in the database.
 
-This amends [ADR 0024](0024-the-agent-mission-is-stored.md), which amended
-[ADR 0027](0027-the-assignment-is-an-agent-mission-kind.md) in turn. Both
-records are still right about what they said at the time. The reason they
-gave for the two sets differing does not reach a mission, and that is why
-the sets no longer differ.
+This amends [ADR 0024](0024-the-agent-mission-is-stored.md) and
+[ADR 0027](0027-the-assignment-is-an-agent-mission-kind.md), which amended
+it in turn. Both records are still right about what they said at the time.
+The reason they gave for the two sets differing does not reach a mission,
+and that is why the sets no longer differ.
 
 **Why.** [ADR 0024](0024-the-agent-mission-is-stored.md) made the agent's
 kind finer than the mission's for one reason: the agent is set to one half
@@ -57,6 +57,14 @@ so the mission is the work of authoring it, and the programs that follow
 are the half the application does not hold at all. The rows that said
 `sdtm` and `adam` were specification work, and the migrations say so and
 rewrite them.
+
+**Any of the six kinds can be made from the mission assignment page.** The
+page's create control makes a mission of the kind its address names, so a
+kind the desktop can be addressed by is a kind a mission can be made of.
+What the change does not add is a page that *offers* the work: the project
+SDTM domain list hands out the SDTM specifications, and there is no list
+page for the SDTM programs or for ADaM at all, so nothing proposes that
+work to anybody.
 
 **The check is written by a new migration, and the rows are rewritten by
 it.** The migration that created the table has been applied and its

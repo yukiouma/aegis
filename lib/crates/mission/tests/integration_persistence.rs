@@ -149,9 +149,14 @@ fn migrations_before(description: &str) -> PathBuf {
     staging
 }
 
-#[tokio::test]
-#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
-async fn a_mission_written_before_the_split_is_read_back_as_a_specification_mission() {
+/// A database with the migrations that came before the named one
+/// applied, and the directory they were staged in.
+///
+/// A split's rewrite is only observable against rows that were written
+/// before it ran, so a test has to apply the earlier migrations,
+/// write its rows in the old shape, and then let the split run over
+/// them.
+async fn a_database_before(description: &str) -> (PgPool, PathBuf) {
     let _ = dotenvy::dotenv();
     let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
         panic!(
@@ -165,40 +170,64 @@ async fn a_mission_written_before_the_split_is_read_back_as_a_specification_miss
 
     drop_the_live_schema(&pool).await;
 
-    // The migrations as they were before the split.
-    let staging = migrations_before(SPLIT_SDTM);
+    let staging = migrations_before(description);
     sqlx::migrate::Migrator::new(staging.as_path())
         .await
         .expect("resolve the earlier migrations")
         .run(&pool)
         .await
-        .expect("apply the migrations that came before the split");
+        .expect("apply the migrations that came before it");
+    (pool, staging)
+}
+
+/// Apply the migrations that are left.
+async fn apply_the_rest(pool: &PgPool) {
+    sqlx::migrate!("./migrations")
+        .run(pool)
+        .await
+        .expect("apply the remaining migrations");
+}
+
+/// Write a mission of the given kind, in the shape the migrations of
+/// the day allowed.
+async fn write_a_mission(pool: &PgPool, kind: &str, code: &str) {
+    sqlx::query(
+        "INSERT INTO missions (project_code, mission_kind, mission_code) \
+         VALUES ('AEGIS-SPLIT', $1, $2)",
+    )
+    .bind(kind)
+    .bind(code)
+    .execute(pool)
+    .await
+    .expect("write a mission");
+}
+
+/// The kind the mission is read back under.
+async fn the_mission_kind(pool: &PgPool, code: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT mission_kind FROM missions \
+         WHERE project_code = 'AEGIS-SPLIT' AND mission_code = $1",
+    )
+    .bind(code)
+    .fetch_one(pool)
+    .await
+    .expect("read the mission back")
+}
+
+#[tokio::test]
+#[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
+async fn a_mission_written_before_the_split_is_read_back_as_a_specification_mission() {
+    let (pool, staging) = a_database_before(SPLIT_SDTM).await;
 
     // A mission in the old shape: the plain SDTM kind, which the
     // constraint of the day allowed.
-    sqlx::query(
-        "INSERT INTO missions (project_code, mission_kind, mission_code) \
-         VALUES ('AEGIS-SPLIT', 'sdtm', 'DM')",
-    )
-    .execute(&pool)
-    .await
-    .expect("write a mission in the old shape");
+    write_a_mission(&pool, "sdtm", "DM").await;
 
     // Now the split runs, over the row that is already there.
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("apply the split");
+    apply_the_rest(&pool).await;
 
     // And the mission is read back under the name the split gave it.
-    let kind: String = sqlx::query_scalar(
-        "SELECT mission_kind FROM missions \
-         WHERE project_code = 'AEGIS-SPLIT' AND mission_code = 'DM'",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("read the mission back");
-    assert_eq!(kind, "sdtm_spec");
+    assert_eq!(the_mission_kind(&pool, "DM").await, "sdtm_spec");
 
     let _ = fs::remove_dir_all(&staging);
 }
@@ -206,53 +235,17 @@ async fn a_mission_written_before_the_split_is_read_back_as_a_specification_miss
 #[tokio::test]
 #[ignore = "requires AEGIS_TEST_DATABASE_URL pointing at a live PostgreSQL"]
 async fn a_mission_written_before_the_adam_split_is_read_back_as_an_adam_specification_mission() {
-    let _ = dotenvy::dotenv();
-    let url = std::env::var("AEGIS_TEST_DATABASE_URL").unwrap_or_else(|_| {
-        panic!(
-            "AEGIS_TEST_DATABASE_URL must be set (or present in .env at the \
-             workspace root) to run --ignored tests"
-        )
-    });
-    let pool = PgPool::connect(&url)
-        .await
-        .expect("connect to PostgreSQL via AEGIS_TEST_DATABASE_URL");
-
-    drop_the_live_schema(&pool).await;
-
-    // The migrations as they were before the ADaM split.
-    let staging = migrations_before(SPLIT_ADAM);
-    sqlx::migrate::Migrator::new(staging.as_path())
-        .await
-        .expect("resolve the earlier migrations")
-        .run(&pool)
-        .await
-        .expect("apply the migrations that came before the ADaM split");
+    let (pool, staging) = a_database_before(SPLIT_ADAM).await;
 
     // A mission in the old shape: the plain ADaM kind, which the
     // constraint of the day allowed.
-    sqlx::query(
-        "INSERT INTO missions (project_code, mission_kind, mission_code) \
-         VALUES ('AEGIS-SPLIT', 'adam', 'ADAM')",
-    )
-    .execute(&pool)
-    .await
-    .expect("write a mission in the old shape");
+    write_a_mission(&pool, "adam", "ADAM").await;
 
     // Now the split runs, over the row that is already there.
-    sqlx::migrate!("./migrations")
-        .run(&pool)
-        .await
-        .expect("apply the split");
+    apply_the_rest(&pool).await;
 
     // And the mission is read back under the name the split gave it.
-    let kind: String = sqlx::query_scalar(
-        "SELECT mission_kind FROM missions \
-         WHERE project_code = 'AEGIS-SPLIT' AND mission_code = 'ADAM'",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("read the mission back");
-    assert_eq!(kind, "adam_spec");
+    assert_eq!(the_mission_kind(&pool, "ADAM").await, "adam_spec");
 
     let _ = fs::remove_dir_all(&staging);
 }

@@ -42,7 +42,7 @@ pub enum DomainError {
     #[error("user not found: {0}")]
     UserNotFound(String),
 
-    #[error("mission already exists for {project_code}/{mission_kind:?}/{mission_code}")]
+    #[error("mission already exists for {project_code}/{mission_kind}/{mission_code}")]
     DuplicateMission {
         project_code: String,
         mission_kind: MissionKind,

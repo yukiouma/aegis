@@ -597,11 +597,15 @@ mod tests {
             req: apis::mission::CreateMissionRequest,
         ) -> Result<apis::mission::MissionView, apis::mission::MissionApiError> {
             *self.last_actor.lock().unwrap() = Some(actor.user_code.clone());
-            *self.last_create.lock().unwrap() = Some(req);
+            *self.last_create.lock().unwrap() = Some(req.clone());
             if let Some(err) = self.create_err.clone() {
                 return Err(err);
             }
-            Ok(self.created.clone().unwrap_or_else(sample_mission))
+            let mut view = self.created.clone().unwrap_or_else(sample_mission);
+            // The kind the caller sent is the kind the mission is
+            // made of, the way the server does it.
+            view.mission_kind = req.mission_kind;
+            Ok(view)
         }
         async fn batch_create_missions(
             &self,
@@ -1263,6 +1267,27 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), AxStatus::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn a_mission_created_with_a_specification_kind_answers_with_that_kind() {
+        let svc = Arc::new(MockMissionService::default());
+        let state = test_state((*svc).clone());
+        let app = app(state);
+
+        let mut body = create_body(None);
+        body["missionKind"] = serde_json::Value::String("sdtm_spec".into());
+
+        let response = app
+            .oneshot(authed("POST", "/api/mission", Some(body)))
+            .await
+            .unwrap();
+
+        // The kind the caller sent is the kind that comes back: it
+        // survives the wire.
+        let (status, json) = read_json(response).await;
+        assert_eq!(status, AxStatus::CREATED);
+        assert_eq!(json["missionKind"], "sdtm_spec");
     }
 
     #[tokio::test]
