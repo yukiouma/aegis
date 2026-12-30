@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { WorkloadPage } from "../../../../features/workload/pages/WorkloadPage";
+import { WorkloadPage } from "../../../../features/workload";
 
 // The page lives under `/_authed/_layout/management`, whose route
 // guard turns away a caller who is not an administrator or a root
