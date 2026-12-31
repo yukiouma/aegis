@@ -64,10 +64,11 @@ pub const DEFAULT_CONTEXT_WINDOW: u32 = 32_000;
 /// the reply: the estimate is an estimate, and the reply is what the
 /// window is for.
 ///
-/// This is the **flat** amount: a window below it would leave the
-/// request nothing at all to say, so the room kept for the reply is
-/// bounded by the window — see [`reply_reserve`].
-pub const REPLY_RESERVE_TOKENS: u64 = 4_096;
+/// This is the **flat** amount: it is the ceiling the reply's room never
+/// goes past, however wide the window is. A window below it would leave
+/// the request nothing at all to say, so the room kept for the reply is
+/// bounded by the window as well — see [`reply_reserve`].
+pub const REPLY_RESERVE_TOKENS: u64 = 16_384;
 
 /// The divisor that bounds the reply's share of the window: a quarter
 /// of it at most.
@@ -113,8 +114,9 @@ pub fn context_window(config: &ModelConfig) -> u64 {
 ///
 /// The smaller of the flat [`REPLY_RESERVE_TOKENS`] and a quarter of the
 /// window, and never below one token: the reply never claims more than a
-/// quarter of what the model holds, and a window below the flat reserve
-/// still leaves the request room to be made.
+/// quarter of what the model holds, it never claims more than the flat
+/// amount either, and a window below the flat reserve still leaves the
+/// request room to be made.
 ///
 /// The reply is capped at this, and the history is measured against the
 /// window less this, so the two always fit the window together.
@@ -907,19 +909,29 @@ mod tests {
         // A request that uses the whole window does not fit: the reply
         // needs the reserve.
         assert!(!fits(32_000, 32_000));
-        // One token short of the window, less the reserve, fits exactly.
-        assert!(fits(32_000, 32_000 - REPLY_RESERVE_TOKENS));
+        // One token short of the window, less the room the reply gets,
+        // fits exactly.
+        let reserve = reply_reserve(32_000);
+        assert!(fits(32_000, 32_000 - reserve));
         // One token more does not.
-        assert!(!fits(32_000, 32_000 - REPLY_RESERVE_TOKENS + 1));
+        assert!(!fits(32_000, 32_000 - reserve + 1));
     }
 
     #[test]
     fn the_reply_is_kept_free_within_the_window() {
-        // A window that holds the flat reserve keeps it: a quarter of
-        // 32,000 is 8,000, and the flat 4,096 is the smaller of the two.
-        assert_eq!(reply_reserve(32_000), 4_096);
-        // A window below it keeps a quarter of itself: the reply never
-        // claims more than a quarter of what the model holds.
+        // A window of 32,000 keeps a quarter of itself — 8,000 tokens —
+        // for the reply: the flat reserve is larger than that, and the
+        // reply never claims more than a quarter of what the model
+        // holds.
+        assert_eq!(reply_reserve(32_000), 8_000);
+        // A window of 65,536 keeps the flat reserve: a quarter of it is
+        // 16,384, which is the flat amount itself.
+        assert_eq!(reply_reserve(65_536), 16_384);
+        // A window wider than that keeps the flat amount as well: the
+        // reply never claims more than it.
+        assert_eq!(reply_reserve(200_000), 16_384);
+        // A window below the flat reserve keeps a quarter of itself: the
+        // reply never claims more than a quarter of what the model holds.
         assert_eq!(reply_reserve(2_048), 512);
         assert_eq!(reply_reserve(4_096), 1_024);
         // The room is never nothing at all.
@@ -928,11 +940,11 @@ mod tests {
     }
 
     #[test]
-    fn an_unmeasured_credential_keeps_the_flat_reserve() {
+    fn an_unmeasured_credential_keeps_the_windows_own_room() {
         // The window a credential with no measured one is assumed to
-        // have: the reply's room is the flat reserve, as it has always
-        // been.
-        assert_eq!(reply_reserve(context_window(&config(None))), 4_096);
+        // have: the reply's room is a quarter of it, because the flat
+        // reserve is larger than a quarter of the assumed window.
+        assert_eq!(reply_reserve(context_window(&config(None))), 8_000);
     }
 
     #[test]
@@ -993,8 +1005,19 @@ mod tests {
     fn the_summary_request_carries_the_output_cap() {
         // The provider's wire refuses a request that carries no output
         // cap, and the summary is the model's own reply: it is capped at
-        // the room the window keeps free for a reply.
+        // the room the window keeps free for a reply. The assumed window
+        // is 32,000, and the reply's room in it is a quarter of it.
         let request = super::summary_request(&config(None), &[]);
+
+        assert_eq!(request.max_tokens, Some(8_000));
+    }
+
+    #[test]
+    fn a_wide_window_caps_the_summary_at_the_flat_reserve() {
+        // A window of 200,000 keeps the flat reserve for the reply, and
+        // the summary is the model's own reply: it is capped at the same
+        // flat amount.
+        let request = super::summary_request(&config(Some(200_000)), &[]);
 
         assert_eq!(request.max_tokens, Some(REPLY_RESERVE_TOKENS));
     }

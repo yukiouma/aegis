@@ -381,7 +381,7 @@ fn the_model_configuration_keeps_its_fields() {
 #[test]
 fn the_constants_are_the_documented_ones() {
     assert_eq!(DEFAULT_CONTEXT_WINDOW, 32_000);
-    assert_eq!(REPLY_RESERVE_TOKENS, 4_096);
+    assert_eq!(REPLY_RESERVE_TOKENS, 16_384);
     assert_eq!(DEFAULT_MAX_TURNS, 100);
 }
 

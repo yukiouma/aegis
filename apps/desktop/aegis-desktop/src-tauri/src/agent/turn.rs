@@ -986,7 +986,7 @@ mod tests {
     /// fit into it.
     ///
     /// The reply's room is bounded by the window — a quarter of it, and
-    /// never more than the flat 4096 tokens — so 64 leaves 16 for the
+    /// never more than the flat 16,384 tokens — so 64 leaves 16 for the
     /// reply and 48 for the history. The branch costs about 60: it
     /// leaves room for the branch's last exchange (the instructions and
     /// the newest question cost about 16 tokens) and not for the first
@@ -1333,7 +1333,8 @@ mod tests {
         // ...and the cap on the model's own reply: the room the window
         // arithmetic keeps free for it.
         assert_eq!(
-            body["max_tokens"], 4_096,
+            body["max_tokens"],
+            agent_runner::reply_reserve(32_000),
             "the request carries no output cap: {body}"
         );
 
