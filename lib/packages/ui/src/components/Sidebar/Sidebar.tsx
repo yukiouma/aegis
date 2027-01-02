@@ -55,7 +55,7 @@ export function Sidebar({
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', px: 2.5, py: 1, minHeight: 56 }}>
-        <IconButton onClick={onToggle} aria-label="toggle sidebar" edge="start">
+        <IconButton onClick={onToggle} aria-label="toggle sidebar" edge="start" color="primary">
           {open ? <FormatIndentDecrease /> : <FormatIndentIncrease />}
         </IconButton>
         {open && (
@@ -113,7 +113,7 @@ function SidebarMenuItem({
 
   const button = (
     <ListItemButton onClick={handleClick}>
-      <ListItemIcon>
+      <ListItemIcon sx={{ color: "primary.main" }}>
         <Icon />
       </ListItemIcon>
       {open && <ListItemText primary={item.title} />}
@@ -139,7 +139,7 @@ function SidebarMenuItem({
               return (
                 <ListItem key={sub.link} disablePadding sx={{ pl: 2 }}>
                   <ListItemButton onClick={() => onNavigate?.(sub.link)}>
-                    <ListItemIcon>
+                    <ListItemIcon sx={{ color: "primary.light" }}>
                       <SubIcon />
                     </ListItemIcon>
                     <ListItemText primary={sub.title} />
