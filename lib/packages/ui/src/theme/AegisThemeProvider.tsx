@@ -14,6 +14,7 @@ function isThemeMode(value: string | null): value is ThemeMode {
     value === 'chihiro' ||
     value === 'compass' ||
     value === 'ntd' ||
+    value === 'ryuki' ||
     value === 'sibly' ||
     value === 'totoro' ||
     value === 'xi'

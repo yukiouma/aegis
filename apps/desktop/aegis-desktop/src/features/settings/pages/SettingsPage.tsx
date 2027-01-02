@@ -56,6 +56,7 @@ export function SettingsPage() {
     "chihiro",
     "compass",
     "ntd",
+    "ryuki",
     "sibly",
     "totoro",
     "xi",

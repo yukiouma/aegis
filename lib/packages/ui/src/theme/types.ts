@@ -5,6 +5,7 @@ export type ThemeMode =
   | 'chihiro'
   | 'compass'
   | 'ntd'
+  | 'ryuki'
   | 'sibly'
   | 'totoro'
   | 'xi';

@@ -6,6 +6,7 @@ import { anyaTheme } from './themes/anyaTheme';
 import { chihiroTheme } from './themes/chihiroTheme';
 import { compassTheme } from './themes/compassTheme';
 import { ntdTheme } from './themes/ntdTheme';
+import { ryukiTheme } from './themes/ryukiTheme';
 import { siblyTheme } from './themes/siblyTheme';
 import { totoroTheme } from './themes/totoroTheme';
 import { xiTheme } from './themes/xiTheme';
@@ -37,6 +38,11 @@ describe('theme registry', () => {
   it('ntd returns the ntd theme (dark palette)', () => {
     expect(getTheme('ntd')).toBe(ntdTheme);
     expect(getTheme('ntd').palette.mode).toBe('dark');
+  });
+
+  it('ryuki returns the ryuki theme (dark palette)', () => {
+    expect(getTheme('ryuki')).toBe(ryukiTheme);
+    expect(getTheme('ryuki').palette.mode).toBe('dark');
   });
 
   it('sibly returns the sibly theme (dark palette)', () => {

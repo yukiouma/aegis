@@ -4,6 +4,7 @@ export { anyaTheme } from './anyaTheme';
 export { chihiroTheme } from './chihiroTheme';
 export { compassTheme } from './compassTheme';
 export { ntdTheme } from './ntdTheme';
+export { ryukiTheme } from './ryukiTheme';
 export { siblyTheme } from './siblyTheme';
 export { totoroTheme } from './totoroTheme';
 export { xiTheme } from './xiTheme';
