@@ -84,7 +84,7 @@ export function ProjectWorkspaceLayout() {
     footer: sidebarOpen ? (
       <Button
         size="small"
-        variant="outlined"
+        // variant="outlined"
         fullWidth
         onClick={() => void focusMainWindow()}
       >
